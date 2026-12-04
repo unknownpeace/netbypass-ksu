@@ -1,0 +1,49 @@
+name: Build NetBypass KSU ZIP
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch official cores, metacubexd & zapret2 presets
+        run: |
+          mkdir -p build/bin build/config/ui build/zapret2
+          cp -r action.sh customize.sh module.prop service.sh uninstall.sh update.sh META-INF scripts webroot build/
+          cp config/config.template.yaml config/zapret2.conf build/config/
+
+          MH_TAG=$(curl -fsSL https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
+          curl -fsSL "https://github.com/MetaCubeX/mihomo/releases/download/${MH_TAG}/mihomo-android-arm64-v8-${MH_TAG}.gz" | gzip -dc > build/bin/mihomo
+          chmod +x build/bin/mihomo
+
+          curl -fsSL "https://github.com/MetaCubeX/metacubexd/releases/latest/download/compressed-dist.tgz" | tar -xz -C build/config/ui
+
+          Z2_TAG=$(curl -fsSL https://api.github.com/repos/bol-van/zapret2/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
+          curl -fsSL "https://github.com/bol-van/zapret2/releases/download/${Z2_TAG}/zapret2-${Z2_TAG}.tar.gz" -o /tmp/z2.tar.gz
+          mkdir -p /tmp/z2 && tar -xzf /tmp/z2.tar.gz -C /tmp/z2
+          cp "$(find /tmp/z2 -path '*/binaries/android-arm64/nfqws2' | head -n1)" build/bin/nfqws2
+          chmod +x build/bin/nfqws2
+
+          curl -fsSL "https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz" -o /tmp/presets.tar.gz
+          mkdir -p /tmp/p && tar -xzf /tmp/presets.tar.gz -C /tmp/p
+          P_ROOT=$(dirname "$(find /tmp/p -type d -name presets | head -n1)")
+          cp -r "$P_ROOT"/{presets,lua,lists,bin} build/zapret2/
+
+          cd build && zip -r ../netbypass_ksu.zip .
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: netbypass_ksu
+          path: netbypass_ksu.zip
+      - name: Release on tag
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: netbypass_ksu.zip

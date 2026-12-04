@@ -1,0 +1,7 @@
+#!/sbin/sh
+umask 022
+ui_print() { echo "$1"; }
+OUTFD=$2
+ZIPFILE=$3
+. /data/adb/ksu/bin/busybox 2>/dev/null || true
+exit 0
