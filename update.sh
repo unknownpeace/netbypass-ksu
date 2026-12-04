@@ -1,0 +1,136 @@
+#!/system/bin/sh
+MODDIR="${0%/*}"
+CFG_DIR="$MODDIR/config"
+Z2_DIR="$MODDIR/zapret2"
+MH_BIN="$MODDIR/bin/mihomo"
+Z2_BIN="$MODDIR/bin/nfqws2"
+RUN_DIR="/data/adb/netbypass_ksu"
+TMP="$RUN_DIR/update_tmp"
+
+MH_API="https://api.github.com/repos/MetaCubeX/mihomo/releases/latest"
+Z2_API="https://api.github.com/repos/bol-van/zapret2/releases/latest"
+PRESET_URLS="https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git2.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git3.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git4.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz"
+GH_MIRRORS="https://gh-proxy.com/ https://fastgit.cc/"
+
+BB=""
+for b in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox; do
+    [ -x "$b" ] && { BB="$b"; break; }
+done
+[ -n "$BB" ] || { echo "[ERR] BusyBox not found"; exit 1; }
+
+dl() {
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL --connect-timeout 8 --max-time 180 -o "$2" "$1" && return 0
+    fi
+    "$BB" wget -q -T 15 -O "$2" "$1" && return 0
+    case "$1" in
+        https://github.com/*|https://api.github.com/*)
+            for m in $GH_MIRRORS; do
+                "$BB" wget -q -T 15 -O "$2" "${m}$1" && return 0
+            done
+            ;;
+    esac
+    return 1
+}
+
+MODE="all"
+FORCE=0
+for arg in "$@"; do
+    case "$arg" in
+        --force) FORCE=1 ;;
+        --check) MODE="check" ;;
+        --mihomo) MODE="mihomo" ;;
+        --zapret2) MODE="zapret2" ;;
+        --presets) MODE="presets" ;;
+    esac
+done
+
+mkdir -p "$TMP"
+PREV_MODE="none"
+pidof mihomo >/dev/null 2>&1 && PREV_MODE="mihomo"
+pidof nfqws2 >/dev/null 2>&1 && PREV_MODE="zapret2"
+
+update_mihomo() {
+    CUR=$("$MH_BIN" -v 2>/dev/null | head -n 1 | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)
+    echo "Mihomo current: ${CUR:-unknown}"
+    dl "$MH_API" "$TMP/mh.json" || { echo "[ERR] Mihomo GitHub API failed"; return 1; }
+    TAG=$(sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' "$TMP/mh.json" | head -n 1)
+    [ -n "$TAG" ] || { echo "[ERR] Cannot parse mihomo tag"; return 1; }
+    echo "Mihomo latest: $TAG"
+    [ "$MODE" = "check" ] && return 0
+    if [ "$CUR" = "$TAG" ] && [ "$FORCE" -ne 1 ]; then
+        echo "[OK] Mihomo up to date ($CUR)."
+        return 0
+    fi
+    URL="https://github.com/MetaCubeX/mihomo/releases/download/${TAG}/mihomo-android-arm64-v8-${TAG}.gz"
+    dl "$URL" "$TMP/mh.gz" || { echo "[ERR] Mihomo download failed"; return 1; }
+    "$BB" gzip -dc "$TMP/mh.gz" > "$TMP/mh_new" && chmod 0755 "$TMP/mh_new"
+    [ -s "$TMP/mh_new" ] || { echo "[ERR] Empty mihomo binary"; return 1; }
+    if [ -f "$RUN_DIR/config.yaml" ]; then
+        "$TMP/mh_new" -t -d "$CFG_DIR" -f "$RUN_DIR/config.yaml" >/dev/null 2>&1 || { echo "[ERR] Config check failed on new mihomo"; return 1; }
+    fi
+    [ "$PREV_MODE" = "mihomo" ] && sh "$MODDIR/action.sh" stop >/dev/null
+    cp -f "$MH_BIN" "$MH_BIN.bak" 2>/dev/null
+    mv -f "$TMP/mh_new" "$MH_BIN" && chmod 0755 "$MH_BIN"
+    echo "[OK] Updated mihomo to $TAG"
+}
+
+update_z2_core() {
+    CUR=$("$Z2_BIN" --version 2>&1 | grep -o 'v[0-9][0-9.]*' | head -n 1)
+    echo "Zapret2 current: ${CUR:-unknown}"
+    dl "$Z2_API" "$TMP/z2.json" || { echo "[ERR] Zapret2 GitHub API failed"; return 1; }
+    TAG=$(grep -o '"tag_name": *"[^"]*"' "$TMP/z2.json" | head -n 1 | sed 's/.*"tag_name": *"\([^"]*\)".*/\1/')
+    [ -n "$TAG" ] || { echo "[ERR] Cannot parse zapret2 tag"; return 1; }
+    echo "Zapret2 latest: $TAG"
+    [ "$MODE" = "check" ] && return 0
+    if [ "$CUR" = "$TAG" ] && [ "$FORCE" -ne 1 ]; then
+        echo "[OK] Zapret2 up to date ($CUR)."
+        return 0
+    fi
+    TAR_URL="https://github.com/bol-van/zapret2/releases/download/$TAG/zapret2-$TAG.tar.gz"
+    dl "$TAR_URL" "$TMP/z2.tar.gz" || { echo "[ERR] Zapret2 download failed"; return 1; }
+    mkdir -p "$TMP/z2_ext" && "$BB" tar -xzf "$TMP/z2.tar.gz" -C "$TMP/z2_ext" || return 1
+    NEW_BIN=$("$BB" find "$TMP/z2_ext" -path '*/binaries/android-arm64/nfqws2' -type f | head -n 1)
+    [ -f "$NEW_BIN" ] || { echo "[ERR] android-arm64/nfqws2 not found"; return 1; }
+    chmod 0755 "$NEW_BIN" && "$NEW_BIN" --version >/dev/null 2>&1 || return 1
+    [ "$PREV_MODE" = "zapret2" ] && sh "$MODDIR/action.sh" stop >/dev/null
+    cp -f "$Z2_BIN" "$Z2_BIN.bak" 2>/dev/null
+    mv -f "$NEW_BIN" "$Z2_BIN" && chmod 0755 "$Z2_BIN"
+    LUA_DIR=$("$BB" find "$TMP/z2_ext" -maxdepth 3 -type d -name lua | head -n 1)
+    [ -d "$LUA_DIR" ] && mkdir -p "$Z2_DIR/lua" && cp -rf "$LUA_DIR/." "$Z2_DIR/lua/"
+    echo "[OK] Updated nfqws2 to $TAG"
+}
+
+update_presets() {
+    echo "Downloading zapret2 presets & lists..."
+    OK_DL=0
+    for u in $PRESET_URLS; do
+        dl "$u" "$TMP/presets.tar.gz" && { OK_DL=1; break; }
+    done
+    [ "$OK_DL" = 1 ] || { echo "[ERR] Failed to download presets"; return 1; }
+    mkdir -p "$TMP/p_ext" && "$BB" tar -xzf "$TMP/presets.tar.gz" -C "$TMP/p_ext" || return 1
+    P_DIR=$("$BB" find "$TMP/p_ext" -type d -name presets | head -n 1)
+    [ -d "$P_DIR" ] || return 1
+    ROOT_P=$(dirname "$P_DIR")
+    mkdir -p "$Z2_DIR/presets" && cp -rf "$ROOT_P/presets/." "$Z2_DIR/presets/"
+    for d in lua lists bin; do
+        [ -d "$ROOT_P/$d" ] && mkdir -p "$Z2_DIR/$d" && cp -rf "$ROOT_P/$d/." "$Z2_DIR/$d/"
+    done
+    echo "[OK] Updated presets ($(ls "$Z2_DIR/presets" 2>/dev/null | wc -l) total) & hostlists."
+}
+
+RC=0
+case "$MODE" in
+    check)   update_mihomo || RC=1; update_z2_core || RC=1 ;;
+    mihomo)  update_mihomo || RC=1 ;;
+    zapret2) update_z2_core || RC=1 ;;
+    presets) update_presets || RC=1 ;;
+    all|*)   update_mihomo || RC=1; update_z2_core || RC=1; update_presets || RC=1 ;;
+esac
+
+rm -rf "$TMP"
+if [ "$MODE" != "check" ] && [ "$PREV_MODE" != "none" ]; then
+    echo "Restoring active mode: $PREV_MODE..."
+    sh "$MODDIR/action.sh" "$PREV_MODE"
+fi
+exit "$RC"

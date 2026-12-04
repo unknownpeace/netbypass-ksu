@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NetBypass KSU</title>
+<style>
+  :root { --bg: #0f1117; --card: #181c26; --border: #262c3a; --accent: #3b82f6; --ok: #3fb950; --err: #f85149; --txt: #e6edf3; --sub: #8b949e; --input: #10141c; --btn: #212633; --log: #0a0c10; }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f4f6f9; --card: #ffffff; --border: #d0d7de; --accent: #2563eb; --ok: #1a7f37; --err: #cf222e; --txt: #1f2328; --sub: #656d76; --input: #f6f8fa; --btn: #eaeef2; --log: #f6f8fa; }
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--txt); }
+  h1 { font-size: 20px; margin: 0 0 12px; display: flex; align-items: center; justify-content: space-between; }
+  .badge { font-size: 12px; padding: 4px 10px; border-radius: 99px; font-weight: 600; background: var(--btn); }
+  .badge.on { background: rgba(63,185,80,.18); color: var(--ok); }
+  .badge.off { background: rgba(248,81,73,.18); color: var(--err); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .sub { font-size: 12px; color: var(--sub); margin-bottom: 8px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, a.btn { flex: 1; min-width: 95px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--btn); color: var(--txt); font-weight: 600; font-size: 13px; cursor: pointer; text-align: center; text-decoration: none; }
+  button.primary, a.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.danger { background: rgba(248,81,73,.15); color: var(--err); border-color: rgba(248,81,73,.4); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  select, input[type="text"] { width: 100%; padding: 10px; border-radius: 8px; background: var(--input); color: var(--txt); border: 1px solid var(--border); margin-bottom: 8px; font-size: 13px; }
+  pre { background: var(--log); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 11px; max-height: 220px; overflow: auto; white-space: pre-wrap; margin: 0; color: var(--txt); }
+</style>
+</head>
+<body>
+  <h1>NetBypass KSU <span id="badge" class="badge">...</span></h1>
+
+  <div class="card">
+    <div id="info" class="sub">Загрузка статуса...</div>
+    <div class="row" style="margin-bottom:8px;">
+      <button class="primary" onclick="runAct('mihomo')">Mihomo (TUN)</button>
+      <button class="primary" onclick="runAct('zapret2')">Zapret2 (DPI)</button>
+      <button class="danger" onclick="runAct('stop')">Стоп</button>
+    </div>
+    <div class="row">
+      <a class="btn" href="http://127.0.0.1:9090/ui/">Открыть metacubexd</a>
+      <button onclick="reloadSub()">Обновить узлы</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sub">Автозапуск при включении смартфона</div>
+    <div class="row">
+      <button onclick="runAct('boot none')">Выкл</button>
+      <button onclick="runAct('boot mihomo')">Mihomo</button>
+      <button onclick="runAct('boot zapret2')">Zapret2</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sub">Mihomo Подписка (/data/adb/netbypass_ksu/sub.url)</div>
+    <input id="subUrl" type="text" placeholder="https://example.com/sub/..." />
+    <div class="row">
+      <button class="primary" onclick="saveSub()">Сохранить и применить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sub">Zapret2 Профили (Wi-Fi / Мобильная сеть) и Blockcheck</div>
+    <div class="sub" style="margin-bottom:4px;">Wi-Fi пресет:</div>
+    <select id="wifiPreset"></select>
+    <div class="sub" style="margin-bottom:4px;">Мобильный (LTE/5G) пресет:</div>
+    <select id="mobPreset"></select>
+    <div class="row" style="margin-bottom:8px;">
+      <button class="primary" onclick="applyNetPresets()">Сохранить профили</button>
+    </div>
+    <input id="customDom" type="text" placeholder="Свой домен для теста (необязательно, напр. x.com)" />
+    <div class="row">
+      <button onclick="startBgTest('quick')">Быстрый тест</button>
+      <button onclick="startBgTest('all')">Полный Blockcheck</button>
+      <button class="danger" id="stopTestBtn" onclick="stopBgTest()">Стоп тест</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sub">Обновления (Mihomo + Zapret2 + пресеты)</div>
+    <div class="row">
+      <button onclick="runAct('update --check')">Проверить</button>
+      <button class="primary" onclick="runAct('update')">Обновить всё</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sub">Вывод / Лог</div>
+    <pre id="out">Готово.</pre>
+  </div>
+
+<script>
+const MOD = "/data/adb/modules/netbypass_ksu";
+const ACT = `sh ${MOD}/action.sh`;
+let busy = false;
+
+function setBusy(state) {
+  busy = state;
+  document.querySelectorAll("button").forEach(b => b.disabled = state);
+}
+
+function ksuExec(cmd) {
+  return new Promise((resolve) => {
+    if (typeof ksu === "undefined" || !ksu.exec) {
+      resolve({ errno: 1, stdout: "", stderr: "KernelSU WebUI API unavailable" });
+      return;
+    }
+    const cb = "cb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
+    window[cb] = (errno, stdout, stderr) => {
+      delete window[cb];
+      resolve({ errno, stdout: stdout || "", stderr: stderr || "" });
+    };
+    ksu.exec(cmd, "{}", cb);
+  });
+}
+
+function fillSelect(id, list, selected) {
+  const sel = document.getElementById(id);
+  sel.innerHTML = "";
+  list.forEach(name => {
+    const opt = document.createElement("option");
+    opt.value = name;
+    opt.textContent = name;
+    if (name === selected) opt.selected = true;
+    sel.appendChild(opt);
+  });
+}
+
+async function refresh() {
+  const st = await ksuExec(`${ACT} status`);
+  const txt = (st.stdout || st.stderr).trim();
+  const badge = document.getElementById("badge");
+  if (txt.startsWith("MIHOMO")) {
+    badge.textContent = "MIHOMO";
+    badge.className = "badge on";
+  } else if (txt.startsWith("ZAPRET2")) {
+    badge.textContent = "ZAPRET2";
+    badge.className = "badge on";
+  } else {
+    badge.textContent = "STOPPED";
+    badge.className = "badge off";
+  }
+  document.getElementById("info").textContent = txt;
+
+  const sub = await ksuExec(`${ACT} sub`);
+  const u = (sub.stdout || "").trim();
+  if (u && !document.getElementById("subUrl").value) {
+    document.getElementById("subUrl").value = u;
+  }
+
+  const nc = await ksuExec(`${ACT} netconf`);
+  const nctxt = nc.stdout || "";
+  const wMatch = nctxt.match(/WIFI_PRESET=(.*)/);
+  const mMatch = nctxt.match(/MOBILE_PRESET=(.*)/);
+  const wifiP = wMatch ? wMatch[1].trim() : "";
+  const mobP = mMatch ? mMatch[1].trim() : "";
+
+  const ls = await ksuExec(`ls -1 "${MOD}/zapret2/presets" | sort`);
+  const items = (ls.stdout || "").split("\n").filter(Boolean);
+  fillSelect("wifiPreset", items, wifiP);
+  fillSelect("mobPreset", items, mobP);
+}
+
+async function runAct(arg) {
+  if (busy) return;
+  setBusy(true);
+  document.getElementById("out").textContent = `⏳ Выполняется: ${arg}...`;
+  try {
+    const res = await ksuExec(`${ACT} ${arg}`);
+    document.getElementById("out").textContent = (res.stdout + "\n" + res.stderr).trim() || "Done";
+  } finally {
+    setBusy(false);
+    refresh();
+  }
+}
+
+async function reloadSub() {
+  if (busy) return;
+  setBusy(true);
+  document.getElementById("out").textContent = "⏳ Обновляю узлы подписки через API...";
+  try {
+    const r = await fetch("http://127.0.0.1:9090/providers/proxies/main-sub", { method: "PUT" });
+    document.getElementById("out").textContent = r.ok ? "[OK] Узлы подписки обновлены!" : `[ERR] HTTP ${r.status}`;
+  } catch (e) {
+    document.getElementById("out").textContent = "[ERR] Mihomo не запущен или API недоступен.";
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function saveSub() {
+  if (busy) return;
+  const u = document.getElementById("subUrl").value.trim();
+  if (!u) return;
+  const safe = u.replace(/'/g, "'\\''");
+  await runAct(`sub '${safe}'`);
+}
+
+async function applyNetPresets() {
+  if (busy) return;
+  const w = document.getElementById("wifiPreset").value;
+  const m = document.getElementById("mobPreset").value;
+  setBusy(true);
+  document.getElementById("out").textContent = "⏳ Сохраняю профили Wi-Fi и Mobile...";
+  try {
+    const r1 = await ksuExec(`${ACT} netpreset wifi "${w}"`);
+    const r2 = await ksuExec(`${ACT} netpreset mobile "${m}"`);
+    document.getElementById("out").textContent = ((r1.stdout||"") + "\n" + (r2.stdout||"")).trim();
+  } finally {
+    setBusy(false);
+    refresh();
+  }
+}
+
+let pollTimer = null;
+async function startBgTest(mode) {
+  if (busy) return;
+  const dom = document.getElementById("customDom").value.trim().replace(/[^a-zA-Z0-9.-]/g, "");
+  let args = mode === "all" ? "--all --auto" : "--quick --auto";
+  if (dom) args += ` --domain ${dom}`;
+  const res = await ksuExec(`${ACT} test-bg ${args}`);
+  document.getElementById("out").textContent = (res.stdout + "\n" + res.stderr).trim();
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    const st = await ksuExec(`${ACT} test-status`);
+    const lines = (st.stdout || "").split("\n");
+    const state = (lines[0] || "").trim();
+    document.getElementById("out").textContent = lines.slice(1).join("\n") || "⏳ Запуск теста...";
+    if (state !== "RUNNING") {
+      clearInterval(pollTimer);
+      pollTimer = null;
+      refresh();
+    }
+  }, 1500);
+}
+
+async function stopBgTest() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  const res = await ksuExec(`${ACT} test-stop`);
+  document.getElementById("out").textContent += "\n" + (res.stdout || "").trim();
+  refresh();
+}
+
+refresh();
+</script>
+</body>
+</html>
