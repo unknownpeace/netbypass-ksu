@@ -2,6 +2,8 @@ name: Build NetBypass KSU ZIP
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '0 3 * * 1'
   release:
     types: [published]
   push:
@@ -48,4 +50,12 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
+          files: netbypass_ksu.zip
+      - name: Update weekly rolling release
+        if: github.event_name == 'schedule'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: weekly
+          name: Weekly Build (Latest Cores & Presets)
+          prerelease: true
           files: netbypass_ksu.zip
