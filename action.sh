@@ -577,7 +577,7 @@ case "$1" in
             : > "$TMP_N"
         fi
         _bad_line=""
-        while IFS= read -r _nl; do
+        while IFS= read -r _nl || [ -n "$_nl" ]; do
             _nl=$(printf '%s' "$_nl" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
             [ -n "$_nl" ] || continue
             case "$_nl" in
