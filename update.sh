@@ -53,6 +53,7 @@ rm -rf "$TMP"
 mkdir -p "$TMP"
 trap 'rm -rf "$TMP"' EXIT INT TERM
 PREV_MODE="none"
+PREV_STOPPED=0
 ENGINE_MODE=none
 [ -f "$CFG_DIR/zapret2.conf" ] && . "$CFG_DIR/zapret2.conf"
 case "$ENGINE_MODE" in
@@ -82,7 +83,7 @@ update_mihomo() {
     if [ -f "$RUN_DIR/config.yaml" ]; then
         "$TMP/mh_new" -t -d "$CFG_DIR" -f "$RUN_DIR/config.yaml" >/dev/null 2>&1 || { echo "[ERR] Config check failed on new mihomo"; return 1; }
     fi
-    [ "$PREV_MODE" != "none" ] && sh "$MODDIR/action.sh" stop >/dev/null
+    [ "$PREV_MODE" != "none" ] && [ "$PREV_STOPPED" != 1 ] && sh "$MODDIR/action.sh" stop >/dev/null && PREV_STOPPED=1 && PREV_STOPPED=1
     cp -f "$MH_BIN" "$MH_BIN.bak" 2>/dev/null
     mv -f "$TMP/mh_new" "$MH_BIN" && chmod 0755 "$MH_BIN"
     echo "[OK] Updated mihomo to $TAG"
@@ -106,7 +107,7 @@ update_z2_core() {
     NEW_BIN=$("$BB" find "$TMP/z2_ext" -path "*/binaries/${Z2_ARCH}/nfqws2" -type f | head -n 1)
     [ -f "$NEW_BIN" ] || { echo "[ERR] ${Z2_ARCH}/nfqws2 not found"; return 1; }
     chmod 0755 "$NEW_BIN" && "$NEW_BIN" --version >/dev/null 2>&1 || return 1
-    [ "$PREV_MODE" != "none" ] && sh "$MODDIR/action.sh" stop >/dev/null
+    [ "$PREV_MODE" != "none" ] && [ "$PREV_STOPPED" != 1 ] && sh "$MODDIR/action.sh" stop >/dev/null && PREV_STOPPED=1 && PREV_STOPPED=1
     cp -f "$Z2_BIN" "$Z2_BIN.bak" 2>/dev/null
     mv -f "$NEW_BIN" "$Z2_BIN" && chmod 0755 "$Z2_BIN"
     LUA_DIR=$("$BB" find "$TMP/z2_ext" -maxdepth 3 -type d -name lua | head -n 1)
@@ -126,8 +127,12 @@ update_presets() {
     [ -d "$P_DIR" ] || return 1
     ROOT_P=$(dirname "$P_DIR")
     mkdir -p "$Z2_DIR/presets" && cp -rf "$ROOT_P/presets/." "$Z2_DIR/presets/"
+    chmod 0644 "$Z2_DIR/presets"/* 2>/dev/null || true
     for d in lua lists bin; do
-        [ -d "$ROOT_P/$d" ] && mkdir -p "$Z2_DIR/$d" && cp -rf "$ROOT_P/$d/." "$Z2_DIR/$d/"
+        if [ -d "$ROOT_P/$d" ]; then
+            mkdir -p "$Z2_DIR/$d" && cp -rf "$ROOT_P/$d/." "$Z2_DIR/$d/"
+            chmod 0644 "$Z2_DIR/$d"/* 2>/dev/null || true
+        fi
     done
     echo "[OK] Updated presets ($(ls "$Z2_DIR/presets" 2>/dev/null | wc -l) total) & hostlists."
 }

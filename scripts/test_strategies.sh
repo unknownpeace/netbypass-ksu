@@ -144,11 +144,11 @@ for p in $PRESETS_LIST; do
     [ -f "$Z2_DIR/presets/$p" ] || continue
     IDX=$((IDX + 1))
 
-    sh "$ACT" preset "$p" --no-netwatch >/dev/null 2>&1
+    sh "$ACT" preset-temp "$p" >/dev/null 2>&1
     if ! pidof nfqws2 >/dev/null 2>&1; then
-        sh "$ACT" zapret2 --no-netwatch >/dev/null 2>&1 || { echo "[$IDX/$TOTAL] [SKIP] $p (start failed)"; continue; }
+        sh "$ACT" preset-temp "$p" >/dev/null 2>&1 || { echo "[$IDX/$TOTAL] [SKIP] $p (start failed)"; continue; }
     fi
-    sleep 1
+    sleep 0.5 2>/dev/null || sleep 1
 
     T0=$(now_ms)
     SCORE=0
@@ -170,7 +170,6 @@ for p in $PRESETS_LIST; do
     echo "[$IDX/$TOTAL] [$SCORE/$MAX_SCORE | ${ELAPSED}ms] YT=$YT DC=$DC GV=$GV CF=$CF$CU | $p"
     RESULTS="${RESULTS}${SCORE}|${ELAPSED}|${p}
 "
-
     IFS='
 '
 done

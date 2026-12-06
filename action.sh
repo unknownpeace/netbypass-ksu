@@ -36,18 +36,30 @@ LOCK_DIR="$RUN_DIR/action.lock"
 LOCK_HELD=0
 acquire_lock() {
     _i=0
+    _empty=0
     while ! mkdir "$LOCK_DIR" 2>/dev/null; do
         _lpid=$(cat "$LOCK_DIR/pid" 2>/dev/null)
-        if [ -n "$_lpid" ] && ! kill -0 "$_lpid" 2>/dev/null; then
-            rm -rf "$LOCK_DIR" 2>/dev/null
-            continue
+        if [ -n "$_lpid" ]; then
+            _empty=0
+            if ! kill -0 "$_lpid" 2>/dev/null; then
+                rm -rf "$LOCK_DIR" 2>/dev/null
+                continue
+            fi
+        else
+            _empty=$((_empty + 1))
+            if [ "$_empty" -ge 6 ]; then
+                rm -rf "$LOCK_DIR" 2>/dev/null
+                _empty=0
+                continue
+            fi
         fi
         _i=$((_i + 1))
-        [ "$_i" -ge 30 ] && rm -rf "$LOCK_DIR" 2>/dev/null && continue
+        [ "$_i" -ge 120 ] && return 1
         sleep 0.5 2>/dev/null || sleep 1
     done
     echo "$$" > "$LOCK_DIR/pid"
     LOCK_HELD=1
+    return 0
 }
 release_lock() {
     if [ "$LOCK_HELD" = 1 ]; then
@@ -71,17 +83,17 @@ set_conf() {
 }
 
 mh_running() {
-    alive_pid "$MH_PID" && return 0
+    alive_pid "$MH_PID" mihomo && return 0
     pidof mihomo >/dev/null 2>&1
 }
 
 z2_running() {
-    alive_pid "$Z2_PID" && return 0
+    alive_pid "$Z2_PID" nfqws2 && return 0
     pidof nfqws2 >/dev/null 2>&1
 }
 
 wd_running() {
-    alive_pid "$WD_PID"
+    alive_pid "$WD_PID" watchdog.sh
 }
 
 resolve_preset() {
@@ -100,7 +112,8 @@ resolve_preset() {
 
 render_mh_cfg() {
     [ -f "$TPL" ] || { echo "[ERR] Missing $TPL"; return 1; }
-    SUB_URL=$(tr -d '\r\n' < "$SUB_FILE" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    SUB_URL=""
+    [ -f "$SUB_FILE" ] && SUB_URL=$(tr -d '\r\n' < "$SUB_FILE" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
     if [ -z "$SUB_URL" ]; then
         echo "[ERR] Subscription URL not set! Set it in WebUI or $SUB_FILE"
         return 1
@@ -113,7 +126,11 @@ render_mh_cfg() {
             *[!0-9.]*) _sub_rule="  - DOMAIN,$SUB_HOST,DIRECT" ;;
             *)         _sub_rule="  - IP-CIDR,$SUB_HOST/32,DIRECT,no-resolve" ;;
         esac
-        awk -v r="$_sub_rule" '{print} $0 == "  - RULE-SET,geosite-private,DIRECT" {print r}' "$RUNTIME_CFG" > "$RUNTIME_CFG.tmp.$$" && mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG"
+        if ! awk -v r="$_sub_rule" '{print} $0 == "  - RULE-SET,geosite-private,DIRECT" {print r}' "$RUNTIME_CFG" > "$RUNTIME_CFG.tmp.$$"; then
+            rm -f "$RUNTIME_CFG.tmp.$$"
+            return 1
+        fi
+        mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG"
     fi
 }
 
@@ -128,29 +145,36 @@ render_hybrid_cfg() {
         print "    routing-mark: 268435456"
         print ""
     }
-    { print }
-    ' "$RUNTIME_CFG" | awk '
-    { print }
+    {
+        if ($0 == "  - RULE-SET,youtube,📺 Видео") $0 = "  - RULE-SET,youtube,DIRECT-Z2"
+        else if ($0 == "  - RULE-SET,twitch,📺 Видео") $0 = "  - RULE-SET,twitch,DIRECT-Z2"
+        else if ($0 == "  - RULE-SET,discord,🌍 Мир") $0 = "  - RULE-SET,discord,DIRECT-Z2"
+        print
+    }
     $0 ~ /^  - IP-CIDR,128\.116\.0\.0\/17,/ {
         print "  - AND,((NETWORK,udp),(DST-PORT,19294-19344)),DIRECT-Z2"
         print "  - AND,((NETWORK,udp),(DST-PORT,50000-65535)),DIRECT-Z2"
     }
-    ' | sed \
-        -e 's|  - RULE-SET,youtube,📺 Видео|  - RULE-SET,youtube,DIRECT-Z2|' \
-        -e 's|  - RULE-SET,twitch,📺 Видео|  - RULE-SET,twitch,DIRECT-Z2|' \
-        -e 's|  - RULE-SET,discord,🌍 Мир|  - RULE-SET,discord,DIRECT-Z2|' \
-        > "$HYBRID_CFG"
+    ' "$RUNTIME_CFG" > "$HYBRID_CFG"
     if ! grep -q 'RULE-SET,youtube,DIRECT-Z2' "$HYBRID_CFG" || ! grep -q 'RULE-SET,twitch,DIRECT-Z2' "$HYBRID_CFG" || ! grep -q 'RULE-SET,discord,DIRECT-Z2' "$HYBRID_CFG"; then
         echo "[ERR] Failed to render Hybrid rules from $TPL"
         return 1
     fi
 }
 
+kill_pidfile() {
+    _pf="$1"
+    [ -f "$_pf" ] || return 0
+    IFS= read -r _p < "$_pf" 2>/dev/null
+    rm -f "$_pf"
+    [ -n "$_p" ] || return 0
+    kill "$_p" 2>/dev/null || return 0
+    sleep 0.2 2>/dev/null || true
+    kill -0 "$_p" 2>/dev/null && kill -9 "$_p" 2>/dev/null || true
+}
+
 stop_wd() {
-    if [ -f "$WD_PID" ]; then
-        kill "$(cat "$WD_PID" 2>/dev/null)" 2>/dev/null
-        rm -f "$WD_PID"
-    fi
+    kill_pidfile "$WD_PID"
 }
 
 start_wd() {
@@ -167,7 +191,7 @@ start_wd() {
 kill_proc() {
     _pf="$1"; _name="$2"
     if [ -f "$_pf" ]; then
-        _p=$(cat "$_pf" 2>/dev/null)
+        IFS= read -r _p < "$_pf" 2>/dev/null
         [ -n "$_p" ] && kill "$_p" 2>/dev/null
         rm -f "$_pf"
     fi
@@ -183,9 +207,8 @@ stop_mh() {
 }
 
 stop_z2() {
-    if [ "$1" != "--keep-nw" ] && [ -f "$NW_PID" ]; then
-        kill "$(cat "$NW_PID" 2>/dev/null)" 2>/dev/null
-        rm -f "$NW_PID"
+    if [ "$1" != "--keep-nw" ]; then
+        kill_pidfile "$NW_PID"
     fi
     sh "$FW" stop >/dev/null 2>&1 || true
     kill_proc "$Z2_PID" nfqws2
@@ -214,12 +237,26 @@ stop_all() {
     echo "[OK] All engines stopped."
 }
 
+wait_mh_up() {
+    _mp="$1"
+    _w=0
+    while [ "$_w" -lt 10 ]; do
+        kill -0 "$_mp" 2>/dev/null || return 1
+        sleep 0.2 2>/dev/null || { sleep 1; break; }
+        _w=$((_w + 1))
+    done
+    kill -0 "$_mp" 2>/dev/null
+}
+
 start_mh() {
     FROM_WD=0
     [ "$1" = "--from-wd" ] && FROM_WD=1
     [ "$FROM_WD" = 0 ] && stop_wd
     stop_z2
     stop_mh
+    set_conf ENGINE_MODE none 0
+    ENGINE_MODE=none
+    rotate_log "$MH_LOG" 262144
     render_mh_cfg || return 1
     echo "Checking Mihomo config..."
     if ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
@@ -233,8 +270,7 @@ start_mh() {
     _pid=$!
     echo "$_pid" > "$MH_PID"
     escape_cgroup "$_pid"
-    sleep 2
-    if kill -0 "$_pid" 2>/dev/null; then
+    if wait_mh_up "$_pid"; then
         sh "$FW" tether-start >/dev/null 2>&1 || true
         set_conf ENGINE_MODE mihomo 0
         ENGINE_MODE=mihomo
@@ -290,7 +326,10 @@ start_z2_core() {
     fi
 
     OUT_TARGET="/dev/null"
-    [ "$LOG_ENABLED" = 1 ] && OUT_TARGET="$Z2_LOG"
+    if [ "$LOG_ENABLED" = 1 ]; then
+        rotate_log "$Z2_LOG" 262144
+        OUT_TARGET="$Z2_LOG"
+    fi
     rm -f "$Z2_PID"
     (cd "$Z2_DIR" && "$Z2_BIN" --daemon --pidfile="$Z2_PID" "$@") >> "$OUT_TARGET" 2>&1
 
@@ -327,18 +366,21 @@ start_z2() {
     else
         stop_z2
     fi
+    set_conf ENGINE_MODE none 0
+    ENGINE_MODE=none
 
     start_z2_core || return 1
 
     if [ "$Z2_DOH" = 1 ] && [ -f "$DNS_TPL" ]; then
+        rotate_log "$MH_LOG" 262144
         nohup "$MH_BIN" -d "$CFG_DIR" -f "$DNS_TPL" >"$MH_LOG" 2>&1 </dev/null &
         _dpid=$!
         echo "$_dpid" > "$MH_PID"
         escape_cgroup "$_dpid"
-        sleep 2
-        if kill -0 "$_dpid" 2>/dev/null; then
+        if wait_mh_up "$_dpid"; then
             if ! sh "$FW" dns-start >/dev/null 2>&1; then
                 sh "$FW" dns-stop >/dev/null 2>&1 || true
+                stop_mh
                 echo "[WARN] DoH NAT redirect failed"
             fi
         else
@@ -368,6 +410,9 @@ start_hybrid() {
     else
         stop_z2
     fi
+    set_conf ENGINE_MODE none 0
+    ENGINE_MODE=none
+    rotate_log "$MH_LOG" 262144
     render_hybrid_cfg || return 1
     if ! "$MH_BIN" -t -d "$CFG_DIR" -f "$HYBRID_CFG" >"$MH_LOG" 2>&1; then
         echo "[ERR] Hybrid Mihomo config check failed:"
@@ -379,8 +424,7 @@ start_hybrid() {
     _pid=$!
     echo "$_pid" > "$MH_PID"
     escape_cgroup "$_pid"
-    sleep 2
-    if kill -0 "$_pid" 2>/dev/null; then
+    if wait_mh_up "$_pid"; then
         sh "$FW" tether-start >/dev/null 2>&1 || true
         set_conf ENGINE_MODE hybrid 0
         ENGINE_MODE=hybrid
@@ -510,7 +554,7 @@ case "$1" in
     diag)
         DIAG_OUT="/sdcard/Download/netbypass_diag.txt"
         MOD_VER=$(sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null)
-        {
+        _diag_dump() {
             echo "=== NetBypass KSU ${MOD_VER:-v2.1} Diagnostics ($(date)) ==="
             echo "Device: $(getprop ro.product.manufacturer) $(getprop ro.product.model) | Android $(getprop ro.build.version.release) | $(uname -r) ($(uname -m))"
             echo "Status: $(sh "$0" status 2>&1)"
@@ -528,9 +572,44 @@ case "$1" in
             tail -n 15 "$Z2_LOG" 2>/dev/null || true
             echo "--- watchdog.log (last 10) ---"
             tail -n 10 "$RUN_DIR/watchdog.log" 2>/dev/null || true
-        } > "$DIAG_OUT" 2>&1 || DIAG_OUT="$RUN_DIR/diag.txt"
+        }
+        if ! _diag_dump > "$DIAG_OUT" 2>&1; then
+            DIAG_OUT="$RUN_DIR/diag.txt"
+            _diag_dump > "$DIAG_OUT" 2>&1 || true
+        fi
         echo "[OK] Отчёт сохранён: $DIAG_OUT"
         cat "$DIAG_OUT"
+        ;;
+    preset-temp)
+        NEW_P="$2"
+        [ -n "$NEW_P" ] && [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
+        acquire_lock
+        AUTO_NET=0
+        ACTIVE_PRESET="$NEW_P"
+        kill_proc "$Z2_PID" nfqws2
+        start_z2_core
+        ;;
+    ui-state)
+        echo "STATUS=$(sh "$0" status 2>&1)"
+        _sub=""
+        [ -f "$SUB_FILE" ] && _sub=$(tr -d '\r\n' < "$SUB_FILE" 2>/dev/null)
+        echo "SUB=$_sub"
+        echo "AUTO_NET=$AUTO_NET"
+        echo "WIFI_PRESET=$WIFI_PRESET"
+        echo "MOBILE_PRESET=$MOBILE_PRESET"
+        echo "Z2_DOH=$Z2_DOH"
+        echo "WATCHDOG=$WATCHDOG"
+        if alive_pid "$TEST_PID"; then
+            echo "TEST_STATE=RUNNING"
+        else
+            echo "TEST_STATE=IDLE"
+        fi
+        echo "===PRESETS==="
+        for _pf in "$Z2_DIR/presets"/*.txt; do
+            [ -f "$_pf" ] && echo "${_pf##*/}"
+        done
+        echo "===TESTLOG==="
+        tail -n 30 "$TEST_LOG" 2>/dev/null || true
         ;;
     preset-quiet)
         NEW_P="$2"
@@ -589,7 +668,13 @@ case "$1" in
         ;;
     autonet)
         case "$2" in
-            0|1) acquire_lock; set_conf AUTO_NET "$2" 0; echo "[OK] AUTO_NET=$2" ;;
+            0|1)
+                acquire_lock
+                set_conf AUTO_NET "$2" 0
+                AUTO_NET="$2"
+                echo "[OK] AUTO_NET=$2"
+                [ "$2" = 1 ] && [ "$ENGINE_MODE" != "none" ] && start_nw
+                ;;
             *) echo "Usage: $0 autonet {0|1}"; exit 1 ;;
         esac
         ;;

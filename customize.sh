@@ -28,11 +28,15 @@ mkdir -p /data/adb/netbypass_ksu
 if [ -f /data/adb/modules/netbypass_ksu/config/zapret2.conf ]; then
     ui_print "- Preserving existing zapret2.conf"
     cp -f /data/adb/modules/netbypass_ksu/config/zapret2.conf "$MODPATH/config/zapret2.conf"
+    chmod 0644 "$MODPATH/config/zapret2.conf"
 fi
 if [ -d /data/adb/modules/netbypass_ksu/zapret2/presets ]; then
     for pf in /data/adb/modules/netbypass_ksu/zapret2/presets/*.txt; do
         [ -f "$pf" ] || continue
-        [ -f "$MODPATH/zapret2/presets/${pf##*/}" ] || cp -f "$pf" "$MODPATH/zapret2/presets/"
+        if [ ! -f "$MODPATH/zapret2/presets/${pf##*/}" ]; then
+            cp -f "$pf" "$MODPATH/zapret2/presets/"
+            chmod 0644 "$MODPATH/zapret2/presets/${pf##*/}"
+        fi
     done
 fi
 if [ -s /data/adb/netbypass_ksu/sub.url ]; then

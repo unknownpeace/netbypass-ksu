@@ -6,14 +6,15 @@ ACT="$MODDIR/action.sh"
 . "$MODDIR/scripts/common.sh"
 
 echo "$$" > "$NW_PID"
-trap '[ "$(cat "$NW_PID" 2>/dev/null)" = "$$" ] && rm -f "$NW_PID"' EXIT INT TERM
+trap 'IFS= read -r _np < "$NW_PID" 2>/dev/null; [ "$_np" = "$$" ] && rm -f "$NW_PID"; exit 0' EXIT INT TERM
 
 wifi_active && LAST="wifi" || LAST="mobile"
 
 while true; do
-    sleep 6
+    sleep 12
     [ -f "$NW_PID" ] || exit 0
-    [ "$(cat "$NW_PID" 2>/dev/null)" = "$$" ] || exit 0
+    IFS= read -r _np < "$NW_PID" 2>/dev/null || exit 0
+    [ "$_np" = "$$" ] || exit 0
     alive_pid "$TEST_PID" && continue
 
     ENGINE_MODE=none

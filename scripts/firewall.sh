@@ -22,7 +22,12 @@ DNS_PORT=1053
 NETS4="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 127.0.0.0/8 224.0.0.0/4 255.255.255.255/32"
 NETS6="fc00::/7 fe80::/10 ::1/128 ff00::/8"
 
-ipt_port() { echo "$1" | tr '-' ':'; }
+ipt_port() {
+    case "$1" in
+        *-*) echo "${1%%-*}:${1#*-}" ;;
+        *) echo "$1" ;;
+    esac
+}
 
 ip_rule_del_pref() {
     while ip rule del pref "$1" 2>/dev/null; do :; done
@@ -131,8 +136,9 @@ tether_start() {
     if command -v ip6tables >/dev/null 2>&1; then
         ip6tables $IPT_WAIT -N MH_TETHER6 2>/dev/null || true
         ip6tables $IPT_WAIT -F MH_TETHER6 2>/dev/null || true
-        ip6tables $IPT_WAIT -A MH_TETHER6 -p udp --dport 53 -j REJECT 2>/dev/null || true
-        ip6tables $IPT_WAIT -A MH_TETHER6 -p tcp --dport 53 -j REJECT 2>/dev/null || true
+        for iface in ap+ swlan+ softap+ wlan1 wlan2 rndis+ ncm+ usb+ bt-pan; do
+            ip6tables $IPT_WAIT -A MH_TETHER6 -i "$iface" -j DROP 2>/dev/null || true
+        done
         ip6tables $IPT_WAIT -I FORWARD -j MH_TETHER6 2>/dev/null || true
     fi
 }
@@ -244,7 +250,7 @@ case "$1" in
         case "$_WAN_IF" in
             ""|MetaTun|tun*|dummy*) ;;
             *)
-                DEF_TBL=$(ip route show table all 2>/dev/null | awk -v d="$_WAN_IF" '$0 ~ ("dev " d) && /^default / {t="main"; for(i=1;i<=NF;i++) if($i=="table") t=$(i+1); print t; exit}')
+                DEF_TBL=$(ip route show table all 2>/dev/null | awk -v d="$_WAN_IF" '/^default / {ok=0; t="main"; for(i=1;i<=NF;i++) {if($i=="dev" && $(i+1)==d) ok=1; if($i=="table") t=$(i+1)} if(ok) {print t; exit}}')
                 ;;
         esac
         if [ -z "$DEF_TBL" ]; then

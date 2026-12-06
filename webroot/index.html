@@ -11,18 +11,23 @@
   }
   * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
   body { margin: 0; padding: calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--txt); }
-  h1 { font-size: 19px; margin: 0 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  h1 { font-size: 19px; margin: 0 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .ver { font-size: 12px; color: var(--sub); font-weight: 500; }
   .badge { font-size: 11px; padding: 4px 10px; border-radius: 99px; font-weight: 700; background: var(--btn); letter-spacing: 0.3px; white-space: nowrap; }
   .badge.on { background: rgba(63,185,80,.18); color: var(--ok); }
   .badge.hyb { background: rgba(139,92,246,.22); color: #a78bfa; }
+  @media (prefers-color-scheme: light) { .badge.hyb { color: #6d28d9; } }
   .badge.off { background: rgba(248,81,73,.18); color: var(--err); }
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 13px; margin-bottom: 12px; }
   .sub { font-size: 12px; color: var(--sub); margin-bottom: 8px; line-height: 1.4; }
   .hint { font-size: 11px; color: var(--sub); margin-top: 6px; line-height: 1.35; }
+  .msg { font-size: 12px; padding: 8px 10px; border-radius: 8px; margin-top: 8px; background: rgba(59,130,246,.12); border: 1px solid rgba(59,130,246,.3); color: var(--txt); display: none; line-height: 1.35; }
+  .msg.err { background: rgba(248,81,73,.14); border-color: rgba(248,81,73,.4); color: var(--err); }
+  .msg.ok { background: rgba(63,185,80,.14); border-color: rgba(63,185,80,.4); color: var(--ok); }
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   button { flex: 1; min-width: 72px; padding: 10px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--btn); color: var(--txt); font-weight: 600; font-size: 13px; cursor: pointer; text-align: center; white-space: normal; line-height: 1.25; }
+  button.sm { flex: 0 0 auto; padding: 10px 12px; }
   button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   button.hybrid { background: var(--hybrid); color: #fff; border-color: var(--hybrid); }
   button.active { border-color: var(--ok); color: var(--ok); background: rgba(63,185,80,.14); box-shadow: inset 0 0 0 1px var(--ok); }
@@ -30,7 +35,11 @@
   button.danger { background: rgba(248,81,73,.15); color: var(--err); border-color: rgba(248,81,73,.4); }
   button:disabled { opacity: 0.45; cursor: not-allowed; }
   select, input[type="text"] { width: 100%; padding: 10px; border-radius: 8px; background: var(--input); color: var(--txt); border: 1px solid var(--border); margin-bottom: 8px; font-size: 13px; }
-  pre { background: var(--log); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 11px; max-height: 220px; overflow: auto; white-space: pre-wrap; margin: 0; color: var(--txt); }
+  .input-row { display: flex; gap: 6px; align-items: stretch; margin-bottom: 8px; }
+  .input-row input[type="text"] { margin-bottom: 0; flex: 1; min-width: 0; }
+  details summary { cursor: pointer; font-size: 12px; color: var(--sub); font-weight: 600; user-select: none; }
+  details[open] summary { margin-bottom: 10px; }
+  pre { background: var(--log); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 11px; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; color: var(--txt); }
 </style>
 </head>
 <body>
@@ -49,45 +58,53 @@
       <button id="reloadSubBtn" onclick="reloadSub()">Обновить узлы</button>
     </div>
     <div class="hint">Zapret2 работает сразу без подписки. Mihomo (VPN) и Гибрид (Roblox/сайты через VPN, YouTube/Discord/Twitch через Zapret2) требуют ссылку подписки ниже.</div>
+    <div id="msg" class="msg"></div>
   </div>
 
   <div class="card">
-    <div class="sub">Автозапуск при включении смартфона</div>
+    <div class="sub">Защита и автозапуск</div>
     <div class="grid2" style="margin-bottom:10px;">
+      <button id="dohBtn" onclick="toggleDoh()">Шифр. DNS (DoH): ...</button>
+      <button id="wdBtn" onclick="toggleWd()">Авто-рестарт: ...</button>
+    </div>
+    <div class="sub" style="margin-bottom:6px;">При включении смартфона запускать:</div>
+    <div class="grid2">
       <button id="boot_none" onclick="runAct('boot none')">Выкл</button>
       <button id="boot_mihomo" onclick="runAct('boot mihomo')">Mihomo</button>
       <button id="boot_zapret2" onclick="runAct('boot zapret2')">Zapret2</button>
       <button id="boot_hybrid" onclick="runAct('boot hybrid')">Гибрид</button>
     </div>
-    <div class="grid2">
-      <button id="dohBtn" onclick="toggleDoh()">Шифр. DNS (DoH): ...</button>
-      <button id="wdBtn" onclick="toggleWd()">Авто-рестарт: ...</button>
-    </div>
   </div>
 
   <div class="card">
     <div class="sub">Подписка Mihomo (для режимов Mihomo и Гибрид)</div>
-    <input id="subUrl" type="text" placeholder="Вставьте https://... ссылку подписки" />
+    <div class="input-row">
+      <input id="subUrl" type="text" placeholder="Вставьте https://... ссылку подписки" />
+      <button class="sm" onclick="pasteSub()">Вставить</button>
+      <button class="sm" onclick="clearSub()">×</button>
+    </div>
     <div class="row">
       <button class="primary" onclick="saveSub()">Сохранить и применить</button>
     </div>
   </div>
 
   <div class="card">
-    <div class="sub">Zapret2: профили (Wi-Fi / Мобильная сеть) и подбор (Blockcheck)</div>
-    <div class="sub" style="margin-bottom:4px;">Профиль для Wi-Fi:</div>
-    <select id="wifiPreset"></select>
-    <div class="sub" style="margin-bottom:4px;">Профиль для мобильной сети (LTE/5G):</div>
-    <select id="mobPreset"></select>
-    <div class="row" style="margin-bottom:8px;">
-      <button class="primary" onclick="applyNetPresets()">Сохранить профили</button>
-    </div>
-    <input id="customDom" type="text" placeholder="Свой домен для проверки (напр. x.com)" />
-    <div class="row">
-      <button onclick="startBgTest('quick')">Быстрый подбор</button>
-      <button onclick="startBgTest('all')">Полный подбор</button>
-      <button class="danger" id="stopTestBtn" onclick="stopBgTest()">Стоп тест</button>
-    </div>
+    <details>
+      <summary>Дополнительно: профили Zapret2 и подбор стратегий (Blockcheck)</summary>
+      <div class="sub" style="margin-bottom:4px;">Профиль для Wi-Fi:</div>
+      <select id="wifiPreset"></select>
+      <div class="sub" style="margin-bottom:4px;">Профиль для мобильной сети (LTE/5G):</div>
+      <select id="mobPreset"></select>
+      <div class="row" style="margin-bottom:8px;">
+        <button class="primary" onclick="applyNetPresets()">Сохранить профили</button>
+      </div>
+      <input id="customDom" type="text" placeholder="Свой домен для проверки (напр. x.com)" />
+      <div class="row">
+        <button onclick="startBgTest('quick')">Быстрый подбор</button>
+        <button onclick="startBgTest('all')">Полный подбор</button>
+        <button class="danger" id="stopTestBtn" disabled onclick="stopBgTest()">Стоп тест</button>
+      </div>
+    </details>
   </div>
 
   <div class="card">
@@ -141,6 +158,25 @@ function updateMihomoButtons() {
   if (relBtn) relBtn.disabled = busy || !mhOn;
 }
 
+function setOut(text) {
+  const out = document.getElementById("out");
+  out.textContent = text;
+  out.scrollTop = out.scrollHeight;
+}
+
+function showMsg(text, type = "") {
+  const el = document.getElementById("msg");
+  if (!text) {
+    el.style.display = "none";
+    el.textContent = "";
+    el.className = "msg";
+    return;
+  }
+  el.textContent = text;
+  el.className = "msg" + (type ? " " + type : "");
+  el.style.display = "block";
+}
+
 function ksuExec(cmd, timeoutMs = 30000) {
   return new Promise((resolve) => {
     if (typeof ksu === "undefined" || !ksu.exec) {
@@ -162,7 +198,15 @@ function ksuExec(cmd, timeoutMs = 30000) {
       delete window[cb];
       resolve({ errno, stdout: stdout || "", stderr: stderr || "" });
     };
-    ksu.exec(cmd, "{}", cb);
+    try {
+      ksu.exec(cmd, "{}", cb);
+    } catch (e) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      delete window[cb];
+      resolve({ errno: 1, stdout: "", stderr: String(e && e.message ? e.message : e) });
+    }
   });
 }
 
@@ -179,14 +223,26 @@ function fillSelect(id, list, selected) {
 }
 
 async function refresh() {
-  const st = await ksuExec(`${ACT} status`);
+  const st = await ksuExec(`${ACT} ui-state`);
   if (st.errno !== 0 && !st.stdout) {
     document.getElementById("badge").textContent = "ОШИБКА";
     document.getElementById("badge").className = "badge off";
     document.getElementById("info").textContent = st.stderr || "Ошибка чтения статуса";
     return;
   }
-  const txt = (st.stdout || st.stderr).trim();
+  const raw = st.stdout || "";
+  const preSplit = raw.split("\n===PRESETS===\n");
+  const headLines = (preSplit[0] || "").split("\n");
+  const kv = {};
+  headLines.forEach(l => {
+    const idx = l.indexOf("=");
+    if (idx > 0) kv[l.slice(0, idx)] = l.slice(idx + 1).trim();
+  });
+  const restSplit = (preSplit[1] || "").split("\n===TESTLOG===\n");
+  const items = (restSplit[0] || "").split("\n").map(s => s.trim()).filter(Boolean).sort();
+  const testLog = (restSplit[1] || "").trim();
+
+  const txt = kv.STATUS || "";
   const badge = document.getElementById("badge");
   const netM = txt.match(/Net:\s*([^|]+)/);
   const preM = txt.match(/Preset:\s*([^|]+)/);
@@ -235,21 +291,15 @@ async function refresh() {
     if (el) el.className = (m === bMode) ? "active" : "";
   });
 
-  const sub = await ksuExec(`${ACT} sub`);
-  const u = (sub.stdout || "").trim();
+  const u = kv.SUB || "";
   hasSub = u.length > 0;
-  if (u && !document.getElementById("subUrl").value) {
-    document.getElementById("subUrl").value = u;
+  const subInput = document.getElementById("subUrl");
+  if (document.activeElement !== subInput && !subInput.dataset.dirty) {
+    subInput.value = u;
   }
 
-  const nc = await ksuExec(`${ACT} netconf`);
-  const nctxt = nc.stdout || "";
-  const wMatch = nctxt.match(/WIFI_PRESET=(.*)/);
-  const mMatch = nctxt.match(/MOBILE_PRESET=(.*)/);
-  const dMatch = nctxt.match(/Z2_DOH=(\d)/);
-  const wdMatch = nctxt.match(/WATCHDOG=(\d)/);
-  curDoh = dMatch ? parseInt(dMatch[1], 10) : 1;
-  curWd = wdMatch ? parseInt(wdMatch[1], 10) : 1;
+  curDoh = kv.Z2_DOH !== undefined ? parseInt(kv.Z2_DOH, 10) : 1;
+  curWd = kv.WATCHDOG !== undefined ? parseInt(kv.WATCHDOG, 10) : 1;
 
   const dohBtn = document.getElementById("dohBtn");
   dohBtn.textContent = `Шифр. DNS (DoH): ${curDoh ? "Вкл" : "Выкл"}`;
@@ -259,41 +309,64 @@ async function refresh() {
   wdBtn.textContent = `Авто-рестарт: ${curWd ? "Вкл" : "Выкл"}`;
   wdBtn.className = curWd ? "active" : "";
 
-  const wifiP = wMatch ? wMatch[1].trim() : "";
-  const mobP = mMatch ? mMatch[1].trim() : "";
+  fillSelect("wifiPreset", items, kv.WIFI_PRESET || "");
+  fillSelect("mobPreset", items, kv.MOBILE_PRESET || "");
 
-  const ls = await ksuExec(`ls -1 "${MOD}/zapret2/presets" | sort`);
-  const items = (ls.stdout || "").split("\n").filter(Boolean);
-  fillSelect("wifiPreset", items, wifiP);
-  fillSelect("mobPreset", items, mobP);
-
-  const ts = await ksuExec(`${ACT} test-status`);
-  const tlines = (ts.stdout || "").split("\n");
-  if ((tlines[0] || "").trim() === "RUNNING" && !testing) {
+  if (kv.TEST_STATE === "RUNNING" && !testing) {
     testing = true;
     setBusy(true, true);
-    document.getElementById("out").textContent = tlines.slice(1).join("\n") || "Тест выполняется...";
+    setOut(testLog || "Тест выполняется...");
     scheduleTestPoll();
   }
+}
+
+async function pasteSub() {
+  const subInput = document.getElementById("subUrl");
+  try {
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      const t = await navigator.clipboard.readText();
+      if (t) {
+        subInput.value = t.trim();
+        subInput.dataset.dirty = "1";
+        showMsg("Ссылка вставлена из буфера. Нажмите «Сохранить и применить».", "ok");
+        return;
+      }
+    }
+  } catch (_) {}
+  subInput.focus();
+  showMsg("Вставьте ссылку вручную в поле подписки.", "");
+}
+
+function clearSub() {
+  const subInput = document.getElementById("subUrl");
+  subInput.value = "";
+  subInput.dataset.dirty = "1";
+  subInput.focus();
 }
 
 async function startMode(mode) {
   if (busy) return;
   if ((mode === "mihomo" || mode === "hybrid") && !hasSub) {
-    document.getElementById("out").textContent = "[!] Сначала вставьте ссылку подписки Mihomo и нажмите «Сохранить и применить».\nЕсли у вас нет VPN-подписки, используйте режим «Zapret2 (без VPN)».";
+    const errTxt = "Сначала вставьте ссылку подписки Mihomo и нажмите «Сохранить и применить». Если подписки нет — используйте Zapret2.";
+    showMsg(errTxt, "err");
+    setOut("[!] " + errTxt);
     document.getElementById("subUrl").focus();
     return;
   }
   await runAct(mode);
 }
 
-async function runAct(arg, timeoutMs = 30000) {
+async function runAct(arg, timeoutMs = 45000) {
   if (busy) return;
   setBusy(true);
-  document.getElementById("out").textContent = `Выполняется: ${arg}...`;
+  showMsg(`Выполняется: ${arg}...`, "");
+  setOut(`Выполняется: ${arg}...`);
   try {
     const res = await ksuExec(`${ACT} ${arg}`, timeoutMs);
-    document.getElementById("out").textContent = (res.stdout + "\n" + res.stderr).trim() || "Готово.";
+    const outTxt = (res.stdout + "\n" + res.stderr).trim() || "Готово.";
+    setOut(outTxt);
+    const firstLine = outTxt.split("\n").pop() || outTxt;
+    showMsg(firstLine, res.errno === 0 ? "ok" : "err");
   } finally {
     setBusy(false);
     await refresh();
@@ -307,16 +380,20 @@ async function reloadSub() { await runAct("reload-sub"); }
 
 async function saveSub() {
   if (busy) return;
-  const u = document.getElementById("subUrl").value.trim();
+  const subInput = document.getElementById("subUrl");
+  const u = subInput.value.trim();
   if (!u) {
-    document.getElementById("out").textContent = "[!] Вставьте ссылку подписки в поле выше.";
+    showMsg("Вставьте ссылку подписки в поле выше.", "err");
+    setOut("[!] Вставьте ссылку подписки в поле выше.");
     return;
   }
   if (!/^https?:\/\//i.test(u)) {
-    document.getElementById("out").textContent = "[ERR] Ссылка должна начинаться с http:// или https://";
+    showMsg("Ссылка должна начинаться с http:// или https://", "err");
+    setOut("[ERR] Ссылка должна начинаться с http:// или https://");
     return;
   }
-  await runAct(`sub '${escSh(u)}'`);
+  delete subInput.dataset.dirty;
+  await runAct(`sub '${escSh(u)}'`, 60000);
 }
 
 async function applyNetPresets() {
@@ -332,15 +409,17 @@ function scheduleTestPoll() {
   pollTimer = setTimeout(async () => {
     if (!testing) return;
     const st = await ksuExec(`${ACT} test-status`);
+    if (!testing) return;
     const lines = (st.stdout || "").split("\n");
     const state = (lines[0] || "").trim();
-    document.getElementById("out").textContent = lines.slice(1).join("\n") || "Подбор стратегий...";
-    if (state === "RUNNING" && testing) {
+    setOut(lines.slice(1).join("\n") || "Подбор стратегий...");
+    if (state === "RUNNING") {
       scheduleTestPoll();
     } else {
       testing = false;
       pollTimer = null;
       setBusy(false);
+      showMsg("Подбор стратегий завершён.", "ok");
       await refresh();
     }
   }, 1500);
@@ -355,13 +434,15 @@ async function startBgTest(mode) {
   let args = mode === "all" ? "--all --auto" : "--quick --auto";
   if (dom) args += ` --domain '${escSh(dom)}'`;
   const res = await ksuExec(`${ACT} test-bg ${args}`);
-  document.getElementById("out").textContent = (res.stdout + "\n" + res.stderr).trim() || "Запуск теста...";
+  setOut((res.stdout + "\n" + res.stderr).trim() || "Запуск теста...");
   if (res.errno !== 0) {
     testing = false;
     setBusy(false);
+    showMsg("Не удалось запустить подбор.", "err");
     await refresh();
     return;
   }
+  showMsg("Подбор стратегий запущен...", "");
   scheduleTestPoll();
 }
 
@@ -370,11 +451,15 @@ async function stopBgTest() {
   if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
   setBusy(true);
   const res = await ksuExec(`${ACT} test-stop`);
-  document.getElementById("out").textContent += "\n" + (res.stdout + "\n" + res.stderr).trim();
+  setOut(document.getElementById("out").textContent + "\n" + (res.stdout + "\n" + res.stderr).trim());
+  showMsg("Подбор остановлен.", "");
   setBusy(false);
   await refresh();
 }
 
+document.getElementById("subUrl").addEventListener("input", function() {
+  this.dataset.dirty = "1";
+});
 refresh();
 </script>
 </body>

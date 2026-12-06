@@ -2,8 +2,10 @@
 MODDIR="$(CDPATH= cd -- "${0%/*}" 2>/dev/null && pwd -P)"
 [ "${0%/*}" = "$0" ] && MODDIR="."
 CONF="$MODDIR/config/zapret2.conf"
-RUN_DIR="/data/adb/netbypass_ksu"
+. "$MODDIR/scripts/common.sh"
 mkdir -p "$RUN_DIR"
+rm -f "$MH_PID" "$Z2_PID" "$WD_PID" "$NW_PID" "$TEST_PID"
+rm -rf "$RUN_DIR/action.lock"
 
 while [ "$(getprop sys.boot_completed)" != "1" ]; do
     sleep 2
@@ -18,9 +20,7 @@ case "$BOOT_MODE" in
         ;;
     *)
         if ! pidof mihomo >/dev/null 2>&1 && ! pidof nfqws2 >/dev/null 2>&1; then
-            grep -v '^ENGINE_MODE=' "$CONF" 2>/dev/null > "$CONF.tmp.$$" || : > "$CONF.tmp.$$"
-            printf 'ENGINE_MODE=none\n' >> "$CONF.tmp.$$"
-            mv -f "$CONF.tmp.$$" "$CONF"
+            sh "$MODDIR/action.sh" stop >/dev/null 2>&1 || true
         fi
         ;;
 esac
