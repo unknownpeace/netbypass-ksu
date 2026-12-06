@@ -1,6 +1,6 @@
 id=netbypass_ksu
-name=NetBypass KSU (Mihomo + Zapret2 + Hybrid)
+name=NetRoute KSU (Traffic & Packet Manager)
 version=v2.1
 versionCode=21
 author=neko
-description=Обход блокировок (YouTube, Discord, Roblox и др.): Zapret2 (работает без VPN), Mihomo (VPN по подписке) и Гибрид + точка доступа. Откройте WebUI для управления.
+description=Модульный менеджер сетевой маршрутизации и оптимизации пакетов для KernelSU: гибридный TUN/NFQUEUE роутинг, авто-профили Wi-Fi/LTE, DoH DNS, точка доступа и WebUI.
