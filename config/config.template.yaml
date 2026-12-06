@@ -66,6 +66,8 @@ dns:
     - 77.88.8.1
   proxy-server-nameserver:
     - https://common.dot.dns.yandex.net/dns-query#DIRECT
+  direct-nameserver:
+    - https://common.dot.dns.yandex.net/dns-query#DIRECT
   nameserver:
     - https://dns.google/dns-query#disable-qtype-65=true
     - https://cloudflare-dns.com/dns-query#disable-qtype-65=true

@@ -148,11 +148,10 @@ render_hybrid_cfg() {
     }
     { print }
     ' "$RUNTIME_CFG" | sed \
-        -e 's|  - RULE-SET,youtube,📺 Видео|  - RULE-SET,youtube,DIRECT-Z2|' \
         -e 's|  - RULE-SET,twitch,📺 Видео|  - RULE-SET,twitch,DIRECT-Z2|' \
         -e 's|  - RULE-SET,discord,🌍 Мир|  - RULE-SET,discord,DIRECT-Z2|' \
         > "$HYBRID_CFG"
-    if ! grep -q 'RULE-SET,youtube,DIRECT-Z2' "$HYBRID_CFG" || ! grep -q 'RULE-SET,twitch,DIRECT-Z2' "$HYBRID_CFG" || ! grep -q 'RULE-SET,discord,DIRECT-Z2' "$HYBRID_CFG"; then
+    if ! grep -q 'RULE-SET,twitch,DIRECT-Z2' "$HYBRID_CFG" || ! grep -q 'RULE-SET,discord,DIRECT-Z2' "$HYBRID_CFG"; then
         echo "[ERR] Failed to render Hybrid rules from $TPL"
         return 1
     fi
