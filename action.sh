@@ -434,14 +434,16 @@ case "$1" in
         resolve_preset
         WD_STR="Off"
         wd_running && WD_STR="On"
+        MOD_VER=$(sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null)
+        MOD_VER="${MOD_VER:-v2.1}"
         if [ "$ENGINE_MODE" = "hybrid" ] && mh_running && z2_running; then
-            echo "HYBRID (MH=$(cat "$MH_PID" 2>/dev/null || pidof mihomo) Z2=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2)) | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | WD: $WD_STR"
+            echo "HYBRID (MH=$(cat "$MH_PID" 2>/dev/null || pidof mihomo) Z2=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2)) | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | WD: $WD_STR | Ver: $MOD_VER"
         elif mh_running && [ "$ENGINE_MODE" != "zapret2" ]; then
-            echo "MIHOMO (PID $(cat "$MH_PID" 2>/dev/null || pidof mihomo)) | Boot: $BOOT_MODE | Net: $NET_TYPE | WD: $WD_STR"
+            echo "MIHOMO (PID $(cat "$MH_PID" 2>/dev/null || pidof mihomo)) | Boot: $BOOT_MODE | Net: $NET_TYPE | WD: $WD_STR | Ver: $MOD_VER"
         elif z2_running; then
-            echo "ZAPRET2 (PID $(cat "$Z2_PID" 2>/dev/null || pidof nfqws2)) | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | DoH: $Z2_DOH | WD: $WD_STR"
+            echo "ZAPRET2 (PID $(cat "$Z2_PID" 2>/dev/null || pidof nfqws2)) | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | DoH: $Z2_DOH | WD: $WD_STR | Ver: $MOD_VER"
         else
-            echo "STOPPED | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | DoH: $Z2_DOH | WD: $WD_STR"
+            echo "STOPPED | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | DoH: $Z2_DOH | WD: $WD_STR | Ver: $MOD_VER"
         fi
         ;;
     sub)
@@ -507,8 +509,9 @@ case "$1" in
         ;;
     diag)
         DIAG_OUT="/sdcard/Download/netbypass_diag.txt"
+        MOD_VER=$(sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null)
         {
-            echo "=== NetBypass KSU v2.0 Diagnostics ($(date)) ==="
+            echo "=== NetBypass KSU ${MOD_VER:-v2.1} Diagnostics ($(date)) ==="
             echo "Device: $(getprop ro.product.manufacturer) $(getprop ro.product.model) | Android $(getprop ro.build.version.release) | $(uname -r) ($(uname -m))"
             echo "Status: $(sh "$0" status 2>&1)"
             echo "Sub saved: $([ -s "$SUB_FILE" ] && echo YES || echo NO)"

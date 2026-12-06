@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>NetBypass KSU v2.0</title>
+<title>NetBypass KSU</title>
 <style>
   :root { --bg: #0f1117; --card: #181c26; --border: #262c3a; --accent: #3b82f6; --hybrid: #8b5cf6; --ok: #3fb950; --err: #f85149; --txt: #e6edf3; --sub: #8b949e; --input: #10141c; --btn: #212633; --log: #0a0c10; }
   @media (prefers-color-scheme: light) {
@@ -34,7 +34,7 @@
 </style>
 </head>
 <body>
-  <h1><span>NetBypass KSU <span class="ver">v2.0</span></span> <span id="badge" class="badge">...</span></h1>
+  <h1><span>NetBypass KSU <span id="modVer" class="ver">v2.1</span></span> <span id="badge" class="badge">...</span></h1>
 
   <div class="card">
     <div id="info" class="sub">Загрузка статуса...</div>
@@ -190,8 +190,13 @@ async function refresh() {
   const badge = document.getElementById("badge");
   const netM = txt.match(/Net:\s*([^|]+)/);
   const preM = txt.match(/Preset:\s*([^|]+)/);
+  const verM = txt.match(/Ver:\s*(\S+)/);
   const netStr = netM ? netM[1].trim() : "";
   const preStr = preM ? preM[1].trim() : "";
+  if (verM) {
+    document.getElementById("modVer").textContent = verM[1];
+    document.title = `NetBypass KSU ${verM[1]}`;
+  }
 
   if (txt.startsWith("HYBRID")) {
     curMode = "hybrid";
