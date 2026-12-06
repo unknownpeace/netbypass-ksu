@@ -10,6 +10,8 @@ TMP="$RUN_DIR/update_tmp"
 
 MH_API="https://api.github.com/repos/MetaCubeX/mihomo/releases/latest"
 Z2_API="https://api.github.com/repos/bol-van/zapret2/releases/latest"
+ZASH_API="https://api.github.com/repos/Zephyruso/zashboard/releases/latest"
+ZASH_VER_FILE="$CFG_DIR/ui/.version"
 PRESET_URLS="https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git2.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git3.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git4.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz"
 GH_MIRRORS="https://gh-proxy.com/"
 
@@ -24,13 +26,13 @@ BB=$(find_busybox) || { echo "[ERR] BusyBox not found"; exit 1; }
 
 dl() {
     if command -v curl >/dev/null 2>&1; then
-        curl -fsSL --connect-timeout 8 --max-time 180 -o "$2" "$1" && return 0
+        curl -fsSL --connect-timeout 6 --max-time 90 -o "$2" "$1" 2>/dev/null && return 0
     fi
-    "$BB" timeout -k 2 120 "$BB" wget -q -T 15 -O "$2" "$1" && return 0
+    "$BB" timeout -k 2 90 "$BB" wget -q -T 10 -O "$2" "$1" >/dev/null 2>&1 && return 0
     case "$1" in
         https://github.com/*|https://api.github.com/*)
             for m in $GH_MIRRORS; do
-                "$BB" timeout -k 2 120 "$BB" wget -q -T 15 -O "$2" "${m}$1" && return 0
+                "$BB" timeout -k 2 90 "$BB" wget -q -T 10 -O "$2" "${m}$1" >/dev/null 2>&1 && return 0
             done
             ;;
     esac
@@ -46,6 +48,7 @@ for arg in "$@"; do
         --mihomo) MODE="mihomo" ;;
         --zapret2) MODE="zapret2" ;;
         --presets) MODE="presets" ;;
+        --zashboard) MODE="zashboard" ;;
     esac
 done
 
@@ -138,13 +141,50 @@ update_presets() {
     echo "[OK] Updated presets ($(ls "$Z2_DIR/presets" 2>/dev/null | wc -l) total) & hostlists."
 }
 
+update_zashboard() {
+    CUR=""
+    [ -f "$ZASH_VER_FILE" ] && CUR=$(tr -d '\r\n' < "$ZASH_VER_FILE" 2>/dev/null)
+    echo "Zashboard current: ${CUR:-unknown}"
+    dl "$ZASH_API" "$TMP/zash.json" || { echo "[ERR] Zashboard GitHub API failed"; return 1; }
+    TAG=$(sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' "$TMP/zash.json" | head -n 1)
+    [ -n "$TAG" ] || { echo "[ERR] Cannot parse Zashboard tag"; return 1; }
+    echo "Zashboard latest: $TAG"
+    [ "$MODE" = "check" ] && return 0
+    if [ "$CUR" = "$TAG" ] && [ "$FORCE" -ne 1 ]; then
+        echo "[OK] Zashboard up to date ($CUR)."
+        return 0
+    fi
+    URL="https://github.com/Zephyruso/zashboard/releases/download/${TAG}/dist.zip"
+    dl "$URL" "$TMP/zash.zip" || { echo "[ERR] Zashboard download failed"; return 1; }
+    mkdir -p "$TMP/zash_ext"
+    "$BB" unzip -oq "$TMP/zash.zip" -d "$TMP/zash_ext" || { echo "[ERR] Zashboard unzip failed"; return 1; }
+    IDX=$("$BB" find "$TMP/zash_ext" -maxdepth 3 -name index.html -type f | head -n 1)
+    [ -f "$IDX" ] || { echo "[ERR] Zashboard index.html not found in archive"; return 1; }
+    SRC_UI=$(dirname "$IDX")
+    rm -rf "$CFG_DIR/ui.new" "$CFG_DIR/ui.bak"
+    mkdir -p "$CFG_DIR/ui.new" && cp -rf "$SRC_UI/." "$CFG_DIR/ui.new/" || { rm -rf "$CFG_DIR/ui.new"; return 1; }
+    printf '%s\n' "$TAG" > "$CFG_DIR/ui.new/.version"
+    chmod -R 0644 "$CFG_DIR/ui.new" 2>/dev/null || true
+    "$BB" find "$CFG_DIR/ui.new" -type d -exec chmod 0755 {} + 2>/dev/null || true
+    [ -d "$CFG_DIR/ui" ] && mv "$CFG_DIR/ui" "$CFG_DIR/ui.bak"
+    if mv "$CFG_DIR/ui.new" "$CFG_DIR/ui"; then
+        rm -rf "$CFG_DIR/ui.bak"
+        echo "[OK] Updated Zashboard to $TAG"
+    else
+        [ -d "$CFG_DIR/ui.bak" ] && mv "$CFG_DIR/ui.bak" "$CFG_DIR/ui"
+        echo "[ERR] Failed to replace Zashboard ui dir"
+        return 1
+    fi
+}
+
 RC=0
 case "$MODE" in
-    check)   update_mihomo || RC=1; update_z2_core || RC=1 ;;
-    mihomo)  update_mihomo || RC=1 ;;
-    zapret2) update_z2_core || RC=1 ;;
-    presets) update_presets || RC=1 ;;
-    all|*)   update_mihomo || RC=1; update_z2_core || RC=1; update_presets || RC=1 ;;
+    check)     update_mihomo || RC=1; update_z2_core || RC=1; update_zashboard || RC=1 ;;
+    mihomo)    update_mihomo || RC=1 ;;
+    zapret2)   update_z2_core || RC=1 ;;
+    presets)   update_presets || RC=1 ;;
+    zashboard) update_zashboard || RC=1 ;;
+    all|*)     update_mihomo || RC=1; update_z2_core || RC=1; update_zashboard || RC=1; update_presets || RC=1 ;;
 esac
 
 rm -rf "$TMP"

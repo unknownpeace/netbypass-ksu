@@ -546,12 +546,12 @@ case "$1" in
             echo "[ERR] Сначала запустите Mihomo или Гибрид"
             exit 1
         fi
-        if am start --user 0 -a android.intent.action.VIEW -d "http://127.0.0.1:9090/ui/" >/dev/null 2>&1 \
-            || cmd activity start-activity --user 0 -a android.intent.action.VIEW -d "http://127.0.0.1:9090/ui/" >/dev/null 2>&1 \
-            || am start -a android.intent.action.VIEW -d "http://127.0.0.1:9090/ui/" >/dev/null 2>&1; then
-            echo "[OK] Открываю панель metacubexd: http://127.0.0.1:9090/ui/"
+        if am start --user 0 -a android.intent.action.VIEW -d "http://localhost:9090/ui/" >/dev/null 2>&1 \
+            || cmd activity start-activity --user 0 -a android.intent.action.VIEW -d "http://localhost:9090/ui/" >/dev/null 2>&1 \
+            || am start -a android.intent.action.VIEW -d "http://localhost:9090/ui/" >/dev/null 2>&1; then
+            echo "[OK] Открываю панель Zashboard: http://localhost:9090/ui/"
         else
-            echo "[ERR] Не удалось открыть браузер. Откройте вручную: http://127.0.0.1:9090/ui/"
+            echo "[ERR] Не удалось открыть браузер. Откройте вручную: http://localhost:9090/ui/"
             exit 1
         fi
         ;;
@@ -653,6 +653,53 @@ case "$1" in
         [ -n "$NEW_P" ] && [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
         acquire_lock || exit 1
         set_conf ACTIVE_PRESET "$NEW_P" 1
+        ;;
+    preset-read)
+        NEW_P="$2"
+        case "$NEW_P" in ""|*/*|*..*|.*) echo "[ERR] Invalid preset name"; exit 1 ;; esac
+        [ -f "$Z2_DIR/presets/$NEW_P" ] || { echo "[ERR] Preset not found: $NEW_P"; exit 1; }
+        tr -d '\r' < "$Z2_DIR/presets/$NEW_P"
+        ;;
+    preset-save)
+        NEW_P=$(printf '%s' "$2" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+        B64="$3"
+        case "$NEW_P" in ""|*/*|*..*|.*) echo "[ERR] Некорректное имя файла"; exit 1 ;; esac
+        case "$NEW_P" in *.txt) ;; *) NEW_P="${NEW_P}.txt" ;; esac
+        [ -n "$B64" ] || { echo "[ERR] Пустой текст стратегии"; exit 1; }
+        TMP_P="$RUN_DIR/custom_pre.tmp.$$"
+        if command -v base64 >/dev/null 2>&1; then
+            printf '%s' "$B64" | base64 -d 2>/dev/null | tr -d '\r' > "$TMP_P"
+        else
+            _bb=$(find_busybox || true)
+            [ -n "$_bb" ] || { rm -f "$TMP_P"; echo "[ERR] base64 не найден"; exit 1; }
+            printf '%s' "$B64" | "$_bb" base64 -d 2>/dev/null | tr -d '\r' > "$TMP_P"
+        fi
+        [ -s "$TMP_P" ] || { rm -f "$TMP_P"; echo "[ERR] Ошибка декодирования или пустой файл"; exit 1; }
+        ARGFILE="$RUN_DIR/custom_dry.args.$$"
+        preset_argv "$TMP_P" > "$ARGFILE"
+        set -- --qnum="$QNUM" --fwmark="$FWMARK" --uid="$NFQWS_UID"
+        n_opts=0
+        while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            set -- "$@" "$line"
+            n_opts=$((n_opts + 1))
+        done < "$ARGFILE"
+        rm -f "$ARGFILE"
+        if [ "$n_opts" -eq 0 ]; then
+            rm -f "$TMP_P"
+            echo "[ERR] В стратегии нет рабочих аргументов (--filter-*, --lua-desync=...)"
+            exit 1
+        fi
+        if ! (cd "$Z2_DIR" && "$Z2_BIN" --dry-run "$@") > "$RUN_DIR/custom_dry.log.$$" 2>&1; then
+            echo "[ERR] Проверка nfqws2 --dry-run не пройдена:"
+            tail -n 8 "$RUN_DIR/custom_dry.log.$$"
+            rm -f "$TMP_P" "$RUN_DIR/custom_dry.log.$$"
+            exit 1
+        fi
+        rm -f "$RUN_DIR/custom_dry.log.$$"
+        mv -f "$TMP_P" "$Z2_DIR/presets/$NEW_P"
+        chmod 644 "$Z2_DIR/presets/$NEW_P" 2>/dev/null || true
+        echo "[OK] Стратегия проверена и сохранена: $NEW_P"
         ;;
     preset)
         NEW_P="$2"
@@ -817,6 +864,35 @@ case "$1" in
     update)
         shift
         sh "$MODDIR/update.sh" "$@"
+        ;;
+    update-bg)
+        shift
+        UPD_PID="$RUN_DIR/update.pid"
+        UPD_LOG="$RUN_DIR/update.log"
+        if alive_pid "$UPD_PID" update.sh; then
+            echo "[BUSY] Обновление уже выполняется (PID $(cat "$UPD_PID" 2>/dev/null))"
+            exit 0
+        fi
+        : > "$UPD_LOG"
+        if command -v setsid >/dev/null 2>&1; then
+            setsid sh "$MODDIR/update.sh" "$@" >"$UPD_LOG" 2>&1 </dev/null &
+        else
+            nohup sh "$MODDIR/update.sh" "$@" >"$UPD_LOG" 2>&1 </dev/null &
+        fi
+        _upid=$!
+        echo "$_upid" > "$UPD_PID"
+        escape_cgroup "$_upid"
+        echo "[OK] Обновление запущено в фоне (PID $_upid)"
+        ;;
+    update-status)
+        UPD_PID="$RUN_DIR/update.pid"
+        UPD_LOG="$RUN_DIR/update.log"
+        if alive_pid "$UPD_PID" update.sh; then
+            echo "RUNNING"
+        else
+            echo "IDLE"
+        fi
+        tail -n 60 "$UPD_LOG" 2>/dev/null || true
         ;;
     ""|toggle)
         acquire_lock
