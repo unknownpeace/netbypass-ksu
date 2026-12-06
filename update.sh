@@ -19,11 +19,8 @@ case "$(uname -m)" in
     *)             MH_ARCH="arm64-v8"; Z2_ARCH="android-arm64" ;;
 esac
 
-BB=""
-for b in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/modules/busybox-ndk/system/bin/busybox "$(command -v busybox 2>/dev/null)"; do
-    [ -n "$b" ] && [ -x "$b" ] && { BB="$b"; break; }
-done
-[ -n "$BB" ] || { echo "[ERR] BusyBox not found"; exit 1; }
+. "$MODDIR/scripts/common.sh"
+BB=$(find_busybox) || { echo "[ERR] BusyBox not found"; exit 1; }
 
 dl() {
     if command -v curl >/dev/null 2>&1; then
@@ -52,7 +49,9 @@ for arg in "$@"; do
     esac
 done
 
+rm -rf "$TMP"
 mkdir -p "$TMP"
+trap 'rm -rf "$TMP"' EXIT INT TERM
 PREV_MODE="none"
 ENGINE_MODE=none
 [ -f "$CFG_DIR/zapret2.conf" ] && . "$CFG_DIR/zapret2.conf"

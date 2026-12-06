@@ -7,22 +7,14 @@ TPL="$CFG_DIR/config.template.yaml"
 DNS_TPL="$CFG_DIR/config.dns.yaml"
 Z2_DIR="$MODDIR/zapret2"
 FW="$MODDIR/scripts/firewall.sh"
+. "$MODDIR/scripts/common.sh"
 
 MH_BIN="$MODDIR/bin/mihomo"
 Z2_BIN="$MODDIR/bin/nfqws2"
 
-RUN_DIR="/data/adb/netbypass_ksu"
 RUNTIME_CFG="$RUN_DIR/config.yaml"
 HYBRID_CFG="$RUN_DIR/config.hybrid.yaml"
 SUB_FILE="$RUN_DIR/sub.url"
-MH_PID="$RUN_DIR/mihomo.pid"
-MH_LOG="$RUN_DIR/mihomo.log"
-Z2_PID="$RUN_DIR/nfqws2.pid"
-Z2_LOG="$RUN_DIR/zapret2.log"
-NW_PID="$RUN_DIR/netwatch.pid"
-WD_PID="$RUN_DIR/watchdog.pid"
-TEST_PID="$RUN_DIR/test.pid"
-TEST_LOG="$RUN_DIR/test.log"
 
 BOOT_MODE=none
 ENGINE_MODE=none
@@ -39,10 +31,6 @@ LOG_ENABLED=1
 [ -f "$CONF" ] && . "$CONF"
 
 mkdir -p "$RUN_DIR"
-
-escape_cgroup() {
-    [ -n "$1" ] && [ -w /sys/fs/cgroup/cgroup.procs ] && echo "$1" > /sys/fs/cgroup/cgroup.procs 2>/dev/null || true
-}
 
 LOCK_DIR="$RUN_DIR/action.lock"
 LOCK_HELD=0
@@ -83,23 +71,17 @@ set_conf() {
 }
 
 mh_running() {
-    [ -f "$MH_PID" ] && kill -0 "$(cat "$MH_PID" 2>/dev/null)" 2>/dev/null && return 0
+    alive_pid "$MH_PID" && return 0
     pidof mihomo >/dev/null 2>&1
 }
 
 z2_running() {
-    [ -f "$Z2_PID" ] && kill -0 "$(cat "$Z2_PID" 2>/dev/null)" 2>/dev/null && return 0
+    alive_pid "$Z2_PID" && return 0
     pidof nfqws2 >/dev/null 2>&1
 }
 
 wd_running() {
-    [ -f "$WD_PID" ] && kill -0 "$(cat "$WD_PID" 2>/dev/null)" 2>/dev/null
-}
-
-wifi_active() {
-    [ "$(cat /sys/class/net/wlan0/operstate 2>/dev/null)" = "up" ] && [ "$(cat /sys/class/net/wlan0/carrier 2>/dev/null)" = "1" ] && return 0
-    ip route get 1.1.1.1 2>/dev/null | grep -q 'dev wlan0' && return 0
-    return 1
+    alive_pid "$WD_PID"
 }
 
 resolve_preset() {
@@ -147,11 +129,18 @@ render_hybrid_cfg() {
         print ""
     }
     { print }
-    ' "$RUNTIME_CFG" | sed \
+    ' "$RUNTIME_CFG" | awk '
+    { print }
+    $0 ~ /^  - IP-CIDR,128\.116\.0\.0\/17,/ {
+        print "  - AND,((NETWORK,udp),(DST-PORT,19294-19344)),DIRECT-Z2"
+        print "  - AND,((NETWORK,udp),(DST-PORT,50000-65535)),DIRECT-Z2"
+    }
+    ' | sed \
+        -e 's|  - RULE-SET,youtube,📺 Видео|  - RULE-SET,youtube,DIRECT-Z2|' \
         -e 's|  - RULE-SET,twitch,📺 Видео|  - RULE-SET,twitch,DIRECT-Z2|' \
         -e 's|  - RULE-SET,discord,🌍 Мир|  - RULE-SET,discord,DIRECT-Z2|' \
         > "$HYBRID_CFG"
-    if ! grep -q 'RULE-SET,twitch,DIRECT-Z2' "$HYBRID_CFG" || ! grep -q 'RULE-SET,discord,DIRECT-Z2' "$HYBRID_CFG"; then
+    if ! grep -q 'RULE-SET,youtube,DIRECT-Z2' "$HYBRID_CFG" || ! grep -q 'RULE-SET,twitch,DIRECT-Z2' "$HYBRID_CFG" || ! grep -q 'RULE-SET,discord,DIRECT-Z2' "$HYBRID_CFG"; then
         echo "[ERR] Failed to render Hybrid rules from $TPL"
         return 1
     fi
@@ -175,32 +164,45 @@ start_wd() {
     escape_cgroup "$!"
 }
 
+kill_proc() {
+    _pf="$1"; _name="$2"
+    if [ -f "$_pf" ]; then
+        _p=$(cat "$_pf" 2>/dev/null)
+        [ -n "$_p" ] && kill "$_p" 2>/dev/null
+        rm -f "$_pf"
+    fi
+    for _p in $(pidof "$_name" 2>/dev/null); do kill "$_p" 2>/dev/null; done
+    pidof "$_name" >/dev/null 2>&1 || return 0
+    sleep 1
+    for _p in $(pidof "$_name" 2>/dev/null); do kill -9 "$_p" 2>/dev/null; done
+}
+
 stop_mh() {
     sh "$FW" tether-stop >/dev/null 2>&1 || true
-    if [ -f "$MH_PID" ]; then
-        kill "$(cat "$MH_PID" 2>/dev/null)" 2>/dev/null
-        sleep 1
-        kill -0 "$(cat "$MH_PID" 2>/dev/null)" 2>/dev/null && kill -9 "$(cat "$MH_PID" 2>/dev/null)" 2>/dev/null
-        rm -f "$MH_PID"
-    fi
-    for p in $(pidof mihomo 2>/dev/null); do kill "$p" 2>/dev/null; done
-    sleep 1
-    for p in $(pidof mihomo 2>/dev/null); do kill -9 "$p" 2>/dev/null; done
+    kill_proc "$MH_PID" mihomo
 }
 
 stop_z2() {
-    if [ -f "$NW_PID" ]; then
+    if [ "$1" != "--keep-nw" ] && [ -f "$NW_PID" ]; then
         kill "$(cat "$NW_PID" 2>/dev/null)" 2>/dev/null
         rm -f "$NW_PID"
     fi
     sh "$FW" stop >/dev/null 2>&1 || true
-    if [ -f "$Z2_PID" ]; then
-        kill "$(cat "$Z2_PID" 2>/dev/null)" 2>/dev/null
-        rm -f "$Z2_PID"
+    kill_proc "$Z2_PID" nfqws2
+}
+
+start_nw() {
+    [ "$AUTO_NET" = 1 ] || return 0
+    if ! alive_pid "$NW_PID"; then
+        nohup sh "$MODDIR/scripts/netwatch.sh" >/dev/null 2>&1 </dev/null &
+        escape_cgroup "$!"
     fi
-    for p in $(pidof nfqws2 2>/dev/null); do kill "$p" 2>/dev/null; done
-    sleep 1
-    for p in $(pidof nfqws2 2>/dev/null); do kill -9 "$p" 2>/dev/null; done
+}
+
+restart_active_z2() {
+    if [ "$ENGINE_MODE" = "hybrid" ]; then start_hybrid "$@"
+    elif z2_running; then start_z2 "$@"
+    fi
 }
 
 stop_all() {
@@ -321,13 +323,7 @@ start_z2() {
     [ "$FROM_WD" = 0 ] && [ "$FROM_NW" = 0 ] && stop_wd
     stop_mh
     if [ "$FROM_NW" = 1 ]; then
-        sh "$FW" stop >/dev/null 2>&1 || true
-        if [ -f "$Z2_PID" ]; then
-            kill "$(cat "$Z2_PID" 2>/dev/null)" 2>/dev/null
-            rm -f "$Z2_PID"
-        fi
-        for p in $(pidof nfqws2 2>/dev/null); do kill "$p" 2>/dev/null; done
-        sleep 1
+        stop_z2 --keep-nw
     else
         stop_z2
     fi
@@ -355,12 +351,7 @@ start_z2() {
     ENGINE_MODE=zapret2
     [ "$NO_NW" = 0 ] && start_wd
     echo "[OK] Zapret2 RUNNING (PID $(cat "$Z2_PID" 2>/dev/null), $NET_TYPE: $ACTIVE_PRESET, DoH=$Z2_DOH)"
-    if [ "$NO_NW" = 0 ] && [ "$FROM_NW" = 0 ] && [ "$AUTO_NET" = 1 ]; then
-        if [ ! -f "$NW_PID" ] || ! kill -0 "$(cat "$NW_PID" 2>/dev/null)" 2>/dev/null; then
-            nohup sh "$MODDIR/scripts/netwatch.sh" >/dev/null 2>&1 </dev/null &
-            escape_cgroup "$!"
-        fi
-    fi
+    [ "$NO_NW" = 0 ] && [ "$FROM_NW" = 0 ] && start_nw
 }
 
 start_hybrid() {
@@ -373,13 +364,7 @@ start_hybrid() {
     [ "$FROM_WD" = 0 ] && [ "$FROM_NW" = 0 ] && stop_wd
     stop_mh
     if [ "$FROM_NW" = 1 ]; then
-        sh "$FW" stop >/dev/null 2>&1 || true
-        if [ -f "$Z2_PID" ]; then
-            kill "$(cat "$Z2_PID" 2>/dev/null)" 2>/dev/null
-            rm -f "$Z2_PID"
-        fi
-        for p in $(pidof nfqws2 2>/dev/null); do kill "$p" 2>/dev/null; done
-        sleep 1
+        stop_z2 --keep-nw
     else
         stop_z2
     fi
@@ -400,12 +385,7 @@ start_hybrid() {
         set_conf ENGINE_MODE hybrid 0
         ENGINE_MODE=hybrid
         start_wd
-        if [ "$FROM_NW" = 0 ] && [ "$AUTO_NET" = 1 ]; then
-            if [ ! -f "$NW_PID" ] || ! kill -0 "$(cat "$NW_PID" 2>/dev/null)" 2>/dev/null; then
-                nohup sh "$MODDIR/scripts/netwatch.sh" >/dev/null 2>&1 </dev/null &
-                escape_cgroup "$!"
-            fi
-        fi
+        [ "$FROM_NW" = 0 ] && start_nw
         echo "[OK] Hybrid RUNNING (MH=$_pid + Z2=$(cat "$Z2_PID" 2>/dev/null), $NET_TYPE: $ACTIVE_PRESET)"
     else
         echo "[ERR] Hybrid Mihomo exited early:"
@@ -420,16 +400,30 @@ case "$1" in
     mihomo|start)
         shift
         acquire_lock
+        [ -f "$CONF" ] && . "$CONF"
+        if [ "$1" = "--from-wd" ] && [ "$ENGINE_MODE" != "mihomo" ]; then exit 0; fi
         start_mh "$@"
         ;;
     zapret2)
         shift
         acquire_lock
+        [ -f "$CONF" ] && . "$CONF"
+        for _a in "$@"; do
+            if [ "$_a" = "--from-wd" ] || [ "$_a" = "--from-netwatch" ]; then
+                [ "$ENGINE_MODE" != "zapret2" ] && exit 0
+            fi
+        done
         start_z2 "$@"
         ;;
     hybrid)
         shift
         acquire_lock
+        [ -f "$CONF" ] && . "$CONF"
+        for _a in "$@"; do
+            if [ "$_a" = "--from-wd" ] || [ "$_a" = "--from-netwatch" ]; then
+                [ "$ENGINE_MODE" != "hybrid" ] && exit 0
+            fi
+        done
         start_hybrid "$@"
         ;;
     stop)
@@ -465,7 +459,11 @@ case "$1" in
         printf '%s\n' "$NEW_URL" > "$SUB_FILE"
         if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
             echo "[ERR] Config validation failed, reverting subscription!"
-            [ -n "$OLD_URL" ] && printf '%s\n' "$OLD_URL" > "$SUB_FILE" && render_mh_cfg >/dev/null 2>&1
+            if [ -n "$OLD_URL" ]; then
+                printf '%s\n' "$OLD_URL" > "$SUB_FILE" && render_mh_cfg >/dev/null 2>&1
+            else
+                rm -f "$SUB_FILE"
+            fi
             cat "$MH_LOG"
             exit 1
         fi
@@ -482,14 +480,14 @@ case "$1" in
         if command -v curl >/dev/null 2>&1; then
             curl -fsS -X PUT "http://127.0.0.1:9090/providers/proxies/main-sub" >/dev/null 2>&1 && { echo "[OK] Узлы подписки обновлены"; exit 0; }
         fi
-        for b in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/modules/busybox-ndk/system/bin/busybox "$(command -v busybox 2>/dev/null)"; do
-            [ -n "$b" ] && [ -x "$b" ] || continue
-            _resp=$( (printf 'PUT /providers/proxies/main-sub HTTP/1.1\r\nHost: 127.0.0.1:9090\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'; sleep 2) | "$b" nc 127.0.0.1 9090 2>/dev/null )
+        _bb=$(find_busybox || true)
+        if [ -n "$_bb" ]; then
+            _resp=$( (printf 'PUT /providers/proxies/main-sub HTTP/1.1\r\nHost: 127.0.0.1:9090\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'; sleep 2) | "$_bb" nc 127.0.0.1 9090 2>/dev/null )
             if printf '%s' "$_resp" | grep -qE 'HTTP/1\.[01] 20[04]'; then
                 echo "[OK] Узлы подписки обновлены"
                 exit 0
             fi
-        done
+        fi
         echo "[ERR] Не удалось обновить узлы (API 127.0.0.1:9090 недоступен)"
         exit 1
         ;;
@@ -534,6 +532,7 @@ case "$1" in
     preset-quiet)
         NEW_P="$2"
         [ -n "$NEW_P" ] && [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
+        acquire_lock
         set_conf ACTIVE_PRESET "$NEW_P" 1
         ;;
     preset)
@@ -551,13 +550,12 @@ case "$1" in
         fi
         ACTIVE_PRESET="$NEW_P"
         echo "[OK] Preset set to: $NEW_P"
-        if [ "$ENGINE_MODE" = "hybrid" ]; then start_hybrid "$3"
-        elif z2_running; then start_z2 "$3"
-        fi
+        restart_active_z2 "$3"
         ;;
     netpreset-quiet)
         TARGET="$2"; NEW_P="$3"
         [ -n "$NEW_P" ] && [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
+        acquire_lock
         case "$TARGET" in
             wifi)   set_conf WIFI_PRESET "$NEW_P" 1 ;;
             mobile) set_conf MOBILE_PRESET "$NEW_P" 1 ;;
@@ -573,9 +571,7 @@ case "$1" in
             mobile) set_conf MOBILE_PRESET "$NEW_P" 1; echo "[OK] Mobile preset: $NEW_P" ;;
             *) echo "Usage: $0 netpreset {wifi|mobile} <name.txt>"; exit 1 ;;
         esac
-        if [ "$ENGINE_MODE" = "hybrid" ]; then start_hybrid
-        elif z2_running; then start_z2
-        fi
+        restart_active_z2
         ;;
     netpreset-both)
         W_P="$2"; M_P="$3"
@@ -586,13 +582,11 @@ case "$1" in
         set_conf WIFI_PRESET "$W_P" 1
         set_conf MOBILE_PRESET "$M_P" 1
         echo "[OK] Wi-Fi: $W_P | Mobile: $M_P"
-        if [ "$ENGINE_MODE" = "hybrid" ]; then start_hybrid
-        elif z2_running; then start_z2
-        fi
+        restart_active_z2
         ;;
     autonet)
         case "$2" in
-            0|1) set_conf AUTO_NET "$2" 0; echo "[OK] AUTO_NET=$2" ;;
+            0|1) acquire_lock; set_conf AUTO_NET "$2" 0; echo "[OK] AUTO_NET=$2" ;;
             *) echo "Usage: $0 autonet {0|1}"; exit 1 ;;
         esac
         ;;
@@ -657,14 +651,16 @@ case "$1" in
     test-stop)
         if [ -f "$TEST_PID" ]; then
             _tp=$(cat "$TEST_PID" 2>/dev/null)
-            kill -TERM "$_tp" 2>/dev/null
-            _w=0
-            while [ "$_w" -lt 30 ]; do
-                kill -0 "$_tp" 2>/dev/null || break
-                _w=$((_w + 1))
-                sleep 0.5 2>/dev/null || sleep 1
-            done
-            kill -9 "$_tp" 2>/dev/null
+            if [ -n "$_tp" ]; then
+                kill -TERM "$_tp" 2>/dev/null
+                _w=0
+                while [ "$_w" -lt 30 ]; do
+                    kill -0 "$_tp" 2>/dev/null || break
+                    _w=$((_w + 1))
+                    sleep 0.5 2>/dev/null || sleep 1
+                done
+                kill -9 "$_tp" 2>/dev/null
+            fi
             rm -f "$TEST_PID"
             echo "[OK] Test stopped (PID $_tp)" >> "$TEST_LOG"
             echo "[OK] Test stopped"

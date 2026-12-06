@@ -4,6 +4,7 @@ allow-lan: false
 log-level: warning
 ipv6: false
 find-process-mode: off
+routing-mark: 536870912
 
 dns:
   enable: true

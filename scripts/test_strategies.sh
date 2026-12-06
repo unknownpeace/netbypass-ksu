@@ -7,11 +7,8 @@ ACT="$MODDIR/action.sh"
 RUN_DIR="/data/adb/netbypass_ksu"
 TEST_PID="$RUN_DIR/test.pid"
 
-BB=""
-for b in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/modules/busybox-ndk/system/bin/busybox; do
-    [ -x "$b" ] && { BB="$b"; break; }
-done
-[ -z "$BB" ] && command -v busybox >/dev/null 2>&1 && BB=$(command -v busybox)
+. "$MODDIR/scripts/common.sh"
+BB=$(find_busybox || true)
 if ! command -v curl >/dev/null 2>&1 && [ -z "$BB" ]; then
     echo "[ERR] Не найден ни curl, ни busybox для HTTP-проверок!"
     exit 1
@@ -94,11 +91,13 @@ else
 fi
 
 TOTAL=0
+OLD_IFS="$IFS"
 IFS='
 '
 for p in $PRESETS_LIST; do
     [ -n "$p" ] && [ -f "$Z2_DIR/presets/$p" ] && TOTAL=$((TOTAL + 1))
 done
+IFS="$OLD_IFS"
 
 now_ms() {
     if [ -r /proc/uptime ]; then
@@ -137,7 +136,10 @@ sh "$ACT" zapret2 --no-netwatch >/dev/null 2>&1 || true
 
 RESULTS=""
 IDX=0
+IFS='
+'
 for p in $PRESETS_LIST; do
+    IFS="$OLD_IFS"
     [ -n "$p" ] || continue
     [ -f "$Z2_DIR/presets/$p" ] || continue
     IDX=$((IDX + 1))
@@ -168,7 +170,11 @@ for p in $PRESETS_LIST; do
     echo "[$IDX/$TOTAL] [$SCORE/$MAX_SCORE | ${ELAPSED}ms] YT=$YT DC=$DC GV=$GV CF=$CF$CU | $p"
     RESULTS="${RESULTS}${SCORE}|${ELAPSED}|${p}
 "
+
+    IFS='
+'
 done
+IFS="$OLD_IFS"
 
 BEST_LINE=$(printf '%s' "$RESULTS" | grep -v '^$' | sort -t'|' -k1,1nr -k2,2n | head -n 1)
 BEST_SCORE=$(printf '%s' "$BEST_LINE" | cut -d'|' -f1)

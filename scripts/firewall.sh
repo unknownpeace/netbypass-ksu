@@ -12,7 +12,6 @@ IPT_WAIT="-w 5"
 QNUM=200
 FWMARK=0x40000000
 MH_MARK=0x20000000
-Z2_DIRECT_MARK=0x10000000
 TCP_PORTS="80,443"
 UDP_PORTS="443"
 BYPASS_PRIVATE=1
@@ -25,33 +24,29 @@ NETS6="fc00::/7 fe80::/10 ::1/128 ff00::/8"
 
 ipt_port() { echo "$1" | tr '-' ':'; }
 
-probe_nfq() {
-    B="$1"
-    T="$B $IPT_WAIT -t mangle"
-    $T -N Z2_PROBE 2>/dev/null
-    $T -F Z2_PROBE 2>/dev/null
-    if $T -A Z2_PROBE -p tcp --dport 1 -j NFQUEUE --queue-num "$QNUM" --queue-bypass >/dev/null 2>&1; then
-        $T -F Z2_PROBE 2>/dev/null
-        $T -X Z2_PROBE 2>/dev/null
-        return 0
-    fi
-    $T -F Z2_PROBE 2>/dev/null
-    $T -X Z2_PROBE 2>/dev/null
-    return 1
+ip_rule_del_pref() {
+    while ip rule del pref "$1" 2>/dev/null; do :; done
 }
 
-probe_connbytes() {
-    B="$1"
-    T="$B $IPT_WAIT -t mangle"
-    $T -N Z2_PROBE 2>/dev/null
-    $T -F Z2_PROBE 2>/dev/null
-    if $T -A Z2_PROBE -p tcp -m connbytes --connbytes-dir=original --connbytes-mode=packets --connbytes 1:6 -j RETURN >/dev/null 2>&1; then
-        $T -F Z2_PROBE 2>/dev/null
-        $T -X Z2_PROBE 2>/dev/null
+ipt_drop_chain() {
+    _cmd="$1"; _parent="$2"; _chain="$3"
+    while $_cmd -D "$_parent" -j "$_chain" 2>/dev/null; do :; done
+    $_cmd -F "$_chain" 2>/dev/null
+    $_cmd -X "$_chain" 2>/dev/null
+}
+
+probe_mangle_rule() {
+    _b="$1"; shift
+    _t="$_b $IPT_WAIT -t mangle"
+    $_t -N Z2_PROBE 2>/dev/null
+    $_t -F Z2_PROBE 2>/dev/null
+    if $_t -A Z2_PROBE "$@" >/dev/null 2>&1; then
+        $_t -F Z2_PROBE 2>/dev/null
+        $_t -X Z2_PROBE 2>/dev/null
         return 0
     fi
-    $T -F Z2_PROBE 2>/dev/null
-    $T -X Z2_PROBE 2>/dev/null
+    $_t -F Z2_PROBE 2>/dev/null
+    $_t -X Z2_PROBE 2>/dev/null
     return 1
 }
 
@@ -59,45 +54,27 @@ ipt_clear_one() {
     B="$1"
     command -v "$B" >/dev/null 2>&1 || return 0
     T="$B $IPT_WAIT -t mangle"
-    while $T -D POSTROUTING -j "$IPT_POST" 2>/dev/null; do :; done
-    while $T -D PREROUTING -j "$IPT_PRE" 2>/dev/null; do :; done
-    $T -F "$IPT_POST" 2>/dev/null
-    $T -X "$IPT_POST" 2>/dev/null
-    $T -F "$IPT_PRE" 2>/dev/null
-    $T -X "$IPT_PRE" 2>/dev/null
+    ipt_drop_chain "$T" POSTROUTING "$IPT_POST"
+    ipt_drop_chain "$T" PREROUTING "$IPT_PRE"
 }
 
 dns_stop() {
     T="iptables $IPT_WAIT -t nat"
-    while $T -D OUTPUT -j "$IPT_DNS" 2>/dev/null; do :; done
-    while $T -D PREROUTING -j "$IPT_DNS_PRE" 2>/dev/null; do :; done
-    $T -F "$IPT_DNS" 2>/dev/null
-    $T -X "$IPT_DNS" 2>/dev/null
-    $T -F "$IPT_DNS_PRE" 2>/dev/null
-    $T -X "$IPT_DNS_PRE" 2>/dev/null
+    ipt_drop_chain "$T" OUTPUT "$IPT_DNS"
+    ipt_drop_chain "$T" PREROUTING "$IPT_DNS_PRE"
     if command -v ip6tables >/dev/null 2>&1; then
         while ip6tables $IPT_WAIT -D OUTPUT -j Z2_DNS6 2>/dev/null; do :; done
-        while ip6tables $IPT_WAIT -D FORWARD -j Z2_DNS6 2>/dev/null; do :; done
-        ip6tables $IPT_WAIT -F Z2_DNS6 2>/dev/null
-        ip6tables $IPT_WAIT -X Z2_DNS6 2>/dev/null
+        ipt_drop_chain "ip6tables $IPT_WAIT" FORWARD Z2_DNS6
     fi
 }
 
 tether_stop() {
-    while ip rule del pref 5100 2>/dev/null; do :; done
-    while iptables $IPT_WAIT -D FORWARD -j MH_TETHER 2>/dev/null; do :; done
-    iptables $IPT_WAIT -F MH_TETHER 2>/dev/null
-    iptables $IPT_WAIT -X MH_TETHER 2>/dev/null
-    while iptables $IPT_WAIT -t nat -D POSTROUTING -j MH_TETHER_NAT 2>/dev/null; do :; done
-    iptables $IPT_WAIT -t nat -F MH_TETHER_NAT 2>/dev/null
-    iptables $IPT_WAIT -t nat -X MH_TETHER_NAT 2>/dev/null
-    while iptables $IPT_WAIT -t nat -D PREROUTING -j "$IPT_TETHER_DNS" 2>/dev/null; do :; done
-    iptables $IPT_WAIT -t nat -F "$IPT_TETHER_DNS" 2>/dev/null
-    iptables $IPT_WAIT -t nat -X "$IPT_TETHER_DNS" 2>/dev/null
+    ip_rule_del_pref 5100
+    ipt_drop_chain "iptables $IPT_WAIT" FORWARD MH_TETHER
+    ipt_drop_chain "iptables $IPT_WAIT -t nat" POSTROUTING MH_TETHER_NAT
+    ipt_drop_chain "iptables $IPT_WAIT -t nat" PREROUTING "$IPT_TETHER_DNS"
     if command -v ip6tables >/dev/null 2>&1; then
-        while ip6tables $IPT_WAIT -D FORWARD -j MH_TETHER6 2>/dev/null; do :; done
-        ip6tables $IPT_WAIT -F MH_TETHER6 2>/dev/null
-        ip6tables $IPT_WAIT -X MH_TETHER6 2>/dev/null
+        ipt_drop_chain "ip6tables $IPT_WAIT" FORWARD MH_TETHER6
     fi
 }
 
@@ -130,6 +107,7 @@ tether_start() {
         ip rule add pref 5100 iif "$iface" lookup "$TUN_TBL" 2>/dev/null || true
     done
     [ -w /proc/sys/net/ipv4/ip_forward ] && echo 1 > /proc/sys/net/ipv4/ip_forward 2>/dev/null || true
+
     iptables $IPT_WAIT -N MH_TETHER 2>/dev/null || true
     iptables $IPT_WAIT -F MH_TETHER 2>/dev/null || true
     iptables $IPT_WAIT -A MH_TETHER -i MetaTun -j ACCEPT 2>/dev/null || true
@@ -166,7 +144,7 @@ dns_start() {
     $T -F "$IPT_DNS" || { dns_stop; return 1; }
     $T -A "$IPT_DNS" -d 127.0.0.1 -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" || { dns_stop; return 1; }
     $T -A "$IPT_DNS" -d 127.0.0.1 -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" || { dns_stop; return 1; }
-    $T -A "$IPT_DNS" -m owner --uid-owner 0 -j RETURN || { dns_stop; return 1; }
+    $T -A "$IPT_DNS" -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN || { dns_stop; return 1; }
     $T -A "$IPT_DNS" -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" || { dns_stop; return 1; }
     $T -A "$IPT_DNS" -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" || { dns_stop; return 1; }
     $T -I OUTPUT -j "$IPT_DNS" || { dns_stop; return 1; }
@@ -180,7 +158,7 @@ dns_start() {
     if command -v ip6tables >/dev/null 2>&1; then
         ip6tables $IPT_WAIT -N Z2_DNS6 2>/dev/null || true
         ip6tables $IPT_WAIT -F Z2_DNS6 2>/dev/null || true
-        ip6tables $IPT_WAIT -A Z2_DNS6 -m owner --uid-owner 0 -j RETURN 2>/dev/null || true
+        ip6tables $IPT_WAIT -A Z2_DNS6 -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN 2>/dev/null || true
         ip6tables $IPT_WAIT -A Z2_DNS6 -p udp --dport 53 -j REJECT 2>/dev/null || true
         ip6tables $IPT_WAIT -A Z2_DNS6 -p tcp --dport 53 -j REJECT 2>/dev/null || true
         ip6tables $IPT_WAIT -I OUTPUT -j Z2_DNS6 2>/dev/null || true
@@ -188,11 +166,31 @@ dns_start() {
     fi
 }
 
+ipt_bypass_rules() {
+    _t="$1"; _chain="$2"; _if_flag="$3"; _ip_flag="$4"; _fam="$5"
+    $_t -A "$_chain" "$_if_flag" lo -j RETURN || return 1
+    if [ "$BYPASS_VPN" = 1 ]; then
+        for _iface in tun+ MetaTun dummy+; do
+            $_t -A "$_chain" "$_if_flag" "$_iface" -j RETURN || return 1
+        done
+    fi
+    if [ "$BYPASS_PRIVATE" = 1 ]; then
+        _priv="$NETS4"
+        [ "$_fam" = 6 ] && _priv="$NETS6"
+        for _n in $_priv; do
+            $_t -A "$_chain" "$_ip_flag" "$_n" -j RETURN || return 1
+        done
+    fi
+    $_t -A "$_chain" -m mark --mark "$FWMARK/$FWMARK" -j RETURN || return 1
+    $_t -A "$_chain" -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN || return 1
+    return 0
+}
+
 ipt_apply_one() {
     B="$1"
     FAM="$2"
     command -v "$B" >/dev/null 2>&1 || return 0
-    if ! probe_nfq "$B"; then
+    if ! probe_mangle_rule "$B" -p tcp --dport 1 -j NFQUEUE --queue-num "$QNUM" --queue-bypass; then
         if [ "$FAM" = 6 ]; then
             echo "[WARN] $B: нет поддержки xt_NFQUEUE для IPv6 (IPv4 продолжит работать)"
         else
@@ -206,7 +204,7 @@ ipt_apply_one() {
 
     CB_OUT=""
     CB_IN=""
-    if probe_connbytes "$B"; then
+    if probe_mangle_rule "$B" -p tcp -m connbytes --connbytes-dir=original --connbytes-mode=packets --connbytes 1:6 -j RETURN; then
         CB_OUT="-m connbytes --connbytes-dir=original --connbytes-mode=packets --connbytes 1:6"
         CB_IN="-m connbytes --connbytes-dir=reply --connbytes-mode=packets --connbytes 1:3"
     fi
@@ -218,22 +216,7 @@ ipt_apply_one() {
     $T -C POSTROUTING -j "$IPT_POST" 2>/dev/null || $T -I POSTROUTING -j "$IPT_POST" || return 1
     $T -C PREROUTING -j "$IPT_PRE" 2>/dev/null || $T -I PREROUTING -j "$IPT_PRE" || return 1
 
-    $T -A "$IPT_POST" -o lo -j RETURN || return 1
-    if [ "$BYPASS_VPN" = 1 ]; then
-        $T -A "$IPT_POST" -o tun+ -j RETURN || return 1
-        $T -A "$IPT_POST" -o MetaTun -j RETURN || return 1
-        $T -A "$IPT_POST" -o dummy+ -j RETURN || return 1
-    fi
-    if [ "$BYPASS_PRIVATE" = 1 ]; then
-        PRIV="$NETS4"
-        [ "$FAM" = 6 ] && PRIV="$NETS6"
-        for n in $PRIV; do
-            $T -A "$IPT_POST" -d "$n" -j RETURN || return 1
-        done
-    fi
-    $T -A "$IPT_POST" -m mark --mark "$FWMARK/$FWMARK" -j RETURN || return 1
-    $T -A "$IPT_POST" -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN || return 1
-
+    ipt_bypass_rules "$T" "$IPT_POST" -o -d "$FAM" || return 1
     for p in $(echo "$TCP_PORTS" | tr ',' ' '); do
         [ -n "$p" ] && $T -A "$IPT_POST" -p tcp --dport "$(ipt_port "$p")" $CB_OUT \
             -j NFQUEUE --queue-num "$QNUM" --queue-bypass || return 1
@@ -243,21 +226,7 @@ ipt_apply_one() {
             -j NFQUEUE --queue-num "$QNUM" --queue-bypass || return 1
     done
 
-    $T -A "$IPT_PRE" -i lo -j RETURN || return 1
-    if [ "$BYPASS_VPN" = 1 ]; then
-        $T -A "$IPT_PRE" -i tun+ -j RETURN || return 1
-        $T -A "$IPT_PRE" -i MetaTun -j RETURN || return 1
-        $T -A "$IPT_PRE" -i dummy+ -j RETURN || return 1
-    fi
-    if [ "$BYPASS_PRIVATE" = 1 ]; then
-        PRIV="$NETS4"
-        [ "$FAM" = 6 ] && PRIV="$NETS6"
-        for n in $PRIV; do
-            $T -A "$IPT_PRE" -s "$n" -j RETURN || return 1
-        done
-    fi
-    $T -A "$IPT_PRE" -m mark --mark "$FWMARK/$FWMARK" -j RETURN || return 1
-    $T -A "$IPT_PRE" -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN || return 1
+    ipt_bypass_rules "$T" "$IPT_PRE" -i -s "$FAM" || return 1
     for p in $(echo "$TCP_PORTS" | tr ',' ' '); do
         [ -n "$p" ] && $T -A "$IPT_PRE" -p tcp --sport "$(ipt_port "$p")" $CB_IN \
             -j NFQUEUE --queue-num "$QNUM" --queue-bypass || return 1
@@ -269,8 +238,7 @@ case "$1" in
     start)
         ipt_apply_one iptables 4 || exit 1
         ipt_apply_one ip6tables 6 || true
-        while ip rule del pref 5000 2>/dev/null; do :; done
-        while ip rule del pref 5001 2>/dev/null; do :; done
+        ip_rule_del_pref 5000
         _WAN_IF=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev") {print $(i+1); exit}}')
         DEF_TBL=""
         case "$_WAN_IF" in
@@ -282,14 +250,10 @@ case "$1" in
         if [ -z "$DEF_TBL" ]; then
             DEF_TBL=$(ip route show table all 2>/dev/null | awk '/^default / && $0 !~ /dev (MetaTun|tun|dummy)/ {t="main"; for(i=1;i<=NF;i++) if($i=="table") t=$(i+1); print t; exit}')
         fi
-        if [ -n "$DEF_TBL" ]; then
-            ip rule add pref 5000 fwmark "$FWMARK/$FWMARK" lookup "$DEF_TBL" 2>/dev/null || true
-            ip rule add pref 5001 fwmark "$Z2_DIRECT_MARK/$Z2_DIRECT_MARK" lookup "$DEF_TBL" 2>/dev/null || true
-        fi
+        [ -n "$DEF_TBL" ] && ip rule add pref 5000 fwmark "$FWMARK/$FWMARK" lookup "$DEF_TBL" 2>/dev/null || true
         ;;
     stop)
-        while ip rule del pref 5000 2>/dev/null; do :; done
-        while ip rule del pref 5001 2>/dev/null; do :; done
+        ip_rule_del_pref 5000
         tether_stop
         ipt_clear_one iptables
         ipt_clear_one ip6tables
