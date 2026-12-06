@@ -1,4 +1,4 @@
-# NetRoute KSU (`TUN` + `NFQUEUE` Traffic Manager)
+# NetBypass KSU
 
 Модульный сетевой менеджер и инструмент диагностики трафика для устройств Android с **KernelSU / APatch**:
 

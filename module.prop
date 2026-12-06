@@ -1,6 +1,6 @@
 id=netbypass_ksu
-name=NetRoute KSU (Traffic & Packet Manager)
+name=NetBypass KSU
 version=v2.1
 versionCode=21
 author=neko
-description=Модульный менеджер сетевой маршрутизации и оптимизации пакетов для KernelSU: гибридный TUN/NFQUEUE роутинг, авто-профили Wi-Fi/LTE, DoH DNS, точка доступа и WebUI.
+description=Модульный менеджер сетевой маршрутизации для KernelSU: гибридный режим, авто-профили Wi-Fi/LTE, DoH DNS, точка доступа и WebUI.
