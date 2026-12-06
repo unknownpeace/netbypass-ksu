@@ -95,7 +95,7 @@ proxy-providers:
     health-check:
       enable: true
       url: https://www.gstatic.com/generate_204
-      interval: 300
+      interval: 180
     override:
       udp: true
 
@@ -119,9 +119,9 @@ proxy-groups:
     use:
       - main-sub
     url: https://www.gstatic.com/generate_204
-    interval: 300
+    interval: 180
     tolerance: 50
-    timeout: 3000
+    timeout: 2000
     lazy: true
     exclude-filter: "(?i)(🇷🇺|\\bRU\\b|\\bRUS\\b|Russia|Россия|🎮|Gaming|🤖|🎵|TikTok|🧲|Torrent|Торренты|⛔️|📰|Новости|Бот:|Автовыбор)"
 
@@ -130,9 +130,9 @@ proxy-groups:
     use:
       - main-sub
     url: https://www.gstatic.com/generate_204
-    interval: 300
+    interval: 180
     tolerance: 50
-    timeout: 3000
+    timeout: 2000
     lazy: true
     filter: "(?i)^🤖 AI\\b"
 
@@ -141,9 +141,9 @@ proxy-groups:
     use:
       - main-sub
     url: https://www.gstatic.com/generate_204
-    interval: 300
+    interval: 180
     tolerance: 50
-    timeout: 3000
+    timeout: 2000
     lazy: true
     filter: "(?i)^🧲 Torrent\\b"
 
@@ -152,9 +152,9 @@ proxy-groups:
     use:
       - main-sub
     url: https://www.gstatic.com/generate_204
-    interval: 300
+    interval: 180
     tolerance: 50
-    timeout: 3000
+    timeout: 2000
     lazy: true
     filter: "(?i)🎮"
     exclude-filter: "(?i)(🇷🇺|\\bRU\\b|Россия)"

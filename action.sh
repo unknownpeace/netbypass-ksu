@@ -85,7 +85,11 @@ render_mh_cfg() {
         return 1
     fi
     ESC_URL=$(printf '%s' "$SUB_URL" | sed 's/[&|\\]/\\&/g')
+    SUB_HOST=$(printf '%s' "$SUB_URL" | sed -n 's|^https\?://\([^/:]*\).*|\1|p')
     sed "s|__SUB_URL__|$ESC_URL|g" "$TPL" > "$RUNTIME_CFG"
+    if [ -n "$SUB_HOST" ]; then
+        sed -i "s|  - RULE-SET,geosite-private,DIRECT|  - RULE-SET,geosite-private,DIRECT\n  - DOMAIN,$SUB_HOST,DIRECT|" "$RUNTIME_CFG"
+    fi
 }
 
 stop_mh() {
