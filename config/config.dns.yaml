@@ -1,4 +1,4 @@
-# Mihomo DNS-Only Config for Zapret2 DoH mode (no TUN, no proxy)
+# Mihomo DNS-Only Config for Zapret2 DoH mode (no TUN, no proxy, zero external DB)
 mode: direct
 allow-lan: false
 log-level: warning
@@ -20,5 +20,9 @@ dns:
     - https://cloudflare-dns.com/dns-query#disable-qtype-65=true
     - https://dns.quad9.net/dns-query#disable-qtype-65=true
   nameserver-policy:
-    "geosite:category-ru": https://common.dot.dns.yandex.net/dns-query
-    "geosite:private": system
+    "+.ru": https://common.dot.dns.yandex.net/dns-query
+    "+.su": https://common.dot.dns.yandex.net/dns-query
+    "+.xn--p1ai": https://common.dot.dns.yandex.net/dns-query
+    "+.local": rcode://name_error
+    "+.lan": rcode://name_error
+    "+.internal": rcode://name_error

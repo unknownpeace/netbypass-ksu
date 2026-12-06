@@ -8,9 +8,14 @@ RUN_DIR="/data/adb/netbypass_ksu"
 TEST_PID="$RUN_DIR/test.pid"
 
 BB=""
-for b in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox; do
+for b in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/modules/busybox-ndk/system/bin/busybox; do
     [ -x "$b" ] && { BB="$b"; break; }
 done
+[ -z "$BB" ] && command -v busybox >/dev/null 2>&1 && BB=$(command -v busybox)
+if ! command -v curl >/dev/null 2>&1 && [ -z "$BB" ]; then
+    echo "[ERR] Не найден ни curl, ни busybox для HTTP-проверок!"
+    exit 1
+fi
 
 MODE="quick"
 AUTO_APPLY=0

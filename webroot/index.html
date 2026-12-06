@@ -99,7 +99,10 @@
   </div>
 
   <div class="card">
-    <div class="sub">Журнал действий</div>
+    <div class="sub">Журнал действий и диагностика</div>
+    <div class="row" style="margin-bottom:8px;">
+      <button onclick="runAct('diag')">Диагностика (сохранить отчёт)</button>
+    </div>
     <pre id="out">Готово к работе.</pre>
   </div>
 
@@ -121,8 +124,8 @@ function escSh(s) {
 function setBusy(state, allowStopTest = false) {
   busy = state;
   document.querySelectorAll("button").forEach(b => {
-    if (allowStopTest && b.id === "stopTestBtn") {
-      b.disabled = false;
+    if (b.id === "stopTestBtn") {
+      b.disabled = !(testing || allowStopTest);
     } else {
       b.disabled = state;
     }
@@ -141,7 +144,7 @@ function updateMihomoButtons() {
 function ksuExec(cmd, timeoutMs = 30000) {
   return new Promise((resolve) => {
     if (typeof ksu === "undefined" || !ksu.exec) {
-      resolve({ errno: 1, stdout: "", stderr: "API KernelSU WebUI недоступно. Откройте панель через KernelSU Manager." });
+      resolve({ errno: 1, stdout: "", stderr: "API WebUI (KernelSU / APatch / MMRL) недоступно." });
       return;
     }
     const cb = "cb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
@@ -216,6 +219,8 @@ async function refresh() {
   document.getElementById("btn_zapret2").classList.toggle("active", curMode === "zapret2");
   document.getElementById("btn_hybrid").classList.toggle("active", curMode === "hybrid");
   document.getElementById("btn_stop").classList.toggle("active", curMode === "none");
+  const stopTestBtn = document.getElementById("stopTestBtn");
+  if (stopTestBtn) stopTestBtn.disabled = !testing;
   updateMihomoButtons();
 
   const bootM = txt.match(/Boot:\s*(\S+)/);

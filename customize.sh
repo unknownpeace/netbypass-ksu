@@ -1,5 +1,22 @@
 #!/system/bin/sh
-ui_print "- Installing NetBypass KSU (Mihomo + Zapret2)..."
+ui_print "- Installing NetBypass KSU v2.0 (Mihomo + Zapret2 + Hybrid)..."
+ARCH=$(uname -m 2>/dev/null)
+case "$ARCH" in
+    aarch64|arm64) ;;
+    *) ui_print "! [WARN] Architecture $ARCH detected (bundled binaries target arm64)" ;;
+esac
+
+if command -v iptables >/dev/null 2>&1; then
+    iptables -w 3 -t mangle -N Z2_INST_PROBE 2>/dev/null
+    if iptables -w 3 -t mangle -A Z2_INST_PROBE -p tcp --dport 1 -j NFQUEUE --queue-num 200 --queue-bypass >/dev/null 2>&1; then
+        ui_print "- Kernel xt_NFQUEUE: OK"
+    else
+        ui_print "! [WARN] Kernel lacks xt_NFQUEUE! Zapret2/Hybrid need xt_NFQUEUE (Mihomo VPN still works)."
+    fi
+    iptables -w 3 -t mangle -F Z2_INST_PROBE 2>/dev/null
+    iptables -w 3 -t mangle -X Z2_INST_PROBE 2>/dev/null
+fi
+
 chown -R 0:0 "$MODPATH"
 find "$MODPATH" -type d -exec chmod 0755 {} +
 find "$MODPATH" -type f -exec chmod 0644 {} +

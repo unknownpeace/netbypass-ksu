@@ -20,8 +20,8 @@ case "$(uname -m)" in
 esac
 
 BB=""
-for b in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox; do
-    [ -x "$b" ] && { BB="$b"; break; }
+for b in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/modules/busybox-ndk/system/bin/busybox "$(command -v busybox 2>/dev/null)"; do
+    [ -n "$b" ] && [ -x "$b" ] && { BB="$b"; break; }
 done
 [ -n "$BB" ] || { echo "[ERR] BusyBox not found"; exit 1; }
 

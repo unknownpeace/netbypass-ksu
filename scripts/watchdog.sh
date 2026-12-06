@@ -40,7 +40,7 @@ while true; do
                 echo "$(date): [WD] mihomo down, restarting..." >> "$LOG"
                 sh "$ACT" mihomo --from-wd >> "$LOG" 2>&1
             else
-                for _ti in /sys/class/net/ap* /sys/class/net/swlan* /sys/class/net/softap* /sys/class/net/rndis* /sys/class/net/ncm* /sys/class/net/usb*; do
+                for _ti in /sys/class/net/ap* /sys/class/net/swlan* /sys/class/net/softap* /sys/class/net/rndis* /sys/class/net/ncm* /sys/class/net/usb* /sys/class/net/wlan1 /sys/class/net/wlan2 /sys/class/net/bt-pan; do
                     [ -d "$_ti" ] || continue
                     if ! iptables -w 2 -S FORWARD 2>/dev/null | sed -n '2p' | grep -q 'MH_TETHER' || ! ip rule show 2>/dev/null | grep "5100:" | grep -vq "\[detached\]"; then
                         sh "$MODDIR/scripts/firewall.sh" tether-start >/dev/null 2>&1
@@ -61,7 +61,7 @@ while true; do
                 echo "$(date): [WD] zapret2/dns down, restarting..." >> "$LOG"
                 sh "$ACT" zapret2 --from-wd >> "$LOG" 2>&1
             elif [ "$Z2_DOH" = 1 ]; then
-                for _ti in /sys/class/net/ap* /sys/class/net/swlan* /sys/class/net/softap* /sys/class/net/rndis* /sys/class/net/ncm* /sys/class/net/usb*; do
+                for _ti in /sys/class/net/ap* /sys/class/net/swlan* /sys/class/net/softap* /sys/class/net/rndis* /sys/class/net/ncm* /sys/class/net/usb* /sys/class/net/wlan1 /sys/class/net/wlan2 /sys/class/net/bt-pan; do
                     [ -d "$_ti" ] || continue
                     if ! iptables -w 2 -t nat -S PREROUTING 2>/dev/null | sed -n '2p' | grep -q 'Z2_DNS_PRE'; then
                         sh "$MODDIR/scripts/firewall.sh" dns-start >/dev/null 2>&1
@@ -75,7 +75,7 @@ while true; do
                 echo "$(date): [WD] hybrid engine down, restarting..." >> "$LOG"
                 sh "$ACT" hybrid --from-wd >> "$LOG" 2>&1
             else
-                for _ti in /sys/class/net/ap* /sys/class/net/swlan* /sys/class/net/softap* /sys/class/net/rndis* /sys/class/net/ncm* /sys/class/net/usb*; do
+                for _ti in /sys/class/net/ap* /sys/class/net/swlan* /sys/class/net/softap* /sys/class/net/rndis* /sys/class/net/ncm* /sys/class/net/usb* /sys/class/net/wlan1 /sys/class/net/wlan2 /sys/class/net/bt-pan; do
                     [ -d "$_ti" ] || continue
                     if ! iptables -w 2 -S FORWARD 2>/dev/null | sed -n '2p' | grep -q 'MH_TETHER' || ! ip rule show 2>/dev/null | grep "5100:" | grep -vq "\[detached\]"; then
                         sh "$MODDIR/scripts/firewall.sh" tether-start >/dev/null 2>&1

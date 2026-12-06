@@ -97,10 +97,8 @@ wd_running() {
 }
 
 wifi_active() {
-    for _w in /sys/class/net/wlan*; do
-        [ -d "$_w" ] || continue
-        [ "$(cat "$_w/operstate" 2>/dev/null)" = "up" ] && [ "$(cat "$_w/carrier" 2>/dev/null)" = "1" ] && return 0
-    done
+    [ "$(cat /sys/class/net/wlan0/operstate 2>/dev/null)" = "up" ] && [ "$(cat /sys/class/net/wlan0/carrier 2>/dev/null)" = "1" ] && return 0
+    ip route get 1.1.1.1 2>/dev/null | grep -q 'dev wlan0' && return 0
     return 1
 }
 
@@ -129,7 +127,11 @@ render_mh_cfg() {
     SUB_HOST=$(printf '%s' "$SUB_URL" | sed -nE 's|^https?://([^/:]*).*|\1|p')
     sed "s|__SUB_URL__|$ESC_URL|g" "$TPL" > "$RUNTIME_CFG"
     if [ -n "$SUB_HOST" ]; then
-        awk -v host="$SUB_HOST" '{print} $0 == "  - RULE-SET,geosite-private,DIRECT" {print "  - DOMAIN," host ",DIRECT"}' "$RUNTIME_CFG" > "$RUNTIME_CFG.tmp.$$" && mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG"
+        case "$SUB_HOST" in
+            *[!0-9.]*) _sub_rule="  - DOMAIN,$SUB_HOST,DIRECT" ;;
+            *)         _sub_rule="  - IP-CIDR,$SUB_HOST/32,DIRECT,no-resolve" ;;
+        esac
+        awk -v r="$_sub_rule" '{print} $0 == "  - RULE-SET,geosite-private,DIRECT" {print r}' "$RUNTIME_CFG" > "$RUNTIME_CFG.tmp.$$" && mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG"
     fi
 }
 
@@ -481,8 +483,8 @@ case "$1" in
         if command -v curl >/dev/null 2>&1; then
             curl -fsS -X PUT "http://127.0.0.1:9090/providers/proxies/main-sub" >/dev/null 2>&1 && { echo "[OK] Узлы подписки обновлены"; exit 0; }
         fi
-        for b in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox; do
-            [ -x "$b" ] || continue
+        for b in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/modules/busybox-ndk/system/bin/busybox "$(command -v busybox 2>/dev/null)"; do
+            [ -n "$b" ] && [ -x "$b" ] || continue
             _resp=$( (printf 'PUT /providers/proxies/main-sub HTTP/1.1\r\nHost: 127.0.0.1:9090\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'; sleep 2) | "$b" nc 127.0.0.1 9090 2>/dev/null )
             if printf '%s' "$_resp" | grep -qE 'HTTP/1\.[01] 20[04]'; then
                 echo "[OK] Узлы подписки обновлены"
@@ -497,7 +499,38 @@ case "$1" in
             echo "[ERR] Сначала запустите Mihomo или Гибрид"
             exit 1
         fi
-        am start -a android.intent.action.VIEW -d "http://127.0.0.1:9090/ui/" >/dev/null 2>&1 && echo "[OK] Открываю панель metacubexd в браузере..." || { echo "[ERR] Не удалось открыть браузер"; exit 1; }
+        if am start --user 0 -a android.intent.action.VIEW -d "http://127.0.0.1:9090/ui/" >/dev/null 2>&1 \
+            || cmd activity start-activity --user 0 -a android.intent.action.VIEW -d "http://127.0.0.1:9090/ui/" >/dev/null 2>&1 \
+            || am start -a android.intent.action.VIEW -d "http://127.0.0.1:9090/ui/" >/dev/null 2>&1; then
+            echo "[OK] Открываю панель metacubexd: http://127.0.0.1:9090/ui/"
+        else
+            echo "[ERR] Не удалось открыть браузер. Откройте вручную: http://127.0.0.1:9090/ui/"
+            exit 1
+        fi
+        ;;
+    diag)
+        DIAG_OUT="/sdcard/Download/netbypass_diag.txt"
+        {
+            echo "=== NetBypass KSU v2.0 Diagnostics ($(date)) ==="
+            echo "Device: $(getprop ro.product.manufacturer) $(getprop ro.product.model) | Android $(getprop ro.build.version.release) | $(uname -r) ($(uname -m))"
+            echo "Status: $(sh "$0" status 2>&1)"
+            echo "Sub saved: $([ -s "$SUB_FILE" ] && echo YES || echo NO)"
+            echo "--- ip rule (5000/5001/5100) ---"
+            ip rule show 2>/dev/null | grep -E "5000:|5001:|5100:" || true
+            echo "--- mangle ZAPRET2_POST ---"
+            iptables -w 2 -t mangle -L ZAPRET2_POST -v -n 2>/dev/null || true
+            echo "--- nat Z2_DNS / MH_TETHER_DNS ---"
+            iptables -w 2 -t nat -S Z2_DNS 2>/dev/null || true
+            iptables -w 2 -t nat -S MH_TETHER_DNS 2>/dev/null || true
+            echo "--- mihomo.log (last 15) ---"
+            tail -n 15 "$MH_LOG" 2>/dev/null || true
+            echo "--- zapret2.log (last 15) ---"
+            tail -n 15 "$Z2_LOG" 2>/dev/null || true
+            echo "--- watchdog.log (last 10) ---"
+            tail -n 10 "$RUN_DIR/watchdog.log" 2>/dev/null || true
+        } > "$DIAG_OUT" 2>&1 || DIAG_OUT="$RUN_DIR/diag.txt"
+        echo "[OK] Отчёт сохранён: $DIAG_OUT"
+        cat "$DIAG_OUT"
         ;;
     preset-quiet)
         NEW_P="$2"
@@ -598,8 +631,9 @@ case "$1" in
     boot)
         case "$2" in
             none|mihomo|zapret2|hybrid)
+                acquire_lock
                 set_conf BOOT_MODE "$2" 0
-                echo "[OK] Boot mode set to: $2"
+                echo "[OK] Автозапуск: $2"
                 ;;
             *) echo "Usage: $0 boot {none|mihomo|zapret2|hybrid}"; exit 1 ;;
         esac
@@ -626,7 +660,7 @@ case "$1" in
             _tp=$(cat "$TEST_PID" 2>/dev/null)
             kill -TERM "$_tp" 2>/dev/null
             _w=0
-            while [ "$_w" -lt 24 ]; do
+            while [ "$_w" -lt 30 ]; do
                 kill -0 "$_tp" 2>/dev/null || break
                 _w=$((_w + 1))
                 sleep 0.5 2>/dev/null || sleep 1

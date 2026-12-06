@@ -66,8 +66,6 @@ dns:
     - 77.88.8.1
   proxy-server-nameserver:
     - https://common.dot.dns.yandex.net/dns-query#DIRECT
-  direct-nameserver:
-    - https://common.dot.dns.yandex.net/dns-query#DIRECT
   nameserver:
     - https://dns.google/dns-query#disable-qtype-65=true
     - https://cloudflare-dns.com/dns-query#disable-qtype-65=true
@@ -77,14 +75,22 @@ dns:
     - "*.local"
     - "*.internal"
     - "localhost.ptlogin2.qq.com"
+    - "+.msftconnecttest.com"
+    - "+.msftncsi.com"
     - "+.stun.*.*"
     - "+.stun.*.*.*"
     - "time.*.com"
     - "ntp.*.com"
     - "+.pool.ntp.org"
+    - "+.ru"
+    - "+.su"
+    - "+.xn--p1ai"
     - "rule-set:geosite-private"
     - "rule-set:geosite-ru"
   nameserver-policy:
+    "+.ru": https://common.dot.dns.yandex.net/dns-query#DIRECT
+    "+.su": https://common.dot.dns.yandex.net/dns-query#DIRECT
+    "+.xn--p1ai": https://common.dot.dns.yandex.net/dns-query#DIRECT
     "rule-set:geosite-ru": https://common.dot.dns.yandex.net/dns-query#DIRECT
     "+.rbxcdn.com": https://dns.google/dns-query#ecs=95.216.0.0/24&ecs-override=true
 
@@ -294,11 +300,13 @@ rules:
   - RULE-SET,ai-services,🤖 ИИ
   - AND,((RULE-SET,youtube),(NETWORK,udp),(DST-PORT,443)),REJECT-DROP
   - RULE-SET,youtube,📺 Видео
+  - AND,((RULE-SET,twitch),(NETWORK,udp),(DST-PORT,443)),REJECT-DROP
   - RULE-SET,twitch,📺 Видео
   - RULE-SET,google,🌍 Мир
   - RULE-SET,telegram-domain,🌍 Мир
   - RULE-SET,telegram-ip,🌍 Мир,no-resolve
   - RULE-SET,whatsapp,🌍 Мир
+  - AND,((RULE-SET,discord),(NETWORK,udp),(DST-PORT,443)),REJECT-DROP
   - RULE-SET,discord,🌍 Мир
   - DOMAIN-SUFFIX,anilibria.top,🌍 Мир
   - DOMAIN-SUFFIX,aniliberty.top,🌍 Мир
@@ -306,6 +314,9 @@ rules:
   - DOMAIN,roblox-api.arkoselabs.com,🎮 Игры
   - IP-CIDR,128.116.0.0/17,🎮 Игры,no-resolve
   - RULE-SET,russia-inside,🌍 Мир
+  - DOMAIN-SUFFIX,ru,DIRECT
+  - DOMAIN-SUFFIX,su,DIRECT
+  - DOMAIN-SUFFIX,xn--p1ai,DIRECT
   - RULE-SET,geosite-ru,DIRECT
   - RULE-SET,geoip-for-ru,DIRECT,no-resolve
   - MATCH,🌍 Мир

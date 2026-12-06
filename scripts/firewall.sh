@@ -12,6 +12,7 @@ IPT_WAIT="-w 5"
 QNUM=200
 FWMARK=0x40000000
 MH_MARK=0x20000000
+Z2_DIRECT_MARK=0x10000000
 TCP_PORTS="80,443"
 UDP_PORTS="443"
 BYPASS_PRIVATE=1
@@ -191,7 +192,14 @@ ipt_apply_one() {
     B="$1"
     FAM="$2"
     command -v "$B" >/dev/null 2>&1 || return 0
-    probe_nfq "$B" || { echo "[ERR] $B lacks xt_NFQUEUE"; return 1; }
+    if ! probe_nfq "$B"; then
+        if [ "$FAM" = 6 ]; then
+            echo "[WARN] $B: нет поддержки xt_NFQUEUE для IPv6 (IPv4 продолжит работать)"
+        else
+            echo "[ERR] Ядро не поддерживает xt_NFQUEUE ($B) — Zapret2/Гибрид невозможны на этом ядре"
+        fi
+        return 1
+    fi
 
     T="$B $IPT_WAIT -t mangle"
     ipt_clear_one "$B"
@@ -262,11 +270,26 @@ case "$1" in
         ipt_apply_one iptables 4 || exit 1
         ipt_apply_one ip6tables 6 || true
         while ip rule del pref 5000 2>/dev/null; do :; done
-        DEF_TBL=$(ip route show table all 2>/dev/null | awk '/^default / && $0 !~ /dev (MetaTun|tun|dummy)/ {t="main"; for(i=1;i<=NF;i++) if($i=="table") t=$(i+1); print t; exit}')
-        [ -n "$DEF_TBL" ] && ip rule add pref 5000 fwmark "$FWMARK/$FWMARK" lookup "$DEF_TBL" 2>/dev/null || true
+        while ip rule del pref 5001 2>/dev/null; do :; done
+        _WAN_IF=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev") {print $(i+1); exit}}')
+        DEF_TBL=""
+        case "$_WAN_IF" in
+            ""|MetaTun|tun*|dummy*) ;;
+            *)
+                DEF_TBL=$(ip route show table all 2>/dev/null | awk -v d="$_WAN_IF" '$0 ~ ("dev " d) && /^default / {t="main"; for(i=1;i<=NF;i++) if($i=="table") t=$(i+1); print t; exit}')
+                ;;
+        esac
+        if [ -z "$DEF_TBL" ]; then
+            DEF_TBL=$(ip route show table all 2>/dev/null | awk '/^default / && $0 !~ /dev (MetaTun|tun|dummy)/ {t="main"; for(i=1;i<=NF;i++) if($i=="table") t=$(i+1); print t; exit}')
+        fi
+        if [ -n "$DEF_TBL" ]; then
+            ip rule add pref 5000 fwmark "$FWMARK/$FWMARK" lookup "$DEF_TBL" 2>/dev/null || true
+            ip rule add pref 5001 fwmark "$Z2_DIRECT_MARK/$Z2_DIRECT_MARK" lookup "$DEF_TBL" 2>/dev/null || true
+        fi
         ;;
     stop)
         while ip rule del pref 5000 2>/dev/null; do :; done
+        while ip rule del pref 5001 2>/dev/null; do :; done
         tether_stop
         ipt_clear_one iptables
         ipt_clear_one ip6tables

@@ -11,10 +11,8 @@ echo "$$" > "$NW_PID"
 trap '[ "$(cat "$NW_PID" 2>/dev/null)" = "$$" ] && rm -f "$NW_PID"' EXIT INT TERM
 
 is_wifi() {
-    for w in /sys/class/net/wlan*; do
-        [ -d "$w" ] || continue
-        [ "$(cat "$w/operstate" 2>/dev/null)" = "up" ] && [ "$(cat "$w/carrier" 2>/dev/null)" = "1" ] && return 0
-    done
+    [ "$(cat /sys/class/net/wlan0/operstate 2>/dev/null)" = "up" ] && [ "$(cat /sys/class/net/wlan0/carrier 2>/dev/null)" = "1" ] && return 0
+    ip route get 1.1.1.1 2>/dev/null | grep -q 'dev wlan0' && return 0
     return 1
 }
 
