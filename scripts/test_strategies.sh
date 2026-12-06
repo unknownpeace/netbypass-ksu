@@ -37,6 +37,7 @@ mkdir -p "$RUN_DIR"
 echo "$$" > "$TEST_PID"
 
 ORIG_ENGINE=none
+ENGINE_MODE=none
 ORIG_ACTIVE="general ALT2.txt"
 ORIG_WIFI="general ALT2.txt"
 ORIG_MOBILE="general ALT.txt"
@@ -50,7 +51,6 @@ ORIG_AUTO_NET="$AUTO_NET"
 
 APPLIED_BEST=0
 cleanup() {
-    [ "$(cat "$TEST_PID" 2>/dev/null)" = "$$" ] && rm -f "$TEST_PID"
     if [ "$APPLIED_BEST" = 0 ]; then
         sh "$ACT" autonet "$ORIG_AUTO_NET" >/dev/null 2>&1 || true
         sh "$ACT" netpreset-quiet wifi "$ORIG_WIFI" >/dev/null 2>&1 || true
@@ -58,11 +58,15 @@ cleanup() {
         sh "$ACT" preset-quiet "$ORIG_ACTIVE" >/dev/null 2>&1 || true
     fi
     case "$ORIG_ENGINE" in
-        hybrid)  sh "$ACT" hybrid >/dev/null 2>&1 ;;
-        mihomo)  sh "$ACT" mihomo >/dev/null 2>&1 ;;
-        zapret2) sh "$ACT" zapret2 >/dev/null 2>&1 ;;
-        none)    [ "$APPLIED_BEST" = 1 ] || sh "$ACT" stop >/dev/null 2>&1 ;;
+        hybrid)  sh "$ACT" hybrid >/dev/null 2>&1 || true ;;
+        mihomo)  sh "$ACT" mihomo >/dev/null 2>&1 || true ;;
+        zapret2) sh "$ACT" zapret2 >/dev/null 2>&1 || true ;;
+        none)    [ "$APPLIED_BEST" = 1 ] || sh "$ACT" stop >/dev/null 2>&1 || true ;;
     esac
+    [ "$APPLIED_BEST" = 1 ] && sh "$ACT" autonet "$ORIG_AUTO_NET" >/dev/null 2>&1 || true
+    for _wp in $(ps -ef 2>/dev/null | awk '/busybox wget -S -O \/dev\/null/ && !/awk/ {print $2}'); do kill -9 "$_wp" 2>/dev/null; done
+    rm -f "$RUN_DIR"/wget.tmp.* 2>/dev/null
+    [ "$(cat "$TEST_PID" 2>/dev/null)" = "$$" ] && rm -f "$TEST_PID"
 }
 trap 'cleanup' EXIT
 trap 'exit 0' INT TERM
@@ -114,9 +118,12 @@ check_url() {
             200|204|301|302|304|403|404) return 0 ;;
         esac
     elif [ -n "$BB" ]; then
-        if "$BB" wget -S -O /dev/null -T 4 "$URL" 2>&1 | grep -qE 'HTTP/[0-9.]+ [234][0-9]{2}'; then
-            return 0
-        fi
+        _wlog="$RUN_DIR/wget.tmp.$$"
+        "$BB" timeout -s KILL 4 "$BB" wget -S -O /dev/null -T 3 "$URL" > "$_wlog" 2>&1
+        _rc=1
+        grep -qE 'HTTP/[0-9.]+ [234][0-9]{2}' "$_wlog" 2>/dev/null && _rc=0
+        rm -f "$_wlog"
+        return "$_rc"
     fi
     return 1
 }
@@ -189,8 +196,12 @@ done
 if [ -n "$BEST_NAME" ] && [ "${BEST_SCORE:-0}" -gt 0 ]; then
     echo "Best: $BEST_NAME ($BEST_SCORE/$MAX_SCORE, ${BEST_MS}ms)"
     if [ "$AUTO_APPLY" = 1 ]; then
-        sh "$ACT" autonet "$ORIG_AUTO_NET" >/dev/null 2>&1 || true
-        sh "$ACT" preset "$BEST_NAME" --no-netwatch >/dev/null 2>&1
+        if wifi_active; then
+            sh "$ACT" netpreset-quiet wifi "$BEST_NAME" >/dev/null 2>&1 || true
+        else
+            sh "$ACT" netpreset-quiet mobile "$BEST_NAME" >/dev/null 2>&1 || true
+        fi
+        sh "$ACT" preset-quiet "$BEST_NAME" >/dev/null 2>&1 || true
         APPLIED_BEST=1
         echo "[AUTO] Applied fastest preset: $BEST_NAME"
     fi

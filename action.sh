@@ -391,8 +391,10 @@ start_z2() {
 
     set_conf ENGINE_MODE zapret2 0
     ENGINE_MODE=zapret2
+    _ACTUAL_DOH=0
+    [ "$Z2_DOH" = 1 ] && alive_pid "$MH_PID" mihomo && _ACTUAL_DOH=1
     [ "$NO_NW" = 0 ] && start_wd
-    echo "[OK] Zapret2 RUNNING (PID $(cat "$Z2_PID" 2>/dev/null), $NET_TYPE: $ACTIVE_PRESET, DoH=$Z2_DOH)"
+    echo "[OK] Zapret2 RUNNING (PID $(cat "$Z2_PID" 2>/dev/null), $NET_TYPE: $ACTIVE_PRESET, DoH=$_ACTUAL_DOH)"
     [ "$NO_NW" = 0 ] && [ "$FROM_NW" = 0 ] && start_nw
 }
 
@@ -443,14 +445,14 @@ start_hybrid() {
 case "$1" in
     mihomo|start)
         shift
-        acquire_lock
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         [ -f "$CONF" ] && . "$CONF"
         if [ "$1" = "--from-wd" ] && [ "$ENGINE_MODE" != "mihomo" ]; then exit 0; fi
         start_mh "$@"
         ;;
     zapret2)
         shift
-        acquire_lock
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         [ -f "$CONF" ] && . "$CONF"
         for _a in "$@"; do
             if [ "$_a" = "--from-wd" ] || [ "$_a" = "--from-netwatch" ]; then
@@ -461,7 +463,7 @@ case "$1" in
         ;;
     hybrid)
         shift
-        acquire_lock
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         [ -f "$CONF" ] && . "$CONF"
         for _a in "$@"; do
             if [ "$_a" = "--from-wd" ] || [ "$_a" = "--from-netwatch" ]; then
@@ -471,7 +473,7 @@ case "$1" in
         start_hybrid "$@"
         ;;
     stop)
-        acquire_lock
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         stop_all
         ;;
     status)
@@ -480,22 +482,24 @@ case "$1" in
         wd_running && WD_STR="On"
         MOD_VER=$(sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null)
         MOD_VER="${MOD_VER:-v2.1}"
+        _DOH_STR="$Z2_DOH"
         if [ "$ENGINE_MODE" = "hybrid" ] && mh_running && z2_running; then
             echo "HYBRID (MH=$(cat "$MH_PID" 2>/dev/null || pidof mihomo) Z2=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2)) | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | WD: $WD_STR | Ver: $MOD_VER"
         elif mh_running && [ "$ENGINE_MODE" != "zapret2" ]; then
             echo "MIHOMO (PID $(cat "$MH_PID" 2>/dev/null || pidof mihomo)) | Boot: $BOOT_MODE | Net: $NET_TYPE | WD: $WD_STR | Ver: $MOD_VER"
         elif z2_running; then
-            echo "ZAPRET2 (PID $(cat "$Z2_PID" 2>/dev/null || pidof nfqws2)) | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | DoH: $Z2_DOH | WD: $WD_STR | Ver: $MOD_VER"
+            [ "$Z2_DOH" = 1 ] && ! alive_pid "$MH_PID" mihomo && _DOH_STR="0"
+            echo "ZAPRET2 (PID $(cat "$Z2_PID" 2>/dev/null || pidof nfqws2)) | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | DoH: $_DOH_STR | WD: $WD_STR | Ver: $MOD_VER"
         else
             echo "STOPPED | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | DoH: $Z2_DOH | WD: $WD_STR | Ver: $MOD_VER"
         fi
         ;;
     sub)
         if [ -z "$2" ]; then
-            cat "$SUB_FILE" 2>/dev/null || echo ""
+            [ -f "$SUB_FILE" ] && cat "$SUB_FILE" 2>/dev/null || echo ""
             exit 0
         fi
-        acquire_lock
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         NEW_URL=$(printf '%s' "$2" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
         case "$NEW_URL" in
             http://*|https://*) ;;
@@ -614,20 +618,22 @@ case "$1" in
     preset-quiet)
         NEW_P="$2"
         [ -n "$NEW_P" ] && [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
-        acquire_lock
+        acquire_lock || exit 1
         set_conf ACTIVE_PRESET "$NEW_P" 1
         ;;
     preset)
         NEW_P="$2"
         [ -n "$NEW_P" ] || { echo "Usage: $0 preset <name.txt>"; exit 1; }
         [ -f "$Z2_DIR/presets/$NEW_P" ] || { echo "[ERR] Preset not found: $NEW_P"; exit 1; }
-        acquire_lock
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         set_conf ACTIVE_PRESET "$NEW_P" 1
         if [ "$AUTO_NET" = 1 ]; then
             if wifi_active; then
                 set_conf WIFI_PRESET "$NEW_P" 1
+                WIFI_PRESET="$NEW_P"
             else
                 set_conf MOBILE_PRESET "$NEW_P" 1
+                MOBILE_PRESET="$NEW_P"
             fi
         fi
         ACTIVE_PRESET="$NEW_P"
@@ -637,7 +643,7 @@ case "$1" in
     netpreset-quiet)
         TARGET="$2"; NEW_P="$3"
         [ -n "$NEW_P" ] && [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
-        acquire_lock
+        acquire_lock || exit 1
         case "$TARGET" in
             wifi)   set_conf WIFI_PRESET "$NEW_P" 1 ;;
             mobile) set_conf MOBILE_PRESET "$NEW_P" 1 ;;
@@ -647,10 +653,10 @@ case "$1" in
         TARGET="$2"; NEW_P="$3"
         [ -n "$NEW_P" ] || { echo "Usage: $0 netpreset {wifi|mobile} <name.txt>"; exit 1; }
         [ -f "$Z2_DIR/presets/$NEW_P" ] || { echo "[ERR] Preset not found: $NEW_P"; exit 1; }
-        acquire_lock
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         case "$TARGET" in
-            wifi)   set_conf WIFI_PRESET "$NEW_P" 1; echo "[OK] Wi-Fi preset: $NEW_P" ;;
-            mobile) set_conf MOBILE_PRESET "$NEW_P" 1; echo "[OK] Mobile preset: $NEW_P" ;;
+            wifi)   set_conf WIFI_PRESET "$NEW_P" 1; WIFI_PRESET="$NEW_P"; echo "[OK] Wi-Fi preset: $NEW_P" ;;
+            mobile) set_conf MOBILE_PRESET "$NEW_P" 1; MOBILE_PRESET="$NEW_P"; echo "[OK] Mobile preset: $NEW_P" ;;
             *) echo "Usage: $0 netpreset {wifi|mobile} <name.txt>"; exit 1 ;;
         esac
         restart_active_z2
@@ -660,20 +666,22 @@ case "$1" in
         [ -n "$W_P" ] && [ -n "$M_P" ] || { echo "Usage: $0 netpreset-both <wifi.txt> <mobile.txt>"; exit 1; }
         [ -f "$Z2_DIR/presets/$W_P" ] || { echo "[ERR] Wi-Fi preset not found: $W_P"; exit 1; }
         [ -f "$Z2_DIR/presets/$M_P" ] || { echo "[ERR] Mobile preset not found: $M_P"; exit 1; }
-        acquire_lock
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         set_conf WIFI_PRESET "$W_P" 1
         set_conf MOBILE_PRESET "$M_P" 1
+        WIFI_PRESET="$W_P"
+        MOBILE_PRESET="$M_P"
         echo "[OK] Wi-Fi: $W_P | Mobile: $M_P"
         restart_active_z2
         ;;
     autonet)
         case "$2" in
             0|1)
-                acquire_lock
+                acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
                 set_conf AUTO_NET "$2" 0
                 AUTO_NET="$2"
                 echo "[OK] AUTO_NET=$2"
-                [ "$2" = 1 ] && [ "$ENGINE_MODE" != "none" ] && start_nw
+                if [ "$2" = 1 ] && [ "$ENGINE_MODE" != "none" ]; then start_nw; fi
                 ;;
             *) echo "Usage: $0 autonet {0|1}"; exit 1 ;;
         esac
@@ -681,11 +689,11 @@ case "$1" in
     doh)
         case "$2" in
             0|1)
-                acquire_lock
+                acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
                 set_conf Z2_DOH "$2" 0
                 Z2_DOH="$2"
                 echo "[OK] Z2_DOH=$2"
-                [ "$ENGINE_MODE" = "zapret2" ] && z2_running && start_z2
+                if [ "$ENGINE_MODE" = "zapret2" ] && z2_running; then start_z2; fi
                 ;;
             *) echo "Usage: $0 doh {0|1}"; exit 1 ;;
         esac
@@ -693,11 +701,11 @@ case "$1" in
     watchdog)
         case "$2" in
             0|1)
-                acquire_lock
+                acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
                 set_conf WATCHDOG "$2" 0
                 WATCHDOG="$2"
                 echo "[OK] WATCHDOG=$2"
-                [ "$2" = 0 ] && stop_wd || { [ "$ENGINE_MODE" != "none" ] && start_wd; }
+                if [ "$2" = 0 ]; then stop_wd; elif [ "$ENGINE_MODE" != "none" ]; then start_wd; fi
                 ;;
             *) echo "Usage: $0 watchdog {0|1}"; exit 1 ;;
         esac
@@ -712,7 +720,7 @@ case "$1" in
     boot)
         case "$2" in
             none|mihomo|zapret2|hybrid)
-                acquire_lock
+                acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
                 set_conf BOOT_MODE "$2" 0
                 echo "[OK] Автозапуск: $2"
                 ;;
@@ -725,21 +733,29 @@ case "$1" in
         ;;
     test-bg)
         shift
-        if [ -f "$TEST_PID" ] && kill -0 "$(cat "$TEST_PID" 2>/dev/null)" 2>/dev/null; then
-            echo "[BUSY] Test already running (PID $(cat "$TEST_PID"))"
+        if alive_pid "$TEST_PID" test_strategies.sh; then
+            echo "[BUSY] Test already running (PID $(cat "$TEST_PID" 2>/dev/null))"
             exit 0
         fi
         : > "$TEST_LOG"
-        nohup sh "$MODDIR/scripts/test_strategies.sh" "$@" >"$TEST_LOG" 2>&1 </dev/null &
+        if command -v setsid >/dev/null 2>&1; then
+            setsid sh "$MODDIR/scripts/test_strategies.sh" "$@" >"$TEST_LOG" 2>&1 </dev/null &
+        else
+            nohup sh "$MODDIR/scripts/test_strategies.sh" "$@" >"$TEST_LOG" 2>&1 </dev/null &
+        fi
         _tpid=$!
         echo "$_tpid" > "$TEST_PID"
         escape_cgroup "$_tpid"
         echo "[OK] Test started in background (PID $_tpid)"
         ;;
     test-stop)
+        for _wp in $(ps -ef 2>/dev/null | awk '/busybox wget -S -O \/dev\/null/ && !/awk/ {print $2}'); do kill -9 "$_wp" 2>/dev/null; done
+        rm -f "$RUN_DIR"/wget.tmp.* 2>/dev/null
         if [ -f "$TEST_PID" ]; then
-            _tp=$(cat "$TEST_PID" 2>/dev/null)
-            if [ -n "$_tp" ]; then
+            IFS= read -r _tp < "$TEST_PID" 2>/dev/null
+            _was_alive=0
+            if [ -n "$_tp" ] && kill -0 "$_tp" 2>/dev/null; then
+                _was_alive=1
                 kill -TERM "$_tp" 2>/dev/null
                 _w=0
                 while [ "$_w" -lt 30 ]; do
@@ -748,9 +764,10 @@ case "$1" in
                     sleep 0.5 2>/dev/null || sleep 1
                 done
                 kill -9 "$_tp" 2>/dev/null
+                for _wp in $(ps -ef 2>/dev/null | awk '/busybox wget -S -O \/dev\/null/ && !/awk/ {print $2}'); do kill -9 "$_wp" 2>/dev/null; done
             fi
             rm -f "$TEST_PID"
-            echo "[OK] Test stopped (PID $_tp)" >> "$TEST_LOG"
+            [ "$_was_alive" = 1 ] && echo "[OK] Test stopped (PID $_tp)" >> "$TEST_LOG"
             echo "[OK] Test stopped"
         else
             echo "[OK] No active test"

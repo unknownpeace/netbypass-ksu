@@ -26,11 +26,11 @@ dl() {
     if command -v curl >/dev/null 2>&1; then
         curl -fsSL --connect-timeout 8 --max-time 180 -o "$2" "$1" && return 0
     fi
-    "$BB" wget -q -T 15 -O "$2" "$1" && return 0
+    "$BB" timeout -k 2 120 "$BB" wget -q -T 15 -O "$2" "$1" && return 0
     case "$1" in
         https://github.com/*|https://api.github.com/*)
             for m in $GH_MIRRORS; do
-                "$BB" wget -q -T 15 -O "$2" "${m}$1" && return 0
+                "$BB" timeout -k 2 120 "$BB" wget -q -T 15 -O "$2" "${m}$1" && return 0
             done
             ;;
     esac
@@ -51,7 +51,8 @@ done
 
 rm -rf "$TMP"
 mkdir -p "$TMP"
-trap 'rm -rf "$TMP"' EXIT INT TERM
+trap 'rm -rf "$TMP"' EXIT
+trap 'rm -rf "$TMP"; exit 1' INT TERM
 PREV_MODE="none"
 PREV_STOPPED=0
 ENGINE_MODE=none
@@ -83,7 +84,7 @@ update_mihomo() {
     if [ -f "$RUN_DIR/config.yaml" ]; then
         "$TMP/mh_new" -t -d "$CFG_DIR" -f "$RUN_DIR/config.yaml" >/dev/null 2>&1 || { echo "[ERR] Config check failed on new mihomo"; return 1; }
     fi
-    [ "$PREV_MODE" != "none" ] && [ "$PREV_STOPPED" != 1 ] && sh "$MODDIR/action.sh" stop >/dev/null && PREV_STOPPED=1 && PREV_STOPPED=1
+    [ "$PREV_MODE" != "none" ] && [ "$PREV_STOPPED" != 1 ] && sh "$MODDIR/action.sh" stop >/dev/null && PREV_STOPPED=1
     cp -f "$MH_BIN" "$MH_BIN.bak" 2>/dev/null
     mv -f "$TMP/mh_new" "$MH_BIN" && chmod 0755 "$MH_BIN"
     echo "[OK] Updated mihomo to $TAG"
@@ -107,7 +108,7 @@ update_z2_core() {
     NEW_BIN=$("$BB" find "$TMP/z2_ext" -path "*/binaries/${Z2_ARCH}/nfqws2" -type f | head -n 1)
     [ -f "$NEW_BIN" ] || { echo "[ERR] ${Z2_ARCH}/nfqws2 not found"; return 1; }
     chmod 0755 "$NEW_BIN" && "$NEW_BIN" --version >/dev/null 2>&1 || return 1
-    [ "$PREV_MODE" != "none" ] && [ "$PREV_STOPPED" != 1 ] && sh "$MODDIR/action.sh" stop >/dev/null && PREV_STOPPED=1 && PREV_STOPPED=1
+    [ "$PREV_MODE" != "none" ] && [ "$PREV_STOPPED" != 1 ] && sh "$MODDIR/action.sh" stop >/dev/null && PREV_STOPPED=1
     cp -f "$Z2_BIN" "$Z2_BIN.bak" 2>/dev/null
     mv -f "$NEW_BIN" "$Z2_BIN" && chmod 0755 "$Z2_BIN"
     LUA_DIR=$("$BB" find "$TMP/z2_ext" -maxdepth 3 -type d -name lua | head -n 1)

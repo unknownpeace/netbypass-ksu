@@ -21,7 +21,7 @@ routing-mark: 536870912
 
 profile:
   store-selected: true
-  store-fake-ip: false
+  store-fake-ip: true
 
 sniffer:
   enable: true
@@ -73,10 +73,13 @@ dns:
     - https://cloudflare-dns.com/dns-query#disable-qtype-65=true
     - https://dns.quad9.net/dns-query#disable-qtype-65=true
   fake-ip-filter:
-    - "*.lan"
-    - "*.local"
-    - "*.internal"
+    - "+.lan"
+    - "+.local"
+    - "+.internal"
     - "localhost.ptlogin2.qq.com"
+    - "connectivitycheck.gstatic.com"
+    - "connectivitycheck.android.com"
+    - "clients3.google.com"
     - "+.msftconnecttest.com"
     - "+.msftncsi.com"
     - "+.stun.*.*"
@@ -87,6 +90,9 @@ dns:
     - "+.ru"
     - "+.su"
     - "+.xn--p1ai"
+    - "+.vk.com"
+    - "+.yandex.com"
+    - "+.ozon.com"
   nameserver-policy:
     "+.ru": https://common.dot.dns.yandex.net/dns-query#DIRECT
     "+.su": https://common.dot.dns.yandex.net/dns-query#DIRECT

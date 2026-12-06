@@ -79,7 +79,9 @@ tether_stop() {
     ipt_drop_chain "iptables $IPT_WAIT -t nat" POSTROUTING MH_TETHER_NAT
     ipt_drop_chain "iptables $IPT_WAIT -t nat" PREROUTING "$IPT_TETHER_DNS"
     if command -v ip6tables >/dev/null 2>&1; then
+        while ip6tables $IPT_WAIT -D OUTPUT -j Z2_DNS6 2>/dev/null; do :; done
         ipt_drop_chain "ip6tables $IPT_WAIT" FORWARD MH_TETHER6
+        ipt_drop_chain "ip6tables $IPT_WAIT" FORWARD Z2_DNS6
     fi
 }
 
@@ -140,6 +142,14 @@ tether_start() {
             ip6tables $IPT_WAIT -A MH_TETHER6 -i "$iface" -j DROP 2>/dev/null || true
         done
         ip6tables $IPT_WAIT -I FORWARD -j MH_TETHER6 2>/dev/null || true
+
+        ip6tables $IPT_WAIT -N Z2_DNS6 2>/dev/null || true
+        ip6tables $IPT_WAIT -F Z2_DNS6 2>/dev/null || true
+        ip6tables $IPT_WAIT -A Z2_DNS6 -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN 2>/dev/null || true
+        ip6tables $IPT_WAIT -A Z2_DNS6 -p udp --dport 53 -j REJECT 2>/dev/null || true
+        ip6tables $IPT_WAIT -A Z2_DNS6 -p tcp --dport 53 -j REJECT 2>/dev/null || true
+        while ip6tables $IPT_WAIT -D OUTPUT -j Z2_DNS6 2>/dev/null; do :; done
+        ip6tables $IPT_WAIT -I OUTPUT -j Z2_DNS6 2>/dev/null || true
     fi
 }
 
@@ -213,6 +223,8 @@ ipt_apply_one() {
     if probe_mangle_rule "$B" -p tcp -m connbytes --connbytes-dir=original --connbytes-mode=packets --connbytes 1:6 -j RETURN; then
         CB_OUT="-m connbytes --connbytes-dir=original --connbytes-mode=packets --connbytes 1:6"
         CB_IN="-m connbytes --connbytes-dir=reply --connbytes-mode=packets --connbytes 1:3"
+    elif [ "$FAM" = 4 ]; then
+        echo "[WARN] $B: xt_connbytes не поддерживается ядром, весь трафик портов пойдёт в NFQUEUE" >&2
     fi
 
     $T -N "$IPT_POST" 2>/dev/null || true
@@ -223,20 +235,28 @@ ipt_apply_one() {
     $T -C PREROUTING -j "$IPT_PRE" 2>/dev/null || $T -I PREROUTING -j "$IPT_PRE" || return 1
 
     ipt_bypass_rules "$T" "$IPT_POST" -o -d "$FAM" || return 1
-    for p in $(echo "$TCP_PORTS" | tr ',' ' '); do
-        [ -n "$p" ] && $T -A "$IPT_POST" -p tcp --dport "$(ipt_port "$p")" $CB_OUT \
-            -j NFQUEUE --queue-num "$QNUM" --queue-bypass || return 1
+    _old_ifs="$IFS"; IFS=","
+    for p in $TCP_PORTS; do
+        IFS="$_old_ifs"
+        [ -n "$p" ] && { $T -A "$IPT_POST" -p tcp --dport "$(ipt_port "$p")" $CB_OUT \
+            -j NFQUEUE --queue-num "$QNUM" --queue-bypass || return 1; }
     done
-    for p in $(echo "$UDP_PORTS" | tr ',' ' '); do
-        [ -n "$p" ] && $T -A "$IPT_POST" -p udp --dport "$(ipt_port "$p")" $CB_OUT \
-            -j NFQUEUE --queue-num "$QNUM" --queue-bypass || return 1
+    IFS=","
+    for p in $UDP_PORTS; do
+        IFS="$_old_ifs"
+        [ -n "$p" ] && { $T -A "$IPT_POST" -p udp --dport "$(ipt_port "$p")" $CB_OUT \
+            -j NFQUEUE --queue-num "$QNUM" --queue-bypass || return 1; }
     done
+    IFS="$_old_ifs"
 
     ipt_bypass_rules "$T" "$IPT_PRE" -i -s "$FAM" || return 1
-    for p in $(echo "$TCP_PORTS" | tr ',' ' '); do
-        [ -n "$p" ] && $T -A "$IPT_PRE" -p tcp --sport "$(ipt_port "$p")" $CB_IN \
-            -j NFQUEUE --queue-num "$QNUM" --queue-bypass || return 1
+    IFS=","
+    for p in $TCP_PORTS; do
+        IFS="$_old_ifs"
+        [ -n "$p" ] && { $T -A "$IPT_PRE" -p tcp --sport "$(ipt_port "$p")" $CB_IN \
+            -j NFQUEUE --queue-num "$QNUM" --queue-bypass || return 1; }
     done
+    IFS="$_old_ifs"
     return 0
 }
 
