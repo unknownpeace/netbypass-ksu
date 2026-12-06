@@ -46,9 +46,17 @@ TARGETS=""
 add_target() { TARGETS="${TARGETS}${1}=${2}
 "; }
 
+DOM_CONF="$MODDIR/config/test_domains.conf"
 _old_ifs="$IFS"; IFS=","
 for c in $CATS; do
     IFS="$_old_ifs"
+    [ -n "$c" ] || continue
+    if [ -s "$DOM_CONF" ] && grep -q "^${c}|" "$DOM_CONF" 2>/dev/null; then
+        while IFS='|' read -r _cat _lbl _url; do
+            [ "$_cat" = "$c" ] && [ -n "$_lbl" ] && [ -n "$_url" ] && add_target "$_lbl" "$_url"
+        done < "$DOM_CONF"
+        continue
+    fi
     case "$c" in
         yt)
             add_target "youtube.com" "https://www.youtube.com/generate_204"
@@ -77,6 +85,13 @@ for c in $CATS; do
             add_target "cloudflare.com" "https://www.cloudflare.com/cdn-cgi/trace"
             add_target "cloudflare.net" "https://cloudflare.net/"
             add_target "cloudflare-ech.com" "https://cloudflare-ech.com/"
+            add_target "cf-32k" "https://speed.cloudflare.com/__down?bytes=32768"
+            ;;
+        tw)
+            add_target "twitch.tv" "https://www.twitch.tv/"
+            add_target "gql.twitch.tv" "https://gql.twitch.tv/"
+            add_target "usher.ttvnw.net" "https://usher.ttvnw.net/"
+            add_target "live-video.net" "https://live-video.net/"
             ;;
         gen)
             add_target "rutracker.org" "https://rutracker.org/"
@@ -181,8 +196,8 @@ cleanup() {
         none)    [ "$APPLIED_BEST" = 1 ] || sh "$ACT" stop >/dev/null 2>&1 || true ;;
     esac
     [ "$APPLIED_BEST" = 1 ] && sh "$ACT" autonet "$ORIG_AUTO_NET" >/dev/null 2>&1 || true
-    for _wp in $(ps -ef 2>/dev/null | awk '/busybox wget -S -O \/dev\/null/ && !/awk/ {print $2}'); do kill -9 "$_wp" 2>/dev/null; done
-    rm -f "$RUN_DIR"/wget.tmp.* "$RUN_DIR"/chk_*.* 2>/dev/null
+    for _wp in $(ps -ef 2>/dev/null | awk '/busybox wget/ && !/awk/ {print $2}'); do kill -9 "$_wp" 2>/dev/null; done
+    rm -f "$RUN_DIR"/wget.tmp.* "$RUN_DIR"/wbody.* "$RUN_DIR"/chk_*.* 2>/dev/null
     [ "$(cat "$TEST_PID" 2>/dev/null)" = "$$" ] && rm -f "$TEST_PID"
 }
 trap 'cleanup' EXIT
@@ -225,10 +240,24 @@ now_ms() {
 
 check_url() {
     URL="$1"; _tag="$2"
+    _need_32k=0
+    case "$URL" in *__down?bytes=32768*) _need_32k=1 ;; esac
     if command -v curl >/dev/null 2>&1; then
+        if [ "$_need_32k" = 1 ]; then
+            _sz=$(curl -sS -o /dev/null -w "%{size_download}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null || echo 0)
+            [ "${_sz:-0}" -ge 20480 ] && return 0 || return 1
+        fi
         _code=$(curl -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null)
         case "$_code" in 200|204|301|302|304|400|403|404) return 0 ;; esac
     elif [ -n "$BB" ]; then
+        if [ "$_need_32k" = 1 ]; then
+            _wbody="$RUN_DIR/wbody.${$}.${_tag}"
+            "$BB" timeout -s KILL "$TIMEOUT_SEC" "$BB" wget -q -O "$_wbody" -T "$TIMEOUT_SEC" "$URL" >/dev/null 2>&1
+            _sz=0
+            [ -f "$_wbody" ] && _sz=$(wc -c < "$_wbody" 2>/dev/null || echo 0)
+            rm -f "$_wbody"
+            [ "${_sz:-0}" -ge 20480 ] && return 0 || return 1
+        fi
         _wlog="$RUN_DIR/wget.tmp.${$}.${_tag}"
         "$BB" timeout -s KILL "$TIMEOUT_SEC" "$BB" wget -S -O /dev/null -T "$TIMEOUT_SEC" "$URL" > "$_wlog" 2>&1
         _rc=1

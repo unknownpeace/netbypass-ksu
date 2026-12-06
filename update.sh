@@ -12,6 +12,7 @@ MH_API="https://api.github.com/repos/MetaCubeX/mihomo/releases/latest"
 Z2_API="https://api.github.com/repos/bol-van/zapret2/releases/latest"
 ZASH_API="https://api.github.com/repos/Zephyruso/zashboard/releases/latest"
 ZASH_VER_FILE="$CFG_DIR/ui/.version"
+TEST_DOM_URL="https://raw.githubusercontent.com/unknownpeace/netbypass-ksu/main/config/test_domains.conf"
 PRESET_URLS="https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git2.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git3.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git4.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz"
 GH_MIRRORS="https://gh-proxy.com/"
 
@@ -30,7 +31,7 @@ dl() {
     fi
     "$BB" timeout -k 2 90 "$BB" wget -q -T 10 -O "$2" "$1" >/dev/null 2>&1 && return 0
     case "$1" in
-        https://github.com/*|https://api.github.com/*)
+        https://github.com/*|https://api.github.com/*|https://raw.githubusercontent.com/*)
             for m in $GH_MIRRORS; do
                 "$BB" timeout -k 2 90 "$BB" wget -q -T 10 -O "$2" "${m}$1" >/dev/null 2>&1 && return 0
             done
@@ -139,6 +140,11 @@ update_presets() {
         fi
     done
     echo "[OK] Updated presets ($(ls "$Z2_DIR/presets" 2>/dev/null | wc -l) total) & hostlists."
+    if dl "$TEST_DOM_URL" "$TMP/test_domains.conf" && grep -q '^yt|' "$TMP/test_domains.conf" 2>/dev/null; then
+        tr -d '\r' < "$TMP/test_domains.conf" > "$CFG_DIR/test_domains.conf"
+        chmod 0644 "$CFG_DIR/test_domains.conf" 2>/dev/null || true
+        echo "[OK] Updated test domains list."
+    fi
 }
 
 update_zashboard() {
