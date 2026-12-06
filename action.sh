@@ -587,11 +587,44 @@ case "$1" in
     preset-temp)
         NEW_P="$2"
         [ -n "$NEW_P" ] && [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
-        acquire_lock
+        acquire_lock || exit 1
         AUTO_NET=0
         ACTIVE_PRESET="$NEW_P"
         kill_proc "$Z2_PID" nfqws2
         start_z2_core
+        ;;
+    preset-bench)
+        NEW_P="$2"
+        [ -n "$NEW_P" ] && [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
+        acquire_lock || exit 1
+        if [ -f "$Z2_PID" ]; then
+            IFS= read -r _zp < "$Z2_PID" 2>/dev/null
+            [ -n "$_zp" ] && kill -9 "$_zp" 2>/dev/null
+            rm -f "$Z2_PID"
+        fi
+        for _zp in $(pidof nfqws2 2>/dev/null); do kill -9 "$_zp" 2>/dev/null; done
+        PRESET_PATH="$Z2_DIR/presets/$NEW_P"
+        ARGFILE="$RUN_DIR/nfqws2.args"
+        preset_argv "$PRESET_PATH" > "$ARGFILE"
+        set -- --qnum="$QNUM" --fwmark="$FWMARK" --uid="$NFQWS_UID"
+        n_opts=0
+        while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            set -- "$@" "$line"
+            n_opts=$((n_opts + 1))
+        done < "$ARGFILE"
+        [ "$n_opts" -gt 0 ] || exit 1
+        OUT_TARGET="/dev/null"
+        [ "$LOG_ENABLED" = 1 ] && OUT_TARGET="$Z2_LOG"
+        (cd "$Z2_DIR" && "$Z2_BIN" --daemon --pidfile="$Z2_PID" "$@") >> "$OUT_TARGET" 2>&1
+        _bw=0
+        while [ "$_bw" -lt 15 ]; do
+            [ -f "$Z2_PID" ] && kill -0 "$(cat "$Z2_PID" 2>/dev/null)" 2>/dev/null && break
+            _bw=$((_bw + 1))
+            sleep 0.1 2>/dev/null || sleep 1
+        done
+        z2_running || exit 1
+        escape_cgroup "$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2)"
         ;;
     ui-state)
         echo "STATUS=$(sh "$0" status 2>&1)"
@@ -613,7 +646,7 @@ case "$1" in
             [ -f "$_pf" ] && echo "${_pf##*/}"
         done
         echo "===TESTLOG==="
-        tail -n 30 "$TEST_LOG" 2>/dev/null || true
+        tail -n 90 "$TEST_LOG" 2>/dev/null || true
         ;;
     preset-quiet)
         NEW_P="$2"
@@ -779,7 +812,7 @@ case "$1" in
         else
             echo "IDLE"
         fi
-        tail -n 30 "$TEST_LOG" 2>/dev/null
+        tail -n 90 "$TEST_LOG" 2>/dev/null
         ;;
     update)
         shift

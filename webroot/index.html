@@ -40,6 +40,23 @@
   .input-row input[type="text"] { margin-bottom: 0; flex: 1; min-width: 0; }
   details summary { cursor: pointer; font-size: 12px; color: var(--sub); font-weight: 600; user-select: none; }
   details[open] summary { margin-bottom: 10px; }
+  .top3-wrap { display: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .top3-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .top3-head .sub { margin: 0; }
+  .top3-list { display: flex; flex-direction: column; gap: 8px; }
+  .top3-card { display: flex; flex-direction: column; gap: 4px; }
+  .top3-btn { text-align: left; padding: 9px 10px; font-size: 12px; }
+  .top3-det { padding: 0 4px; }
+  .top3-det summary { font-size: 11px; color: var(--sub); font-weight: 500; }
+  .top3-det[open] summary { margin-bottom: 6px; }
+  .top3-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .top3-tag { font-size: 10px; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--input); }
+  .top3-tag.ok { border-color: var(--ok); color: var(--ok); }
+  .top3-tag.fail { border-color: var(--err); color: var(--err); }
+  button.xs { flex: 0 0 auto; min-width: 0; padding: 5px 10px; font-size: 11px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 99px; font-size: 11px; background: var(--input); color: var(--txt); cursor: pointer; user-select: none; }
+  .chip input { margin: 0; accent-color: var(--accent); }
   pre { background: var(--log); border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-size: 11px; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; color: var(--txt); }
 </style>
 </head>
@@ -99,13 +116,34 @@
       <div class="row" style="margin-bottom:8px;">
         <button class="primary" onclick="applyNetPresets()">Сохранить профили</button>
       </div>
-      <input id="customDom" type="text" placeholder="Свой домен для проверки (напр. x.com)" />
+      <div class="sub" style="margin-bottom:4px;">Что проверять при подборе:</div>
+      <div class="chips">
+        <label class="chip"><input type="checkbox" class="tcat" value="yt" checked />YouTube</label>
+        <label class="chip"><input type="checkbox" class="tcat" value="gv" checked />Googlevideo</label>
+        <label class="chip"><input type="checkbox" class="tcat" value="dc" checked />Discord</label>
+        <label class="chip"><input type="checkbox" class="tcat" value="cf" checked />Cloudflare</label>
+        <label class="chip"><input type="checkbox" class="tcat" value="gen" />General</label>
+        <label class="chip"><input type="checkbox" class="tcat" value="soc" />Social</label>
+        <label class="chip"><input type="checkbox" class="tcat" value="tg" />Telegram</label>
+      </div>
+      <input id="customDom" type="text" placeholder="Свои домены через запятую (напр. pixiv.net, x.com)" />
+      <select id="testTimeout" style="margin-bottom:8px;">
+        <option value="3">Таймаут проверки: 3с (Быстро)</option>
+        <option value="5">Таймаут проверки: 5с (Точно для LTE)</option>
+      </select>
       <div class="row">
         <button onclick="startBgTest('quick')">Быстрый подбор</button>
         <button onclick="startBgTest('all')">Полный подбор</button>
         <button class="danger" id="stopTestBtn" disabled onclick="stopBgTest()">Стоп тест</button>
       </div>
     </details>
+    <div id="top3Wrap" class="top3-wrap">
+      <div class="top3-head">
+        <span class="sub">Топ-3 стратегии (нажмите для применения):</span>
+        <button type="button" class="xs" onclick="copyTop3()">Копировать</button>
+      </div>
+      <div id="top3List" class="top3-list"></div>
+    </div>
   </div>
 
   <div class="card">
@@ -322,13 +360,18 @@ async function refresh() {
   fillSelect("wifiPreset", items, kv.WIFI_PRESET || "");
   fillSelect("mobPreset", items, kv.MOBILE_PRESET || "");
 
-  if (kv.TEST_STATE === "RUNNING" && !testing) {
-    testing = true;
-    const det = document.getElementById("z2Details");
-    if (det) det.open = true;
-    setBusy(true, true);
-    setOut(testLog || "Тест выполняется...");
-    scheduleTestPoll();
+  if (kv.TEST_STATE === "RUNNING") {
+    renderTop3("");
+    if (!testing) {
+      testing = true;
+      const det = document.getElementById("z2Details");
+      if (det) det.open = true;
+      setBusy(true, true);
+      setOut(testLog || "Тест выполняется...");
+      scheduleTestPoll();
+    }
+  } else {
+    renderTop3(testLog, preStr);
   }
 }
 
@@ -446,6 +489,11 @@ function scheduleTestPoll() {
     const body = lines.slice(1).join("\n");
     setOut(body || "Подбор стратегий...");
     if (state === "RUNNING") {
+      const pm = body.match(/\[(\d+\/\d+)\]\s+\[/g);
+      if (pm && pm.length) {
+        const lastP = pm[pm.length - 1].replace(/[\[\]\s]/g, "");
+        showMsg(`Идёт подбор стратегий: ${lastP}...`, "");
+      }
       scheduleTestPoll();
     } else {
       testing = false;
@@ -460,13 +508,21 @@ function scheduleTestPoll() {
 
 async function startBgTest(mode) {
   if (busy || testing) return;
+  const cats = Array.from(document.querySelectorAll(".tcat:checked")).map(c => c.value).join(",");
+  const raw = document.getElementById("customDom").value.trim();
+  const doms = raw.split(/[\s,;]+/).map(s => s.replace(/^https?:\/\//i, "").split("/")[0].split(":")[0].replace(/[^a-zA-Z0-9.-]/g, "")).filter(Boolean).join(" ");
+  if (!cats && !doms) {
+    showMsg("Выберите хотя бы одну категорию или введите свой домен.", "err");
+    return;
+  }
   testing = true;
   pollErrs = 0;
   setBusy(true, true);
-  const raw = document.getElementById("customDom").value.trim();
-  const dom = raw.replace(/^https?:\/\//i, "").split("/")[0].split(":")[0].replace(/[^a-zA-Z0-9.-]/g, "");
+  renderTop3("");
   let args = mode === "all" ? "--all --auto" : "--quick --auto";
-  if (dom) args += ` --domain '${escSh(dom)}'`;
+  const tSec = document.getElementById("testTimeout")?.value || "3";
+  args += ` --targets=${cats || "none"} --timeout=${tSec}`;
+  if (doms) args += ` --domains '${escSh(doms)}'`;
   const res = await ksuExec(`${ACT} test-bg ${args}`);
   setOut((res.stdout + "\n" + res.stderr).trim() || "Запуск теста...");
   if (res.errno !== 0) {
@@ -486,9 +542,131 @@ async function stopBgTest() {
   setBusy(true);
   const res = await ksuExec(`${ACT} test-stop`);
   setOut(document.getElementById("out").textContent + "\n" + (res.stdout + "\n" + res.stderr).trim());
-  showMsg("Подбор остановлен.", "");
+  showMsg("Подбор остановлен — сформирован Топ-3 по проверенным стратегиям.", "");
   setBusy(false);
   await refresh();
+}
+
+let lastTop3Text = "";
+
+function parseTop3(logText) {
+  if (!logText) return [];
+  const marker = "=== Top 3 ===";
+  const idx = logText.lastIndexOf(marker);
+  if (idx === -1) return [];
+  const lines = logText.slice(idx + marker.length).split("\n").slice(1);
+  const res = [];
+  for (const line of lines) {
+    const m = line.match(/^\s*\[(\d+)\/(\d+)\s*\|\s*(\d+)ms\]\s+(.+?)\s*$/);
+    if (!m) {
+      if (line.trim() === "") continue;
+      break;
+    }
+    const score = parseInt(m[1], 10);
+    const max = parseInt(m[2], 10);
+    const ms = parseInt(m[3], 10);
+    const name = m[4];
+    if (score > 0) res.push({ score, max, ms, name });
+    if (res.length >= 3) break;
+  }
+  return res;
+}
+
+function parsePresetDetails(logText) {
+  const map = {};
+  if (!logText) return map;
+  for (const line of logText.split("\n")) {
+    const m = line.match(/^\[\d+\/\d+\]\s+\[\d+\/\d+\s*\|\s*\d+ms\]\s+(.+?)\s*\|\s*(.+?)\s*$/);
+    if (m) map[m[2].trim()] = m[1].trim().split(/\s+/);
+  }
+  return map;
+}
+
+function renderTop3(logText, activePreset = "") {
+  const wrap = document.getElementById("top3Wrap");
+  const list = document.getElementById("top3List");
+  if (!wrap || !list) return;
+  const items = parseTop3(logText);
+  const detailsMap = parsePresetDetails(logText);
+  list.innerHTML = "";
+  if (!items.length) {
+    lastTop3Text = "";
+    wrap.style.display = "none";
+    return;
+  }
+  const copyLines = ["=== Top 3 ==="];
+  items.forEach((it, i) => {
+    const sec = (it.ms / 1000).toFixed(1) + "s";
+    const label = `#${i + 1}: ${it.name} (${it.score}/${it.max} • ${sec})`;
+    copyLines.push(label);
+    const card = document.createElement("div");
+    card.className = "top3-card";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "top3-btn" + (it.name === activePreset ? " active" : "");
+    btn.textContent = label;
+    btn.disabled = busy;
+    btn.onclick = () => applyQuickPreset(it.name);
+    card.appendChild(btn);
+    const tokens = detailsMap[it.name];
+    if (tokens && tokens.length) {
+      const det = document.createElement("details");
+      det.className = "top3-det";
+      const sum = document.createElement("summary");
+      sum.textContent = "Показать детали";
+      det.appendChild(sum);
+      const tags = document.createElement("div");
+      tags.className = "top3-tags";
+      tokens.forEach(tok => {
+        const eq = tok.lastIndexOf("=");
+        if (eq === -1) return;
+        const host = tok.slice(0, eq);
+        const st = tok.slice(eq + 1);
+        const span = document.createElement("span");
+        span.className = "top3-tag " + (st === "OK" ? "ok" : "fail");
+        span.textContent = `${host}: ${st}`;
+        tags.appendChild(span);
+      });
+      det.appendChild(tags);
+      card.appendChild(det);
+    }
+    list.appendChild(card);
+  });
+  lastTop3Text = copyLines.join("\n");
+  wrap.style.display = "block";
+}
+
+async function applyQuickPreset(name) {
+  if (busy || !name) return;
+  await runAct(`preset '${escSh(name)}'`);
+}
+
+async function copyText(text) {
+  if (!text) return false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (_) {}
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.cssText = "position:fixed;top:-9999px;left:-9999px;opacity:0;";
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  try { ta.setSelectionRange(0, text.length); } catch (_) {}
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (_) {}
+  document.body.removeChild(ta);
+  return ok;
+}
+
+async function copyTop3() {
+  const txt = lastTop3Text || document.getElementById("out").textContent || "";
+  const ok = await copyText(txt);
+  showMsg(ok ? "Скопировано в буфер обмена." : "Не удалось скопировать.", ok ? "ok" : "err");
 }
 
 document.getElementById("subUrl").addEventListener("input", function() {
