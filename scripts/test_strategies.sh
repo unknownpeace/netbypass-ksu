@@ -1,6 +1,8 @@
 #!/system/bin/sh
-MODDIR="${0%/*}/.."
+MODDIR="$(CDPATH= cd -- "${0%/*}/.." 2>/dev/null && pwd -P)"
+[ "${0%/*}" = "$0" ] && MODDIR=".."
 Z2_DIR="$MODDIR/zapret2"
+CONF="$MODDIR/config/zapret2.conf"
 ACT="$MODDIR/action.sh"
 RUN_DIR="/data/adb/netbypass_ksu"
 TEST_PID="$RUN_DIR/test.pid"
@@ -19,7 +21,11 @@ while [ $# -gt 0 ]; do
         --all) MODE="all" ;;
         --quick) MODE="quick" ;;
         --auto) AUTO_APPLY=1 ;;
-        --domain) shift; CUSTOM_DOMAIN="$1" ;;
+        --domain)
+            [ $# -ge 2 ] || { echo "[ERR] --domain requires a value"; exit 1; }
+            shift
+            CUSTOM_DOMAIN="$1"
+            ;;
         --domain=*) CUSTOM_DOMAIN="${1#--domain=}" ;;
     esac
     shift
@@ -27,8 +33,37 @@ done
 
 mkdir -p "$RUN_DIR"
 echo "$$" > "$TEST_PID"
-trap 'rm -f "$TEST_PID"' EXIT
-trap 'rm -f "$TEST_PID"; exit 0' INT TERM
+
+ORIG_ENGINE=none
+ORIG_ACTIVE="general ALT2.txt"
+ORIG_WIFI="general ALT2.txt"
+ORIG_MOBILE="general ALT.txt"
+ORIG_AUTO_NET=1
+[ -f "$CONF" ] && . "$CONF"
+ORIG_ENGINE="$ENGINE_MODE"
+ORIG_ACTIVE="$ACTIVE_PRESET"
+ORIG_WIFI="$WIFI_PRESET"
+ORIG_MOBILE="$MOBILE_PRESET"
+ORIG_AUTO_NET="$AUTO_NET"
+
+APPLIED_BEST=0
+cleanup() {
+    [ "$(cat "$TEST_PID" 2>/dev/null)" = "$$" ] && rm -f "$TEST_PID"
+    if [ "$APPLIED_BEST" = 0 ]; then
+        sh "$ACT" autonet "$ORIG_AUTO_NET" >/dev/null 2>&1 || true
+        sh "$ACT" netpreset-quiet wifi "$ORIG_WIFI" >/dev/null 2>&1 || true
+        sh "$ACT" netpreset-quiet mobile "$ORIG_MOBILE" >/dev/null 2>&1 || true
+        sh "$ACT" preset-quiet "$ORIG_ACTIVE" >/dev/null 2>&1 || true
+    fi
+    case "$ORIG_ENGINE" in
+        hybrid)  sh "$ACT" hybrid >/dev/null 2>&1 ;;
+        mihomo)  sh "$ACT" mihomo >/dev/null 2>&1 ;;
+        zapret2) sh "$ACT" zapret2 >/dev/null 2>&1 ;;
+        none)    [ "$APPLIED_BEST" = 1 ] || sh "$ACT" stop >/dev/null 2>&1 ;;
+    esac
+}
+trap 'cleanup' EXIT
+trap 'exit 0' INT TERM
 
 QUICK_LIST="
 general FAKE TLS AUTO.txt
@@ -70,15 +105,30 @@ now_ms() {
 check_url() {
     URL="$1"
     if command -v curl >/dev/null 2>&1; then
-        curl -fsS -o /dev/null --connect-timeout 2 --max-time 4 "$URL" >/dev/null 2>&1 && return 0
+        _code=$(curl -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 4 "$URL" 2>/dev/null)
+        case "$_code" in
+            200|204|301|302|304|403|404) return 0 ;;
+        esac
     elif [ -n "$BB" ]; then
-        "$BB" wget -q --spider -T 3 "$URL" >/dev/null 2>&1 && return 0
+        if "$BB" wget -S -O /dev/null -T 4 "$URL" 2>&1 | grep -qE 'HTTP/[0-9.]+ [234][0-9]{2}'; then
+            return 0
+        fi
     fi
     return 1
 }
 
-echo "=== Zapret2 Blockcheck ($MODE: $TOTAL presets) ==="
+check_yt() {
+    check_url "https://www.youtube.com/generate_204" && return 0
+    check_url "https://www.youtube.com/" && return 0
+    return 1
+}
+
+echo "=== Zapret2 Blockcheck v2.0 ($MODE: $TOTAL presets) ==="
 [ -n "$CUSTOM_DOMAIN" ] && echo "Custom target: https://$CUSTOM_DOMAIN"
+if [ "$ORIG_ENGINE" = "hybrid" ] || [ "$ORIG_ENGINE" = "mihomo" ]; then
+    echo "Switching temporarily to Zapret2 for accurate DPI testing..."
+fi
+sh "$ACT" zapret2 --no-netwatch >/dev/null 2>&1 || true
 
 RESULTS=""
 IDX=0
@@ -97,7 +147,7 @@ for p in $PRESETS_LIST; do
     SCORE=0
     MAX_SCORE=4
     YT="FAIL"; DC="FAIL"; GV="FAIL"; CF="FAIL"; CU=""
-    check_url "https://www.youtube.com/generate_204" && { YT="OK"; SCORE=$((SCORE + 1)); }
+    check_yt && { YT="OK"; SCORE=$((SCORE + 1)); }
     check_url "https://discord.com/api/v10/gateway" && { DC="OK"; SCORE=$((SCORE + 1)); }
     check_url "https://i.ytimg.com/generate_204" && { GV="OK"; SCORE=$((SCORE + 1)); }
     check_url "https://1.1.1.1/cdn-cgi/trace" && { CF="OK"; SCORE=$((SCORE + 1)); }
@@ -113,7 +163,6 @@ for p in $PRESETS_LIST; do
     echo "[$IDX/$TOTAL] [$SCORE/$MAX_SCORE | ${ELAPSED}ms] YT=$YT DC=$DC GV=$GV CF=$CF$CU | $p"
     RESULTS="${RESULTS}${SCORE}|${ELAPSED}|${p}
 "
-
 done
 
 BEST_LINE=$(printf '%s' "$RESULTS" | grep -v '^$' | sort -t'|' -k1,1nr -k2,2n | head -n 1)
@@ -130,7 +179,9 @@ done
 if [ -n "$BEST_NAME" ] && [ "${BEST_SCORE:-0}" -gt 0 ]; then
     echo "Best: $BEST_NAME ($BEST_SCORE/$MAX_SCORE, ${BEST_MS}ms)"
     if [ "$AUTO_APPLY" = 1 ]; then
-        sh "$ACT" preset "$BEST_NAME" >/dev/null 2>&1
+        sh "$ACT" autonet "$ORIG_AUTO_NET" >/dev/null 2>&1 || true
+        sh "$ACT" preset "$BEST_NAME" --no-netwatch >/dev/null 2>&1
+        APPLIED_BEST=1
         echo "[AUTO] Applied fastest preset: $BEST_NAME"
     fi
 else

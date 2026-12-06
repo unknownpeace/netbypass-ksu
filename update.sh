@@ -1,5 +1,6 @@
 #!/system/bin/sh
-MODDIR="${0%/*}"
+MODDIR="$(CDPATH= cd -- "${0%/*}" 2>/dev/null && pwd -P)"
+[ "${0%/*}" = "$0" ] && MODDIR="."
 CFG_DIR="$MODDIR/config"
 Z2_DIR="$MODDIR/zapret2"
 MH_BIN="$MODDIR/bin/mihomo"
@@ -10,7 +11,13 @@ TMP="$RUN_DIR/update_tmp"
 MH_API="https://api.github.com/repos/MetaCubeX/mihomo/releases/latest"
 Z2_API="https://api.github.com/repos/bol-van/zapret2/releases/latest"
 PRESET_URLS="https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git2.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git3.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git4.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz"
-GH_MIRRORS="https://gh-proxy.com/ https://fastgit.cc/"
+GH_MIRRORS="https://gh-proxy.com/"
+
+case "$(uname -m)" in
+    aarch64|arm64) MH_ARCH="arm64-v8"; Z2_ARCH="android-arm64" ;;
+    armv7*|arm*)   MH_ARCH="armv7";    Z2_ARCH="android-arm" ;;
+    *)             MH_ARCH="arm64-v8"; Z2_ARCH="android-arm64" ;;
+esac
 
 BB=""
 for b in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox; do
@@ -47,8 +54,15 @@ done
 
 mkdir -p "$TMP"
 PREV_MODE="none"
-pidof mihomo >/dev/null 2>&1 && PREV_MODE="mihomo"
-pidof nfqws2 >/dev/null 2>&1 && PREV_MODE="zapret2"
+ENGINE_MODE=none
+[ -f "$CFG_DIR/zapret2.conf" ] && . "$CFG_DIR/zapret2.conf"
+case "$ENGINE_MODE" in
+    mihomo|zapret2|hybrid) PREV_MODE="$ENGINE_MODE" ;;
+    *)
+        pidof mihomo >/dev/null 2>&1 && PREV_MODE="mihomo"
+        pidof nfqws2 >/dev/null 2>&1 && PREV_MODE="zapret2"
+        ;;
+esac
 
 update_mihomo() {
     CUR=$("$MH_BIN" -v 2>/dev/null | head -n 1 | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)
@@ -62,14 +76,14 @@ update_mihomo() {
         echo "[OK] Mihomo up to date ($CUR)."
         return 0
     fi
-    URL="https://github.com/MetaCubeX/mihomo/releases/download/${TAG}/mihomo-android-arm64-v8-${TAG}.gz"
+    URL="https://github.com/MetaCubeX/mihomo/releases/download/${TAG}/mihomo-android-${MH_ARCH}-${TAG}.gz"
     dl "$URL" "$TMP/mh.gz" || { echo "[ERR] Mihomo download failed"; return 1; }
     "$BB" gzip -dc "$TMP/mh.gz" > "$TMP/mh_new" && chmod 0755 "$TMP/mh_new"
     [ -s "$TMP/mh_new" ] || { echo "[ERR] Empty mihomo binary"; return 1; }
     if [ -f "$RUN_DIR/config.yaml" ]; then
         "$TMP/mh_new" -t -d "$CFG_DIR" -f "$RUN_DIR/config.yaml" >/dev/null 2>&1 || { echo "[ERR] Config check failed on new mihomo"; return 1; }
     fi
-    [ "$PREV_MODE" = "mihomo" ] && sh "$MODDIR/action.sh" stop >/dev/null
+    [ "$PREV_MODE" != "none" ] && sh "$MODDIR/action.sh" stop >/dev/null
     cp -f "$MH_BIN" "$MH_BIN.bak" 2>/dev/null
     mv -f "$TMP/mh_new" "$MH_BIN" && chmod 0755 "$MH_BIN"
     echo "[OK] Updated mihomo to $TAG"
@@ -90,10 +104,10 @@ update_z2_core() {
     TAR_URL="https://github.com/bol-van/zapret2/releases/download/$TAG/zapret2-$TAG.tar.gz"
     dl "$TAR_URL" "$TMP/z2.tar.gz" || { echo "[ERR] Zapret2 download failed"; return 1; }
     mkdir -p "$TMP/z2_ext" && "$BB" tar -xzf "$TMP/z2.tar.gz" -C "$TMP/z2_ext" || return 1
-    NEW_BIN=$("$BB" find "$TMP/z2_ext" -path '*/binaries/android-arm64/nfqws2' -type f | head -n 1)
-    [ -f "$NEW_BIN" ] || { echo "[ERR] android-arm64/nfqws2 not found"; return 1; }
+    NEW_BIN=$("$BB" find "$TMP/z2_ext" -path "*/binaries/${Z2_ARCH}/nfqws2" -type f | head -n 1)
+    [ -f "$NEW_BIN" ] || { echo "[ERR] ${Z2_ARCH}/nfqws2 not found"; return 1; }
     chmod 0755 "$NEW_BIN" && "$NEW_BIN" --version >/dev/null 2>&1 || return 1
-    [ "$PREV_MODE" = "zapret2" ] && sh "$MODDIR/action.sh" stop >/dev/null
+    [ "$PREV_MODE" != "none" ] && sh "$MODDIR/action.sh" stop >/dev/null
     cp -f "$Z2_BIN" "$Z2_BIN.bak" 2>/dev/null
     mv -f "$NEW_BIN" "$Z2_BIN" && chmod 0755 "$Z2_BIN"
     LUA_DIR=$("$BB" find "$TMP/z2_ext" -maxdepth 3 -type d -name lua | head -n 1)

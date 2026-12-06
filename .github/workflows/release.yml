@@ -21,13 +21,14 @@ jobs:
         run: |
           mkdir -p build/bin build/config/ui build/zapret2
           cp -r action.sh customize.sh module.prop service.sh uninstall.sh update.sh META-INF scripts webroot build/
-          cp config/config.template.yaml config/zapret2.conf build/config/
+          cp config/config.template.yaml config/config.dns.yaml config/zapret2.conf build/config/
 
           MH_TAG=$(curl -fsSL https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
           curl -fsSL "https://github.com/MetaCubeX/mihomo/releases/download/${MH_TAG}/mihomo-android-arm64-v8-${MH_TAG}.gz" | gzip -dc > build/bin/mihomo
           chmod +x build/bin/mihomo
 
           curl -fsSL "https://github.com/MetaCubeX/metacubexd/releases/latest/download/compressed-dist.tgz" | tar -xz -C build/config/ui
+          sed -i "s|defaultBackendURL: ''|defaultBackendURL: 'http://127.0.0.1:9090'|" build/config/ui/config.js || true
 
           Z2_TAG=$(curl -fsSL https://api.github.com/repos/bol-van/zapret2/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
           curl -fsSL "https://github.com/bol-van/zapret2/releases/download/${Z2_TAG}/zapret2-${Z2_TAG}.tar.gz" -o /tmp/z2.tar.gz

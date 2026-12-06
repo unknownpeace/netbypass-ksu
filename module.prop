@@ -1,6 +1,6 @@
 id=netbypass_ksu
-name=NetBypass KSU (Mihomo + Zapret2)
-version=v1.0
-versionCode=10
+name=NetBypass KSU v2.0 (Mihomo + Zapret2 + Hybrid)
+version=v2.0
+versionCode=20
 author=neko
-description=All-in-one KernelSU network bypass: Mihomo (TUN + metacubexd) & Zapret2 (nfqws2 + auto presets & tester) with unified WebUI
+description=Обход блокировок (YouTube, Discord, Roblox и др.): Zapret2 (работает без VPN), Mihomo (VPN по подписке) и Гибрид + точка доступа. Откройте WebUI для управления.

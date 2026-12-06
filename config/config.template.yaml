@@ -17,6 +17,7 @@ geodata-loader: memconservative
 keep-alive-interval: 30
 
 auto-detect-interface: true
+routing-mark: 536870912
 
 profile:
   store-selected: true
