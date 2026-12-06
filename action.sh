@@ -15,6 +15,8 @@ Z2_BIN="$MODDIR/bin/nfqws2"
 RUNTIME_CFG="$RUN_DIR/config.yaml"
 HYBRID_CFG="$RUN_DIR/config.hybrid.yaml"
 SUB_FILE="$RUN_DIR/sub.url"
+NODES_FILE="$RUN_DIR/nodes.txt"
+NODES_CFG="$CFG_DIR/custom_nodes.txt"
 
 BOOT_MODE=none
 ENGINE_MODE=none
@@ -114,13 +116,47 @@ render_mh_cfg() {
     [ -f "$TPL" ] || { echo "[ERR] Missing $TPL"; return 1; }
     SUB_URL=""
     [ -f "$SUB_FILE" ] && SUB_URL=$(tr -d '\r\n' < "$SUB_FILE" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
-    if [ -z "$SUB_URL" ]; then
-        echo "[ERR] Subscription URL not set! Set it in WebUI or $SUB_FILE"
+    HAS_NODES=0
+    if [ -s "$NODES_FILE" ] && grep -qE '^[a-zA-Z0-9+.-]+://' "$NODES_FILE" 2>/dev/null; then
+        grep -E '^[a-zA-Z0-9+.-]+://' "$NODES_FILE" | tr -d '\r' > "$NODES_CFG"
+        [ -s "$NODES_CFG" ] && HAS_NODES=1
+    else
+        rm -f "$NODES_CFG"
+    fi
+    if [ -z "$SUB_URL" ] && [ "$HAS_NODES" = 0 ]; then
+        echo "[ERR] Не заданы ни подписка, ни свои ноды!"
         return 1
     fi
     ESC_URL=$(printf '%s' "$SUB_URL" | sed 's/[&|\\]/\\&/g')
-    SUB_HOST=$(printf '%s' "$SUB_URL" | sed -nE 's|^https?://([^/:]*).*|\1|p')
-    sed "s|__SUB_URL__|$ESC_URL|g" "$TPL" > "$RUNTIME_CFG"
+    SUB_HOST=""
+    [ -n "$SUB_URL" ] && SUB_HOST=$(printf '%s' "$SUB_URL" | sed -nE 's|^https?://([^/:]*).*|\1|p')
+    sed "s|__SUB_URL__|$ESC_URL|g" "$TPL" | awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" '
+    BEGIN { in_main = 0 }
+    has_sub == 0 && $0 == "  main-sub:" {
+        in_main = 1
+        if (has_nodes == 1) {
+            print "  custom-nodes:"
+            print "    type: file"
+            print "    path: ./custom_nodes.txt"
+        }
+        next
+    }
+    in_main == 1 {
+        if ($0 ~ /^[^ ]/) { in_main = 0 }
+        else { next }
+    }
+    has_sub == 1 && has_nodes == 1 && $0 == "proxy-groups:" {
+        print "  custom-nodes:"
+        print "    type: file"
+        print "    path: ./custom_nodes.txt"
+    }
+    $0 == "      - main-sub" {
+        if (has_sub == 1) print "      - main-sub"
+        if (has_nodes == 1) print "      - custom-nodes"
+        next
+    }
+    { print }
+    ' > "$RUNTIME_CFG"
     if [ -n "$SUB_HOST" ]; then
         case "$SUB_HOST" in
             *[!0-9.]*) _sub_rule="  - DOMAIN,$SUB_HOST,DIRECT" ;;
@@ -522,6 +558,68 @@ case "$1" in
         elif mh_running && [ "$ENGINE_MODE" != "zapret2" ]; then start_mh
         fi
         ;;
+    nodes-read)
+        [ -f "$NODES_FILE" ] && tr -d '\r' < "$NODES_FILE" 2>/dev/null || true
+        ;;
+    nodes-save)
+        B64="$2"
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        TMP_N="$RUN_DIR/nodes.tmp.$$"
+        if [ -n "$B64" ]; then
+            if command -v base64 >/dev/null 2>&1; then
+                printf '%s' "$B64" | base64 -d 2>/dev/null | tr -d '\r' > "$TMP_N"
+            else
+                _bb=$(find_busybox || true)
+                [ -n "$_bb" ] || { rm -f "$TMP_N"; echo "[ERR] base64 не найден"; exit 1; }
+                printf '%s' "$B64" | "$_bb" base64 -d 2>/dev/null | tr -d '\r' > "$TMP_N"
+            fi
+        else
+            : > "$TMP_N"
+        fi
+        _bad_line=""
+        while IFS= read -r _nl; do
+            _nl=$(printf '%s' "$_nl" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+            [ -n "$_nl" ] || continue
+            case "$_nl" in
+                \#*) continue ;;
+                vless://*|vmess://*|trojan://*|ss://*|ssr://*|hy2://*|hysteria2://*|hysteria://*|tuic://*|socks5://*|http://*|wireguard://*) ;;
+                *) _bad_line="$_nl"; break ;;
+            esac
+        done < "$TMP_N"
+        if [ -n "$_bad_line" ]; then
+            rm -f "$TMP_N"
+            echo "[ERR] Некорректная ссылка ноды: $_bad_line"
+            exit 1
+        fi
+        grep -E '^(vless|vmess|trojan|ss|ssr|hy2|hysteria2|hysteria|tuic|socks5|http|wireguard)://' "$TMP_N" > "$TMP_N.clean" 2>/dev/null || : > "$TMP_N.clean"
+        rm -f "$TMP_N"
+        if [ ! -s "$TMP_N.clean" ] && [ ! -s "$SUB_FILE" ]; then
+            rm -f "$TMP_N.clean"
+            echo "[ERR] Нужна хотя бы одна нода или подписка"
+            exit 1
+        fi
+        OLD_N="$RUN_DIR/nodes.bak.$$"
+        [ -f "$NODES_FILE" ] && cp -f "$NODES_FILE" "$OLD_N" || : > "$OLD_N"
+        if [ -s "$TMP_N.clean" ]; then
+            mv -f "$TMP_N.clean" "$NODES_FILE"
+        else
+            rm -f "$TMP_N.clean" "$NODES_FILE"
+        fi
+        if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
+            echo "[ERR] Ошибка в ссылке ноды, откат изменений!"
+            if [ -s "$OLD_N" ]; then mv -f "$OLD_N" "$NODES_FILE"; else rm -f "$OLD_N" "$NODES_FILE"; fi
+            render_mh_cfg >/dev/null 2>&1 || true
+            tail -n 10 "$MH_LOG"
+            exit 1
+        fi
+        rm -f "$OLD_N"
+        _ncnt=0
+        [ -s "$NODES_FILE" ] && _ncnt=$(wc -l < "$NODES_FILE" 2>/dev/null || echo 0)
+        echo "[OK] Сохранено нод: $_ncnt"
+        if [ "$ENGINE_MODE" = "hybrid" ]; then start_hybrid
+        elif mh_running && [ "$ENGINE_MODE" != "zapret2" ]; then start_mh
+        fi
+        ;;
     reload-sub)
         if ! mh_running || [ "$ENGINE_MODE" = "zapret2" ]; then
             echo "[ERR] Mihomo не запущен"
@@ -631,6 +729,9 @@ case "$1" in
         _sub=""
         [ -f "$SUB_FILE" ] && _sub=$(tr -d '\r\n' < "$SUB_FILE" 2>/dev/null)
         echo "SUB=$_sub"
+        _ncnt=0
+        [ -s "$NODES_FILE" ] && _ncnt=$(grep -c '://' "$NODES_FILE" 2>/dev/null || echo 0)
+        echo "NODES_CNT=$_ncnt"
         echo "AUTO_NET=$AUTO_NET"
         echo "WIFI_PRESET=$WIFI_PRESET"
         echo "MOBILE_PRESET=$MOBILE_PRESET"
@@ -904,7 +1005,7 @@ case "$1" in
                 mihomo)  start_mh ;;
                 zapret2) start_z2 ;;
                 *)
-                    if [ -s "$SUB_FILE" ]; then
+                    if [ -s "$SUB_FILE" ] || [ -s "$NODES_FILE" ]; then
                         start_mh
                     else
                         start_z2

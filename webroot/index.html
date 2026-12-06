@@ -294,6 +294,16 @@
     <div class="row">
       <button class="primary slim" onclick="saveSub(this)"><svg class="ico" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>Сохранить и применить</button>
     </div>
+    <details id="nodesDetails" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--hair);" ontoggle="if(this.open) loadNodesToEditor()">
+      <summary>
+        <span class="sum-l" style="font-size:12px;color:var(--sub);">Свои ноды <span id="nodesCntBadge" class="ver"></span></span>
+        <svg class="sum-chev" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+      </summary>
+      <textarea id="customNodesBody" rows="4" placeholder="vless://...&#10;hy2://...&#10;trojan://...&#10;ss://..." style="font-family:ui-monospace,monospace;font-size:11px;resize:vertical;"></textarea>
+      <div class="row">
+        <button type="button" class="slim primary" onclick="saveCustomNodes(this)">Сохранить ноды и применить</button>
+      </div>
+    </details>
   </section>
 
   <!-- Strategy Benchmark & Editor -->
@@ -389,6 +399,7 @@ let curDoh = 1;
 let curWd = 1;
 let curMode = "none";
 let hasSub = false;
+let hasNodes = false;
 let pollTimer = null;
 
 function haptic() { try { navigator.vibrate?.(8); } catch (_) {} }
@@ -582,6 +593,10 @@ async function refresh() {
 
   const u = kv.SUB || "";
   hasSub = u.length > 0;
+  const nCnt = parseInt(kv.NODES_CNT || "0", 10);
+  hasNodes = nCnt > 0;
+  const nBadge = document.getElementById("nodesCntBadge");
+  if (nBadge) nBadge.textContent = nCnt ? `(${nCnt})` : "";
   const subInput = document.getElementById("subUrl");
   if (document.activeElement !== subInput && !subInput.dataset.dirty) subInput.value = u;
 
@@ -639,8 +654,8 @@ function clearSub() {
 
 async function startMode(mode, btnEl) {
   if (busy) return;
-  if ((mode === "mihomo" || mode === "hybrid") && !hasSub) {
-    const errTxt = "Сначала вставьте ссылку подписки Mihomo и нажмите «Сохранить и применить».";
+  if ((mode === "mihomo" || mode === "hybrid") && !hasSub && !hasNodes) {
+    const errTxt = "Сначала добавьте ссылку подписки или свои ноды Mihomo.";
     showMsg(errTxt, "err");
     setOut("[!] " + errTxt);
     document.getElementById("subUrl").focus();
@@ -729,6 +744,32 @@ async function saveSub(btnEl) {
   }
   const ok = await runAct(`sub '${escSh(u)}'`, 60000, btnEl);
   if (ok) delete subInput.dataset.dirty;
+}
+
+let nodesLoaded = false;
+async function loadNodesToEditor() {
+  if (nodesLoaded) return;
+  const res = await ksuExec(`${ACT} nodes-read`);
+  if (res.errno === 0) {
+    document.getElementById("customNodesBody").value = (res.stdout || "").trim();
+    nodesLoaded = true;
+  }
+}
+
+async function saveCustomNodes(btnEl) {
+  if (busy) return;
+  const raw = document.getElementById("customNodesBody").value.trim();
+  const lines = raw ? raw.split("\n").map(s => s.trim()).filter(s => s && !s.startsWith("#")) : [];
+  const validRe = /^(vless|vmess|trojan|ss|ssr|hy2|hysteria2?|tuic|socks5|http|wireguard):\/\/\S+/i;
+  const bad = lines.find(l => !validRe.test(l));
+  if (bad) {
+    showMsg(`Некорректная ссылка ноды: ${bad.slice(0, 48)}`, "err");
+    return;
+  }
+  const clean = lines.join("\n");
+  const b64 = clean ? btoa(unescape(encodeURIComponent(clean + "\n"))) : "";
+  await runAct(`nodes-save '${b64}'`, 60000, btnEl);
+  nodesLoaded = true;
 }
 
 async function applyNetPresets(btnEl) {
