@@ -1,11 +1,10 @@
-# Mihomo Base Template — Android (FlClash v0.9.5+, Mihomo v1.19.34+)
+# Mihomo Base Template — Android (TUN system + gso, Mihomo v1.19.34+)
 # Частный DNS в настройках Android должен быть отключён!
 
 mode: rule
 allow-lan: false
-bind-address: "127.0.0.1"
 mixed-port: 7890
-external-controller: 0.0.0.0:9090
+external-controller: 127.0.0.1:9090
 external-ui: "./ui"
 secret: ""
 
@@ -13,15 +12,36 @@ log-level: warning
 ipv6: false
 unified-delay: true
 tcp-concurrent: true
-find-process-mode: strict
+find-process-mode: off
 geodata-loader: memconservative
 keep-alive-interval: 30
 
 auto-detect-interface: true
 
+profile:
+  store-selected: true
+  store-fake-ip: true
+
+sniffer:
+  enable: true
+  force-dns-mapping: true
+  parse-pure-ip: true
+  override-destination: true
+  sniff:
+    HTTP:
+      ports: [80, 8080-8880]
+    TLS:
+      ports: [443, 8443]
+    QUIC:
+      ports: [443, 8443]
+  skip-domain:
+    - "Mijia Cloud"
+    - "+.push.apple.com"
+
 tun:
   enable: true
   stack: system
+  gso: true
   auto-route: true
   auto-redirect: false
   strict-route: true
@@ -40,7 +60,6 @@ dns:
   cache-algorithm: arc
   respect-rules: true
   prefer-h3: false
-  fallback-lazy-query: true
   default-nameserver:
     - 77.88.8.8
     - 77.88.8.1
@@ -49,9 +68,21 @@ dns:
   direct-nameserver:
     - https://common.dot.dns.yandex.net/dns-query#DIRECT
   nameserver:
-    - https://dns.google/dns-query
-    - https://cloudflare-dns.com/dns-query
-    - https://dns.quad9.net/dns-query
+    - https://dns.google/dns-query#disable-qtype-65=true
+    - https://cloudflare-dns.com/dns-query#disable-qtype-65=true
+    - https://dns.quad9.net/dns-query#disable-qtype-65=true
+  fake-ip-filter:
+    - "*.lan"
+    - "*.local"
+    - "*.internal"
+    - "localhost.ptlogin2.qq.com"
+    - "+.stun.*.*"
+    - "+.stun.*.*.*"
+    - "time.*.com"
+    - "ntp.*.com"
+    - "+.pool.ntp.org"
+    - "rule-set:geosite-private"
+    - "rule-set:geosite-ru"
   nameserver-policy:
     "rule-set:geosite-ru": https://common.dot.dns.yandex.net/dns-query#DIRECT
     "+.rbxcdn.com": https://dns.google/dns-query#ecs=95.216.0.0/24&ecs-override=true
@@ -206,6 +237,30 @@ rule-providers:
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/google.mrs
     interval: 86400
+  telegram-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/telegram.mrs
+    interval: 86400
+  telegram-ip:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/telegram.mrs
+    interval: 86400
+  whatsapp:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/whatsapp.mrs
+    interval: 86400
+  discord:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/discord.mrs
+    interval: 86400
   roblox:
     type: http
     behavior: domain
@@ -234,30 +289,18 @@ rule-providers:
 rules:
   - RULE-SET,geoip-private,DIRECT,no-resolve
   - RULE-SET,geosite-private,DIRECT
-  - PROCESS-NAME,org.proninyaroslav.libretorrent,🧲 Торрент
-  - PROCESS-NAME,com.delphicoder.flud,🧲 Торрент
-  - PROCESS-NAME,com.delphicoder.flud.paid,🧲 Торрент
-  - PROCESS-NAME,ru.yourok.torrserve,🧲 Торрент
-  - PROCESS-NAME,com.utorrent.client,🧲 Торрент
-  - PROCESS-NAME,com.bittorrent.client,🧲 Торрент
   - RULE-SET,hagezi-ultimate,🛡 Фильтр
-  - PROCESS-NAME,ru.sberbankmobile,DIRECT
-  - PROCESS-NAME,ru.rostel,DIRECT
-  - PROCESS-NAME,ru.vk.store,DIRECT
-  - PROCESS-NAME,ru.rutube.app,DIRECT
-  - PROCESS-NAME,com.vk.vkvideo,DIRECT
-  - PROCESS-NAME,com.vk.im,DIRECT
-  - PROCESS-NAME,ru.oneme.app,DIRECT
-  - PROCESS-NAME,org.telegram.messenger,🌍 Мир
-  - PROCESS-NAME,com.whatsapp,🌍 Мир
   - RULE-SET,ai-services,🤖 ИИ
   - AND,((RULE-SET,youtube),(NETWORK,udp),(DST-PORT,443)),REJECT-DROP
   - RULE-SET,youtube,📺 Видео
   - RULE-SET,twitch,📺 Видео
   - RULE-SET,google,🌍 Мир
+  - RULE-SET,telegram-domain,🌍 Мир
+  - RULE-SET,telegram-ip,🌍 Мир,no-resolve
+  - RULE-SET,whatsapp,🌍 Мир
+  - RULE-SET,discord,🌍 Мир
   - DOMAIN-SUFFIX,anilibria.top,🌍 Мир
   - DOMAIN-SUFFIX,aniliberty.top,🌍 Мир
-  - PROCESS-NAME,com.roblox.client,🎮 Игры
   - RULE-SET,roblox,🎮 Игры
   - DOMAIN,roblox-api.arkoselabs.com,🎮 Игры
   - IP-CIDR,128.116.0.0/17,🎮 Игры,no-resolve
