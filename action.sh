@@ -472,7 +472,6 @@ tunnel:
 socks5:
   port: $VK_SOCKS_PORT
   address: 127.0.0.1
-  udp: 'tcp'
 mapdns:
   address: 198.18.0.2
   port: 53

@@ -49,6 +49,7 @@ vk_start() {
     iptables $IPT_WAIT -N VK_DOT 2>/dev/null || true
     iptables $IPT_WAIT -F VK_DOT 2>/dev/null || true
     iptables $IPT_WAIT -A VK_DOT -m owner --uid-owner 10000-99999 -p tcp --dport 853 -j REJECT 2>/dev/null || true
+    iptables $IPT_WAIT -A VK_DOT -m owner --uid-owner 10000-99999 -p udp --dport 443 -j REJECT 2>/dev/null || true
     iptables $IPT_WAIT -I OUTPUT 1 -j VK_DOT 2>/dev/null || true
     return 0
 }
@@ -316,6 +317,7 @@ vk_start() {
     iptables $IPT_WAIT -N VK_DOT 2>/dev/null || true
     iptables $IPT_WAIT -F VK_DOT 2>/dev/null || true
     iptables $IPT_WAIT -A VK_DOT -m owner --uid-owner 10000-99999 -p tcp --dport 853 -j REJECT 2>/dev/null || true
+    iptables $IPT_WAIT -A VK_DOT -m owner --uid-owner 10000-99999 -p udp --dport 443 -j REJECT 2>/dev/null || true
     iptables $IPT_WAIT -I OUTPUT 1 -j VK_DOT 2>/dev/null || true
     return 0
 }
