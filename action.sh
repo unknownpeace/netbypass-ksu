@@ -128,7 +128,7 @@ render_mh_cfg() {
     else
         rm -f "$NODES_CFG"
     fi
-    VK_ENABLED=0; VK_PEER=""; VK_PASS=""; VK_CALL=""; VK_WORKERS=16; VK_AUTH="anonymous"
+    VK_ENABLED=0; VK_PEER=""; VK_PASS=""; VK_CALL=""; VK_WORKERS=16; VK_AUTH="teams"
     [ -f "$VK_CONF" ] && . "$VK_CONF"
     HAS_VK=0
     [ "$VK_ENABLED" = 1 ] && [ -n "$VK_PEER" ] && [ -n "$VK_PASS" ] && [ -x "$VK_BIN" ] && HAS_VK=1
@@ -315,7 +315,7 @@ stop_vk() {
 }
 
 start_vk() {
-    VK_ENABLED=0; VK_PEER=""; VK_PASS=""; VK_CALL=""; VK_WORKERS=16; VK_AUTH="anonymous"
+    VK_ENABLED=0; VK_PEER=""; VK_PASS=""; VK_CALL=""; VK_WORKERS=16; VK_AUTH="teams"
     [ -f "$VK_CONF" ] && . "$VK_CONF"
     [ "$VK_ENABLED" = 1 ] && [ -n "$VK_PEER" ] && [ -n "$VK_PASS" ] && [ -x "$VK_BIN" ] || return 0
     stop_vk
@@ -687,7 +687,7 @@ case "$1" in
     vkturn-save)
         B64_URI="$2"
         B64_CALL="$3"
-        VK_AUTH_MODE="${4:-anonymous}"
+        VK_AUTH_MODE="${4:-teams}"
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         [ -x "$VK_BIN" ] || { echo "[ERR] Бинарник bin/vkturn отсутствует"; exit 1; }
         _dec() {
