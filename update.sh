@@ -5,6 +5,7 @@ CFG_DIR="$MODDIR/config"
 Z2_DIR="$MODDIR/zapret2"
 MH_BIN="$MODDIR/bin/mihomo"
 Z2_BIN="$MODDIR/bin/nfqws2"
+VK_BIN="$MODDIR/bin/vkturn"
 CURL_BIN="$MODDIR/bin/curl"
 RUN_DIR="/data/adb/netbypass_ksu"
 TMP="$RUN_DIR/update_tmp"
@@ -13,6 +14,8 @@ MH_API="https://api.github.com/repos/MetaCubeX/mihomo/releases/latest"
 Z2_API="https://api.github.com/repos/bol-van/zapret2/releases/latest"
 ZASH_API="https://api.github.com/repos/Zephyruso/zashboard/releases/latest"
 CURL_API="https://api.github.com/repos/stunnel/static-curl/releases/latest"
+VK_API="https://api.github.com/repos/SpaceNeuroX/proxy-turn-vk-android/releases/latest"
+VK_VER_FILE="$CFG_DIR/.vkturn_version"
 ZASH_VER_FILE="$CFG_DIR/ui/.version"
 TEST_DOM_URL="https://raw.githubusercontent.com/unknownpeace/netbypass-ksu/main/config/test_domains.conf"
 PRESET_URLS="https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git2.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git3.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git4.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz"
@@ -59,6 +62,8 @@ for arg in "$@"; do
         --presets) MODE="presets" ;;
         --zashboard) MODE="zashboard" ;;
         --curl) MODE="curl" ;;
+        --vkturn) MODE="vkturn" ;;
+        --all) MODE="all" ;;
     esac
 done
 
@@ -75,6 +80,7 @@ case "$ENGINE_MODE" in
     *)
         pidof mihomo >/dev/null 2>&1 && PREV_MODE="running"
         pidof nfqws2 >/dev/null 2>&1 && PREV_MODE="running"
+        pidof vkturn >/dev/null 2>&1 && PREV_MODE="running"
         ;;
 esac
 
@@ -221,15 +227,44 @@ update_curl() {
     echo "[OK] Updated curl to $TAG"
 }
 
+update_vkturn() {
+    CUR=""
+    [ -x "$VK_BIN" ] && [ -f "$VK_VER_FILE" ] && CUR=$(tr -d '\r\n' < "$VK_VER_FILE" 2>/dev/null)
+    echo "vkturn current: ${CUR:-unknown}"
+    dl "$VK_API" "$TMP/vk.json" || { echo "[ERR] vkturn GitHub API failed"; return 1; }
+    TAG=$(sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' "$TMP/vk.json" | head -n 1)
+    [ -n "$TAG" ] || { echo "[ERR] Cannot parse vkturn tag"; return 1; }
+    echo "vkturn latest: $TAG"
+    [ "$MODE" = "check" ] && return 0
+    if [ "$CUR" = "$TAG" ] && [ "$FORCE" -ne 1 ]; then
+        echo "[OK] vkturn up to date ($CUR)."
+        return 0
+    fi
+    APK_URL=$(grep -o '"browser_download_url":[[:space:]]*"[^"]*arm64-v8a\.apk"' "$TMP/vk.json" | head -n 1 | sed 's/.*"browser_download_url":[[:space:]]*"\([^"]*\)".*/\1/')
+    [ -n "$APK_URL" ] || { echo "[ERR] vkturn arm64-v8a.apk URL not found"; return 1; }
+    dl "$APK_URL" "$TMP/vk.apk" || { echo "[ERR] vkturn download failed"; return 1; }
+    "$BB" unzip -p "$TMP/vk.apk" "lib/arm64-v8a/libclient.so" > "$TMP/vk_new" 2>/dev/null || { echo "[ERR] vkturn extract failed"; return 1; }
+    chmod 0755 "$TMP/vk_new"
+    [ -s "$TMP/vk_new" ] || { echo "[ERR] Empty vkturn binary"; return 1; }
+    [ "$PREV_MODE" != "none" ] && [ "$PREV_STOPPED" != 1 ] && sh "$MODDIR/action.sh" stop >/dev/null && PREV_STOPPED=1
+    cp -f "$VK_BIN" "$VK_BIN.bak" 2>/dev/null
+    mv -f "$TMP/vk_new" "$VK_BIN" && chmod 0755 "$VK_BIN"
+    rm -f "$VK_BIN.bak" 2>/dev/null || true
+    printf '%s\n' "$TAG" > "$VK_VER_FILE"
+    chmod 0644 "$VK_VER_FILE" 2>/dev/null || true
+    echo "[OK] Updated vkturn to $TAG"
+}
+
 RC=0
 case "$MODE" in
-    check)     update_mihomo || RC=1; update_z2_core || RC=1; update_zashboard || RC=1; update_curl || RC=1 ;;
+    check)     update_mihomo || RC=1; update_z2_core || RC=1; update_zashboard || RC=1; update_curl || RC=1; update_vkturn || RC=1 ;;
     mihomo)    update_mihomo || RC=1 ;;
     zapret2)   update_z2_core || RC=1 ;;
     presets)   update_presets || RC=1 ;;
     zashboard) update_zashboard || RC=1 ;;
     curl)      update_curl || RC=1 ;;
-    all|*)     update_mihomo || RC=1; update_z2_core || RC=1; update_zashboard || RC=1; update_presets || RC=1; update_curl || RC=1 ;;
+    vkturn)    update_vkturn || RC=1 ;;
+    all|*)     update_mihomo || RC=1; update_z2_core || RC=1; update_zashboard || RC=1; update_presets || RC=1; update_curl || RC=1; update_vkturn || RC=1 ;;
 esac
 
 rm -rf "$TMP"

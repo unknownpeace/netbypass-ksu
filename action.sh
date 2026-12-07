@@ -10,6 +10,10 @@ FW="$MODDIR/scripts/firewall.sh"
 
 MH_BIN="$MODDIR/bin/mihomo"
 Z2_BIN="$MODDIR/bin/nfqws2"
+VK_BIN="$MODDIR/bin/vkturn"
+VK_CONF="$RUN_DIR/vkturn.conf"
+VK_PID="$RUN_DIR/vkturn.pid"
+VK_SOCKS_PORT=10808
 
 RUNTIME_CFG="$RUN_DIR/config.yaml"
 SUB_FILE="$RUN_DIR/sub.url"
@@ -18,6 +22,7 @@ NODES_CFG="$CFG_DIR/custom_nodes.txt"
 
 BOOT_MODE=none
 ENGINE_MODE=none
+Z2_ENABLED=1
 ACTIVE_PRESET="general ALT2.txt"
 AUTO_NET=1
 WIFI_PRESET="general ALT2.txt"
@@ -99,6 +104,35 @@ wd_running() {
     alive_pid "$WD_PID" watchdog.sh
 }
 
+vk_running() {
+    alive_pid "$VK_PID" vkturn && return 0
+    pidof vkturn >/dev/null 2>&1
+}
+
+load_vk_conf() {
+    VK_ENABLED=0
+    VK_PEER=""
+    VK_PASS=""
+    VK_CALL=""
+    VK_WORKERS=16
+    VK_AUTH="teams"
+    VK_DIALER=0
+    [ -f "$VK_CONF" ] && . "$VK_CONF"
+}
+
+write_vk_conf() {
+    _tmp="$VK_CONF.tmp.$$"
+    {
+        printf 'VK_ENABLED=%s\n' "${VK_ENABLED:-0}"
+        printf 'VK_PEER="%s"\n' "$(printf '%s' "$VK_PEER" | sed 's/\\/\\\\/g; s/"/\\"/g; s/\$/\\$/g; s/`/\\`/g')"
+        printf 'VK_PASS="%s"\n' "$(printf '%s' "$VK_PASS" | sed 's/\\/\\\\/g; s/"/\\"/g; s/\$/\\$/g; s/`/\\`/g')"
+        printf 'VK_CALL="%s"\n' "$(printf '%s' "$VK_CALL" | sed 's/\\/\\\\/g; s/"/\\"/g; s/\$/\\$/g; s/`/\\`/g')"
+        printf 'VK_WORKERS=%s\n' "${VK_WORKERS:-16}"
+        printf 'VK_AUTH="%s"\n' "$(printf '%s' "${VK_AUTH:-teams}" | sed 's/\\/\\\\/g; s/"/\\"/g; s/\$/\\$/g; s/`/\\`/g')"
+        printf 'VK_DIALER=%s\n' "${VK_DIALER:-0}"
+    } > "$_tmp" && mv -f "$_tmp" "$VK_CONF"
+}
+
 resolve_preset() {
     if [ "$AUTO_NET" = 1 ]; then
         if wifi_active; then
@@ -127,8 +161,18 @@ render_mh_cfg() {
     ESC_URL=$(printf '%s' "$SUB_URL" | sed 's/[&|\\]/\\&/g')
     SUB_HOST=""
     [ -n "$SUB_URL" ] && SUB_HOST=$(printf '%s' "$SUB_URL" | sed -nE 's|^https?://([^/:]*).*|\1|p')
-    sed "s|__SUB_URL__|$ESC_URL|g" "$TPL" | awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" '
-    BEGIN { in_prov = 0; in_main = 0; skip_grp = 0 }
+    load_vk_conf
+    HAS_VK=0
+    [ "$VK_ENABLED" = 1 ] && [ -n "$VK_PEER" ] && [ -n "$VK_PASS" ] && [ -x "$VK_BIN" ] && HAS_VK=1
+    [ "$HAS_VK" = 0 ] && VK_DIALER=0
+    sed "s|__SUB_URL__|$ESC_URL|g" "$TPL" | awk \
+        -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" \
+        -v has_nodes="$HAS_NODES" \
+        -v z2_en="${Z2_ENABLED:-1}" \
+        -v has_vk="$HAS_VK" \
+        -v vk_port="$VK_SOCKS_PORT" \
+        -v vk_dialer="${VK_DIALER:-0}" '
+    BEGIN { in_prov = 0; in_main = 0; in_sub_block = 0; in_z2_proxy = 0; skip_grp = 0; cur_grp = "" }
     has_sub == 0 && has_nodes == 0 && $0 == "proxy-providers:" {
         in_prov = 1
         next
@@ -142,30 +186,107 @@ render_mh_cfg() {
         print "  custom-nodes:"
         print "    type: file"
         print "    path: ./custom_nodes.txt"
+        if (has_vk == 1 && vk_dialer == 1) {
+            print "    override: { udp: false, dialer-proxy: \"📞 VK-TURN\" }"
+        }
         next
     }
     in_main == 1 {
         if ($0 ~ /^[^ ]/) { in_main = 0 }
         else { next }
     }
-    has_sub == 1 && has_nodes == 1 && $0 == "proxies:" {
-        print "  custom-nodes:"
-        print "    type: file"
-        print "    path: ./custom_nodes.txt"
-        print ""
+    has_sub == 1 && $0 == "  main-sub:" {
+        in_sub_block = 1
+        print
+        next
+    }
+    in_sub_block == 1 && $0 ~ /^[^ ]/ {
+        in_sub_block = 0
+    }
+    in_sub_block == 1 && has_vk == 1 && vk_dialer == 1 && $0 == "    type: http" {
+        print
+        print "    proxy: \"📞 VK-TURN\""
+        next
+    }
+    in_sub_block == 1 && has_vk == 1 && vk_dialer == 1 && $0 == "      udp: true" {
+        print "      udp: false"
+        print "      dialer-proxy: \"📞 VK-TURN\""
+        next
+    }
+    $0 == "proxies:" {
+        in_sub_block = 0
+        if (has_sub == 1 && has_nodes == 1) {
+            print "  custom-nodes:"
+            print "    type: file"
+            print "    path: ./custom_nodes.txt"
+            if (has_vk == 1 && vk_dialer == 1) {
+                print "    override: { udp: false, dialer-proxy: \"📞 VK-TURN\" }"
+            }
+            print ""
+        }
+        if (z2_en == 1 || has_vk == 1) {
+            print "proxies:"
+            if (has_vk == 1) {
+                print "  - name: \"📞 VK-TURN\""
+                print "    type: socks5"
+                print "    server: 127.0.0.1"
+                print "    port: " vk_port
+                print "    udp: false"
+            }
+        }
+        if (z2_en == 0) {
+            in_z2_proxy = 1
+        }
+        next
+    }
+    in_z2_proxy == 1 {
+        if ($0 ~ /^[^ ]/) {
+            in_z2_proxy = 0
+            if (has_vk == 1) print ""
+        } else {
+            next
+        }
     }
     has_sub == 0 && has_nodes == 0 && $0 ~ /^  - name: "(⚡ Auto-Best|🤖 Auto-AI|🧲 Auto-Torrent|🎮 Auto-Game)"$/ {
         skip_grp = 1
+        cur_grp = ""
         next
     }
     skip_grp == 1 {
         if ($0 ~ /^  - name:/ || $0 ~ /^[^ ]/) { skip_grp = 0 }
         else { next }
     }
+    $0 ~ /^  - name: "/ {
+        if ($0 ~ /^  - name: "(🌍 Мир|🤖 ИИ|📺 Видео|🎮 Игры|🧲 Торрент)"$/) {
+            cur_grp = $0
+        } else {
+            cur_grp = ""
+        }
+    }
+    $0 ~ /^[^ ]/ { cur_grp = "" }
+    z2_en == 0 && $0 == "      - \"⚡ Zapret2\"" {
+        next
+    }
     has_sub == 0 && has_nodes == 0 && $0 ~ /^      - "(⚡ Auto-Best|🤖 Auto-AI|🧲 Auto-Torrent|🎮 Auto-Game)"$/ {
         next
     }
     has_sub == 0 && has_nodes == 0 && ($0 == "    use:" || $0 == "      - main-sub") {
+        next
+    }
+    cur_grp != "" && $0 == "    proxies:" {
+        print
+        if (has_sub == 0 && has_nodes == 0) {
+            if (has_vk == 1) {
+                print "      - \"📞 VK-TURN\""
+            } else if (z2_en == 0 && (cur_grp ~ /"🤖 ИИ"/ || cur_grp ~ /"📺 Видео"/)) {
+                print "      - DIRECT"
+            }
+        }
+        next
+    }
+    cur_grp != "" && (has_sub == 1 || has_nodes == 1) && has_vk == 1 && $0 == "      - \"⚡ Auto-Best\"" {
+        print
+        print "      - \"📞 VK-TURN\""
         next
     }
     $0 == "      - main-sub" {
@@ -175,7 +296,19 @@ render_mh_cfg() {
     }
     { print }
     ' > "$RUNTIME_CFG"
-    if [ -n "$SUB_HOST" ]; then
+    if [ "$HAS_VK" = 1 ]; then
+        _vk_host="${VK_PEER%%:*}"
+        case "$_vk_host" in
+            *[!0-9.]*) _vk_rule="  - DOMAIN,$_vk_host,DIRECT" ;;
+            *)         _vk_rule="  - IP-CIDR,$_vk_host/32,DIRECT,no-resolve" ;;
+        esac
+        if ! awk -v r="$_vk_rule" '{print} $0 == "  - RULE-SET,geosite-private,DIRECT" {print r}' "$RUNTIME_CFG" > "$RUNTIME_CFG.tmp.$$"; then
+            rm -f "$RUNTIME_CFG.tmp.$$"
+            return 1
+        fi
+        mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG"
+    fi
+    if [ -n "$SUB_HOST" ] && [ "$VK_DIALER" != 1 ]; then
         case "$SUB_HOST" in
             *[!0-9.]*) _sub_rule="  - DOMAIN,$SUB_HOST,DIRECT" ;;
             *)         _sub_rule="  - IP-CIDR,$SUB_HOST/32,DIRECT,no-resolve" ;;
@@ -239,7 +372,49 @@ stop_z2() {
     kill_proc "$Z2_PID" nfqws2
 }
 
+stop_vk() {
+    if [ -f "$RUN_DIR/vk_teams.json" ]; then
+        _vsz=$(wc -c < "$RUN_DIR/vk_teams.json" 2>/dev/null || echo 0)
+        [ "$_vsz" -gt 50 ] && cp -f "$RUN_DIR/vk_teams.json" "$RUN_DIR/vk_teams.json.bak" 2>/dev/null || true
+    fi
+    kill_proc "$VK_PID" vkturn
+}
+
+start_vk() {
+    load_vk_conf
+    [ "$VK_ENABLED" = 1 ] && [ -n "$VK_PEER" ] && [ -n "$VK_PASS" ] || return 0
+    [ -x "$VK_BIN" ] || { echo "[ERR] vkturn binary missing"; return 1; }
+    _jsz=0
+    [ -f "$RUN_DIR/vk_teams.json" ] && _jsz=$(wc -c < "$RUN_DIR/vk_teams.json" 2>/dev/null || echo 0)
+    if [ "$_jsz" -le 50 ] && [ -f "$RUN_DIR/vk_teams.json.bak" ]; then
+        _bsz=$(wc -c < "$RUN_DIR/vk_teams.json.bak" 2>/dev/null || echo 0)
+        [ "$_bsz" -gt 50 ] && cp -f "$RUN_DIR/vk_teams.json.bak" "$RUN_DIR/vk_teams.json" 2>/dev/null || true
+    fi
+    _did=$(settings get secure android_id 2>/dev/null | tr -d '\r\n')
+    [ -n "$_did" ] && [ "$_did" != "null" ] || _did="0000000000000000"
+    _sys_dns=$(getprop net.dns1 2>/dev/null | tr -d '\r\n')
+    _dns_fb="77.88.8.8"
+    [ -n "$_sys_dns" ] && _dns_fb="$_sys_dns,77.88.8.8"
+    if [ "$VK_AUTH" = "teams" ] || [ -z "$VK_CALL" ]; then
+        nohup "$VK_BIN" -mode socks -socks "127.0.0.1:$VK_SOCKS_PORT" -peer "$VK_PEER" -password "$VK_PASS" -n "${VK_WORKERS:-16}" -go-dns operator -dns-fallback "$_dns_fb" -device-id "$_did" -vk-auth teams -vk vkteams -teams-cache "$RUN_DIR/vk_teams.json" >/dev/null 2>&1 </dev/null &
+    else
+        _vkh="${VK_CALL##*/}"
+        nohup "$VK_BIN" -mode socks -socks "127.0.0.1:$VK_SOCKS_PORT" -peer "$VK_PEER" -password "$VK_PASS" -n "${VK_WORKERS:-16}" -go-dns operator -dns-fallback "$_dns_fb" -device-id "$_did" -vk-auth anonymous -vk "$_vkh" >/dev/null 2>&1 </dev/null &
+    fi
+    _vpid=$!
+    echo "$_vpid" > "$VK_PID"
+    escape_cgroup "$_vpid"
+    sleep 0.2 2>/dev/null || true
+    if ! kill -0 "$_vpid" 2>/dev/null; then
+        rm -f "$VK_PID"
+        echo "[ERR] vkturn failed to start"
+        return 1
+    fi
+    return 0
+}
+
 reload_z2() {
+    [ "${Z2_ENABLED:-1}" = 1 ] || return 0
     if ! z2_running && [ "$ENGINE_MODE" != "running" ]; then
         return 0
     fi
@@ -257,6 +432,7 @@ stop_all() {
     ENGINE_MODE=none
     stop_mh
     stop_z2
+    stop_vk
     echo "[OK] All engines stopped."
 }
 
@@ -279,6 +455,7 @@ start_engine() {
     [ "$FROM_WD" = 0 ] && stop_wd
     stop_mh
     stop_z2
+    stop_vk
     set_conf ENGINE_MODE none 0
     ENGINE_MODE=none
     rotate_log "$MH_LOG" 262144
@@ -289,9 +466,16 @@ start_engine() {
         cat "$MH_LOG"
         return 1
     fi
-    start_z2_core || return 1
+    if [ "${Z2_ENABLED:-1}" = 1 ]; then
+        start_z2_core || return 1
+    else
+        sh "$FW" stop >/dev/null 2>&1 || true
+    fi
+    if [ "$HAS_VK" = 1 ]; then
+        start_vk || { stop_z2; return 1; }
+    fi
     VER=$("$MH_BIN" -v 2>/dev/null | head -n 1 | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)
-    echo "Starting Mihomo ${VER:-v1.19.34} + Zapret2..."
+    echo "Starting Mihomo ${VER:-v1.19.34}..."
     : > "$MH_LOG"
     nohup "$MH_BIN" -d "$CFG_DIR" -f "$RUNTIME_CFG" >>"$MH_LOG" 2>&1 </dev/null &
     _pid=$!
@@ -302,11 +486,16 @@ start_engine() {
         set_conf ENGINE_MODE running 0
         ENGINE_MODE=running
         start_wd
-        echo "[OK] NetBypass RUNNING (MH=$_pid, Z2=$(cat "$Z2_PID" 2>/dev/null), $NET_TYPE: $ACTIVE_PRESET) | http://127.0.0.1:9090/ui"
+        _z2_info="Off"
+        [ "${Z2_ENABLED:-1}" = 1 ] && _z2_info="$(cat "$Z2_PID" 2>/dev/null || echo -)"
+        _vk_info="Off"
+        [ "$HAS_VK" = 1 ] && _vk_info="$(cat "$VK_PID" 2>/dev/null || echo -)"
+        echo "[OK] NetBypass RUNNING (MH=$_pid, Z2=$_z2_info, VK=$_vk_info, $NET_TYPE: $ACTIVE_PRESET) | http://127.0.0.1:9090/ui"
     else
         echo "[ERR] Mihomo exited early:"
         tail -n 20 "$MH_LOG"
         stop_z2
+        stop_vk
         rm -f "$MH_PID"
         return 1
     fi
@@ -459,16 +648,20 @@ case "$1" in
         ;;
     status)
         resolve_preset
+        load_vk_conf
         WD_STR="Off"
         wd_running && WD_STR="On"
+        VK_RUNNING=0
+        vk_running && VK_RUNNING=1
         MOD_VER=$(sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null)
         MOD_VER="${MOD_VER:-v2.2}"
-        if mh_running || z2_running; then
+        if mh_running || z2_running || [ "$VK_RUNNING" = 1 ]; then
             MHP=$(cat "$MH_PID" 2>/dev/null || pidof mihomo || echo "-")
             Z2P=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2 || echo "-")
-            echo "RUNNING (MH=$MHP Z2=$Z2P) | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | WD: $WD_STR | Ver: $MOD_VER"
+            VKP=$(cat "$VK_PID" 2>/dev/null || pidof vkturn || echo "-")
+            echo "RUNNING (MH=$MHP Z2=$Z2P VK=$VKP) | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | WD: $WD_STR | Z2_EN: ${Z2_ENABLED:-1} | VK_EN: $VK_ENABLED | VK_DIALER: $VK_DIALER | Ver: $MOD_VER"
         else
-            echo "STOPPED | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | WD: $WD_STR | Ver: $MOD_VER"
+            echo "STOPPED | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | WD: $WD_STR | Z2_EN: ${Z2_ENABLED:-1} | VK_EN: $VK_ENABLED | VK_DIALER: $VK_DIALER | Ver: $MOD_VER"
         fi
         ;;
     sub-clear)
@@ -657,6 +850,7 @@ case "$1" in
         escape_cgroup "$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2)"
         ;;
     ui-state)
+        load_vk_conf
         echo "STATUS=$(sh "$0" status 2>&1)"
         _sub=""
         [ -f "$SUB_FILE" ] && _sub=$(tr -d '\r\n' < "$SUB_FILE" 2>/dev/null)
@@ -668,6 +862,15 @@ case "$1" in
         echo "WIFI_PRESET=$WIFI_PRESET"
         echo "MOBILE_PRESET=$MOBILE_PRESET"
         echo "WATCHDOG=$WATCHDOG"
+        echo "Z2_ENABLED=${Z2_ENABLED:-1}"
+        echo "VK_ENABLED=$VK_ENABLED"
+        echo "VK_DIALER=$VK_DIALER"
+        echo "VK_PEER=$VK_PEER"
+        echo "VK_CALL=$VK_CALL"
+        echo "VK_AUTH=$VK_AUTH"
+        _vk_run=0
+        vk_running && _vk_run=1
+        echo "VK_RUNNING=$_vk_run"
         if alive_pid "$TEST_PID"; then
             echo "TEST_STATE=RUNNING"
         else
@@ -908,16 +1111,157 @@ case "$1" in
         fi
         tail -n 60 "$UPD_LOG" 2>/dev/null || true
         ;;
+    z2)
+        case "$2" in
+            0|1)
+                acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+                set_conf Z2_ENABLED "$2" 0
+                Z2_ENABLED="$2"
+                echo "[OK] Z2_ENABLED=$2"
+                if [ "$ENGINE_MODE" = "running" ] || mh_running || z2_running; then
+                    start_engine
+                fi
+                ;;
+            *) echo "Usage: $0 z2 {0|1}"; exit 1 ;;
+        esac
+        ;;
+    vk-toggle)
+        case "$2" in
+            0|1)
+                acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+                load_vk_conf
+                if [ "$2" = 1 ]; then
+                    [ -n "$VK_PEER" ] && [ -n "$VK_PASS" ] || { echo "[ERR] Сначала настройте VK_PEER и VK_PASS"; exit 1; }
+                fi
+                VK_ENABLED="$2"
+                write_vk_conf
+                echo "[OK] VK_ENABLED=$2"
+                if [ "$ENGINE_MODE" = "running" ] || mh_running || vk_running; then
+                    start_engine
+                fi
+                ;;
+            *) echo "Usage: $0 vk-toggle {0|1}"; exit 1 ;;
+        esac
+        ;;
+    vk-dialer)
+        case "$2" in
+            0|1)
+                acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+                load_vk_conf
+                VK_DIALER="$2"
+                write_vk_conf
+                echo "[OK] VK_DIALER=$2"
+                if [ "$ENGINE_MODE" = "running" ] || mh_running || vk_running; then
+                    start_engine
+                fi
+                ;;
+            *) echo "Usage: $0 vk-dialer {0|1}"; exit 1 ;;
+        esac
+        ;;
+    vk-read)
+        load_vk_conf
+        echo "VK_ENABLED=$VK_ENABLED"
+        echo "VK_PEER=$VK_PEER"
+        echo "VK_PASS=$VK_PASS"
+        echo "VK_CALL=$VK_CALL"
+        echo "VK_WORKERS=$VK_WORKERS"
+        echo "VK_AUTH=$VK_AUTH"
+        echo "VK_DIALER=$VK_DIALER"
+        ;;
+    vk-save)
+        B64="$2"
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        TMP_VK="$RUN_DIR/vk.tmp.$$"
+        b64_decode_file "$B64" "$TMP_VK" || exit 1
+        load_vk_conf
+        _parse_url_dec() {
+            printf '%s' "$1" | sed 's/+/ /g' | awk '
+            BEGIN { for (i = 0; i < 256; i++) hex[sprintf("%02X", i)] = sprintf("%c", i) }
+            {
+                out = ""; n = length($0)
+                for (i = 1; i <= n; i++) {
+                    c = substr($0, i, 1)
+                    if (c == "%" && i + 2 <= n) {
+                        code = toupper(substr($0, i + 1, 2))
+                        if (code in hex) { out = out hex[code]; i += 2; continue }
+                    }
+                    out = out c
+                }
+                printf "%s", out
+            }'
+        }
+        _parse_qwdtt() {
+            _qs="${1#*\?}"
+            [ "$_qs" = "$1" ] && return 0
+            _old_ifs="$IFS"; IFS='&'
+            for _kv in $_qs; do
+                _k="${_kv%%=*}"
+                _v="${_kv#*=}"
+                [ "$_k" = "$_kv" ] && _v=""
+                _v=$(_parse_url_dec "$_v")
+                case "$_k" in
+                    peer) VK_PEER="$_v" ;;
+                    pass|password) VK_PASS="$_v" ;;
+                    call|vk|link) VK_CALL="$_v" ;;
+                    workers|n) VK_WORKERS="$_v" ;;
+                    auth|vk_auth) VK_AUTH="$_v" ;;
+                    dialer) VK_DIALER="$_v" ;;
+                    enabled) VK_ENABLED="$_v" ;;
+                esac
+            done
+            IFS="$_old_ifs"
+        }
+        while IFS= read -r _vl || [ -n "$_vl" ]; do
+            _vl=$(printf '%s' "$_vl" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+            [ -n "$_vl" ] || continue
+            case "$_vl" in
+                \#*) continue ;;
+                qwdtt://*) _parse_qwdtt "$_vl"; continue ;;
+            esac
+            _k="${_vl%%=*}"
+            _v="${_vl#*=}"
+            [ "$_k" = "$_vl" ] && continue
+            case "$_v" in
+                \"*\") _v="${_v#\"}"; _v="${_v%\"}" ;;
+                \'*\') _v="${_v#\'}"; _v="${_v%\'}" ;;
+            esac
+            case "$_k" in
+                QWDTT_URL) _parse_qwdtt "$_v" ;;
+                VK_PEER) VK_PEER="$_v" ;;
+                VK_PASS) VK_PASS="$_v" ;;
+                VK_CALL) VK_CALL="$_v" ;;
+                VK_WORKERS) VK_WORKERS="$_v" ;;
+                VK_AUTH) VK_AUTH="$_v" ;;
+                VK_ENABLED) VK_ENABLED="$_v" ;;
+                VK_DIALER) VK_DIALER="$_v" ;;
+            esac
+        done < "$TMP_VK"
+        rm -f "$TMP_VK"
+        case "$VK_WORKERS" in
+            ""|*[!0-9]*) VK_WORKERS=16 ;;
+        esac
+        [ -n "$VK_AUTH" ] || VK_AUTH="anonymous"
+        case "$VK_ENABLED" in 0|1) ;; *) VK_ENABLED=0 ;; esac
+        case "$VK_DIALER" in 0|1) ;; *) VK_DIALER=0 ;; esac
+        if [ "$VK_ENABLED" = 1 ] && { [ -z "$VK_PEER" ] || [ -z "$VK_PASS" ]; }; then
+            VK_ENABLED=0
+        fi
+        write_vk_conf
+        echo "[OK] Настройки VK-TURN сохранены"
+        if [ "$ENGINE_MODE" = "running" ] || mh_running || vk_running; then
+            start_engine
+        fi
+        ;;
     ""|toggle)
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
-        if mh_running || z2_running; then
+        if mh_running || z2_running || vk_running; then
             stop_all
         else
             start_engine
         fi
         ;;
     *)
-        echo "Usage: $0 {start|stop|toggle|status|reload-z2|bench-prep|sub|preset|netpreset|autonet|watchdog|boot|test|update}"
+        echo "Usage: $0 {start|stop|toggle|status|reload-z2|bench-prep|sub|preset|netpreset|autonet|watchdog|boot|z2|vk-toggle|vk-dialer|vk-read|vk-save|test|update}"
         exit 1
         ;;
 esac

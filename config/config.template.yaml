@@ -50,6 +50,8 @@ tun:
   dns-hijack:
     - any:53
     - tcp://any:53
+  exclude-uid:
+    - 0
 
 dns:
   enable: true
@@ -334,6 +336,8 @@ rules:
   - DOMAIN,roblox-api.arkoselabs.com,🎮 Игры
   - IP-CIDR,128.116.0.0/17,🎮 Игры,no-resolve
   - RULE-SET,russia-inside,🌍 Мир
+  - DOMAIN-SUFFIX,myteam.vmailru.net,DIRECT
+  - DST-PORT,19302,DIRECT
   - DOMAIN-SUFFIX,ru,DIRECT
   - DOMAIN-SUFFIX,su,DIRECT
   - DOMAIN-SUFFIX,xn--p1ai,DIRECT

@@ -21,7 +21,7 @@ fi
 chown -R 0:0 "$MODPATH"
 find "$MODPATH" -type d -exec chmod 0755 {} +
 find "$MODPATH" -type f -exec chmod 0644 {} +
-chmod 0755 "$MODPATH/bin/mihomo" "$MODPATH/bin/nfqws2" "$MODPATH/bin/curl" "$MODPATH/action.sh" "$MODPATH/service.sh" "$MODPATH/uninstall.sh" "$MODPATH/update.sh"
+chmod 0755 "$MODPATH/bin/mihomo" "$MODPATH/bin/nfqws2" "$MODPATH/bin/vkturn" "$MODPATH/bin/curl" "$MODPATH/action.sh" "$MODPATH/service.sh" "$MODPATH/uninstall.sh" "$MODPATH/update.sh"
 chmod 0755 "$MODPATH/scripts"/*.sh
 
 mkdir -p /data/adb/netbypass_ksu
@@ -36,6 +36,7 @@ if [ -f /data/adb/modules/netbypass_ksu/config/zapret2.conf ]; then
         -e 's/^ENGINE_MODE=hybrid$/ENGINE_MODE=running/' \
         -e '/^Z2_DOH=/d' \
         /data/adb/modules/netbypass_ksu/config/zapret2.conf > "$MODPATH/config/zapret2.conf"
+    grep -q '^Z2_ENABLED=' "$MODPATH/config/zapret2.conf" 2>/dev/null || printf 'Z2_ENABLED=1\n' >> "$MODPATH/config/zapret2.conf"
     chmod 0644 "$MODPATH/config/zapret2.conf"
 fi
 if [ -d /data/adb/modules/netbypass_ksu/zapret2/presets ]; then
