@@ -173,6 +173,7 @@ render_mh_cfg() {
 render_hybrid_cfg() {
     render_mh_cfg || return 1
     awk '
+    BEGIN { skip_vid = 0 }
     $0 == "proxy-groups:" {
         print "proxies:"
         print "  - name: DIRECT-Z2"
@@ -180,6 +181,11 @@ render_hybrid_cfg() {
         print "    udp: true"
         print "    routing-mark: 268435456"
         print ""
+    }
+    $0 == "  - name: \"📺 Видео\"" { skip_vid = 1; next }
+    skip_vid == 1 {
+        if ($0 ~ /^  - name:/ || $0 ~ /^[^ ]/) { skip_vid = 0 }
+        else { next }
     }
     {
         if ($0 == "  - RULE-SET,youtube,📺 Видео") $0 = "  - RULE-SET,youtube,DIRECT-Z2"
