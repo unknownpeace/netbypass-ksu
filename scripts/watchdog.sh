@@ -20,6 +20,10 @@ ensure_tether_fw() {
     has_tether_iface || return 0
     if [ "$1" = "dns" ]; then
         iptables -w 2 -t nat -C PREROUTING -j Z2_DNS_PRE >/dev/null 2>&1 || sh "$MODDIR/scripts/firewall.sh" dns-start >/dev/null 2>&1
+    elif [ "$1" = "vk" ]; then
+        if ! iptables -w 2 -C FORWARD -j MH_TETHER >/dev/null 2>&1 || ! ip rule show 2>/dev/null | grep "5100:" | grep -vq "\[detached\]"; then
+            sh "$MODDIR/scripts/firewall.sh" tether-start-vk >/dev/null 2>&1
+        fi
     else
         if ! iptables -w 2 -C FORWARD -j MH_TETHER >/dev/null 2>&1 || ! ip rule show 2>/dev/null | grep "5100:" | grep -vq "\[detached\]"; then
             sh "$MODDIR/scripts/firewall.sh" tether-start >/dev/null 2>&1
@@ -81,6 +85,8 @@ while true; do
             if ! pidof vkturn >/dev/null 2>&1 || ! pidof hev-socks5-tunnel >/dev/null 2>&1; then
                 echo "$(date): [WD] vkturn/tun down, restarting..." >> "$LOG"
                 sh "$ACT" vkturn --from-wd >> "$LOG" 2>&1
+            else
+                ensure_tether_fw vk
             fi
             ;;
     esac

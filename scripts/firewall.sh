@@ -24,6 +24,7 @@ NETS6="fc00::/7 fe80::/10 ::1/128 ff00::/8"
 
 ipt_port() {
     vk_stop() {
+    tether_stop
     for _p in 5010 5011 5012 5013 5020; do
         ip_rule_del_pref "$_p"
     done
@@ -51,6 +52,7 @@ vk_start() {
     iptables $IPT_WAIT -A VK_DOT -m owner --uid-owner 10000-99999 -p tcp --dport 853 -j REJECT 2>/dev/null || true
     iptables $IPT_WAIT -A VK_DOT -m owner --uid-owner 10000-99999 -p udp --dport 443 -j REJECT 2>/dev/null || true
     iptables $IPT_WAIT -I OUTPUT 1 -j VK_DOT 2>/dev/null || true
+    tether_apply_tun vktun0 2023 dnat_vk
     return 0
 }
 
@@ -116,17 +118,11 @@ tether_stop() {
     fi
 }
 
-tether_start() {
+tether_apply_tun() {
+    _tdev="$1"
+    _ttbl="$2"
+    _dnsmode="$3"
     tether_stop
-    TUN_TBL=""
-    _n=0
-    while [ "$_n" -lt 16 ]; do
-        TUN_TBL=$(ip route show table all 2>/dev/null | awk '/^default dev MetaTun/ {for(i=1;i<=NF;i++) if($i=="table") {print $(i+1); exit}}')
-        [ -n "$TUN_TBL" ] && break
-        _n=$((_n + 1))
-        sleep 0.5 2>/dev/null || sleep 1
-    done
-    [ -n "$TUN_TBL" ] || TUN_TBL=2022
 
     TETHER_IFACES="ap0 ap1 swlan0 swlan1 softap0 wlan1 wlan2 rndis0 rndis1 ncm0 usb0 bt-pan"
     for p in /sys/class/net/*; do
@@ -142,27 +138,37 @@ tether_start() {
         esac
     done
     for iface in $TETHER_IFACES; do
-        ip rule add pref 5100 iif "$iface" lookup "$TUN_TBL" 2>/dev/null || true
+        ip rule add pref 5100 iif "$iface" lookup "$_ttbl" 2>/dev/null || true
     done
     [ -w /proc/sys/net/ipv4/ip_forward ] && echo 1 > /proc/sys/net/ipv4/ip_forward 2>/dev/null || true
 
     iptables $IPT_WAIT -N MH_TETHER 2>/dev/null || true
     iptables $IPT_WAIT -F MH_TETHER 2>/dev/null || true
-    iptables $IPT_WAIT -A MH_TETHER -i MetaTun -j ACCEPT 2>/dev/null || true
-    iptables $IPT_WAIT -A MH_TETHER -o MetaTun -j ACCEPT 2>/dev/null || true
+    if [ "$_dnsmode" = "dnat_vk" ]; then
+        for iface in ap+ swlan+ softap+ wlan1 wlan2 rndis+ ncm+ usb+ bt-pan; do
+            iptables $IPT_WAIT -A MH_TETHER -i "$iface" -p udp --dport 443 -j REJECT 2>/dev/null || true
+        done
+    fi
+    iptables $IPT_WAIT -A MH_TETHER -i "$_tdev" -j ACCEPT 2>/dev/null || true
+    iptables $IPT_WAIT -A MH_TETHER -o "$_tdev" -j ACCEPT 2>/dev/null || true
     iptables $IPT_WAIT -I FORWARD -j MH_TETHER 2>/dev/null || true
 
     iptables $IPT_WAIT -t nat -N MH_TETHER_NAT 2>/dev/null || true
     iptables $IPT_WAIT -t nat -F MH_TETHER_NAT 2>/dev/null || true
-    iptables $IPT_WAIT -t nat -A MH_TETHER_NAT -o MetaTun -j MASQUERADE 2>/dev/null || true
+    iptables $IPT_WAIT -t nat -A MH_TETHER_NAT -o "$_tdev" -j MASQUERADE 2>/dev/null || true
     iptables $IPT_WAIT -t nat -I POSTROUTING -j MH_TETHER_NAT 2>/dev/null || true
 
     T="iptables $IPT_WAIT -t nat"
     $T -N "$IPT_TETHER_DNS" 2>/dev/null || true
     $T -F "$IPT_TETHER_DNS" 2>/dev/null || true
     for iface in ap+ swlan+ softap+ wlan1 wlan2 rndis+ ncm+ usb+ bt-pan; do
-        $T -A "$IPT_TETHER_DNS" -i "$iface" -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" 2>/dev/null || true
-        $T -A "$IPT_TETHER_DNS" -i "$iface" -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" 2>/dev/null || true
+        if [ "$_dnsmode" = "dnat_vk" ]; then
+            $T -A "$IPT_TETHER_DNS" -i "$iface" -p udp --dport 53 -j DNAT --to-destination 198.18.0.2:53 2>/dev/null || true
+            $T -A "$IPT_TETHER_DNS" -i "$iface" -p tcp --dport 53 -j DNAT --to-destination 198.18.0.2:53 2>/dev/null || true
+        else
+            $T -A "$IPT_TETHER_DNS" -i "$iface" -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" 2>/dev/null || true
+            $T -A "$IPT_TETHER_DNS" -i "$iface" -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" 2>/dev/null || true
+        fi
     done
     $T -C PREROUTING -j "$IPT_TETHER_DNS" 2>/dev/null || $T -I PREROUTING -j "$IPT_TETHER_DNS" 2>/dev/null || true
 
@@ -182,6 +188,19 @@ tether_start() {
         while ip6tables $IPT_WAIT -D OUTPUT -j Z2_DNS6 2>/dev/null; do :; done
         ip6tables $IPT_WAIT -I OUTPUT -j Z2_DNS6 2>/dev/null || true
     fi
+}
+
+tether_start() {
+    TUN_TBL=""
+    _n=0
+    while [ "$_n" -lt 16 ]; do
+        TUN_TBL=$(ip route show table all 2>/dev/null | awk '/^default dev MetaTun/ {for(i=1;i<=NF;i++) if($i=="table") {print $(i+1); exit}}')
+        [ -n "$TUN_TBL" ] && break
+        _n=$((_n + 1))
+        sleep 0.5 2>/dev/null || sleep 1
+    done
+    [ -n "$TUN_TBL" ] || TUN_TBL=2022
+    tether_apply_tun MetaTun "$TUN_TBL" redirect
 }
 
 dns_start() {
@@ -292,6 +311,7 @@ ipt_apply_one() {
 }
 
 vk_stop() {
+    tether_stop
     for _p in 5010 5011 5012 5013 5020; do
         ip_rule_del_pref "$_p"
     done
@@ -319,6 +339,7 @@ vk_start() {
     iptables $IPT_WAIT -A VK_DOT -m owner --uid-owner 10000-99999 -p tcp --dport 853 -j REJECT 2>/dev/null || true
     iptables $IPT_WAIT -A VK_DOT -m owner --uid-owner 10000-99999 -p udp --dport 443 -j REJECT 2>/dev/null || true
     iptables $IPT_WAIT -I OUTPUT 1 -j VK_DOT 2>/dev/null || true
+    tether_apply_tun vktun0 2023 dnat_vk
     return 0
 }
 
@@ -355,6 +376,9 @@ case "$1" in
         ;;
     tether-start)
         tether_start
+        ;;
+    tether-start-vk)
+        tether_apply_tun vktun0 2023 dnat_vk
         ;;
     tether-stop)
         tether_stop
