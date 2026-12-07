@@ -23,7 +23,37 @@ NETS4="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 127.0.0.0/8 224.0.
 NETS6="fc00::/7 fe80::/10 ::1/128 ff00::/8"
 
 ipt_port() {
-    case "$1" in
+    vk_stop() {
+    for _p in 5010 5011 5012 5013 5020; do
+        ip_rule_del_pref "$_p"
+    done
+    ip route flush table 2023 2>/dev/null || true
+    ipt_drop_chain "iptables $IPT_WAIT -t nat" OUTPUT VK_DNS
+    ipt_drop_chain "iptables $IPT_WAIT" OUTPUT VK_DOT
+}
+
+vk_start() {
+    vk_stop
+    ip route replace default dev vktun0 table 2023 2>/dev/null || return 1
+    ip route replace 198.18.0.0/16 dev vktun0 table 2023 2>/dev/null || true
+    ip rule add pref 5010 to 10.0.0.0/8 lookup main 2>/dev/null || true
+    ip rule add pref 5011 to 172.16.0.0/12 lookup main 2>/dev/null || true
+    ip rule add pref 5012 to 192.168.0.0/16 lookup main 2>/dev/null || true
+    ip rule add pref 5013 to 127.0.0.0/8 lookup main 2>/dev/null || true
+    ip rule add pref 5020 from all uidrange 10000-99999 lookup 2023 2>/dev/null || return 1
+    iptables $IPT_WAIT -t nat -N VK_DNS 2>/dev/null || true
+    iptables $IPT_WAIT -t nat -F VK_DNS 2>/dev/null || true
+    iptables $IPT_WAIT -t nat -A VK_DNS -m owner --uid-owner 10000-99999 -p udp --dport 53 -j DNAT --to-destination 198.18.0.2:53 2>/dev/null || true
+    iptables $IPT_WAIT -t nat -A VK_DNS -m owner --uid-owner 10000-99999 -p tcp --dport 53 -j DNAT --to-destination 198.18.0.2:53 2>/dev/null || true
+    iptables $IPT_WAIT -t nat -I OUTPUT 1 -j VK_DNS 2>/dev/null || true
+    iptables $IPT_WAIT -N VK_DOT 2>/dev/null || true
+    iptables $IPT_WAIT -F VK_DOT 2>/dev/null || true
+    iptables $IPT_WAIT -A VK_DOT -m owner --uid-owner 10000-99999 -p tcp --dport 853 -j REJECT 2>/dev/null || true
+    iptables $IPT_WAIT -I OUTPUT 1 -j VK_DOT 2>/dev/null || true
+    return 0
+}
+
+case "$1" in
         *-*) echo "${1%%-*}:${1#*-}" ;;
         *) echo "$1" ;;
     esac
@@ -260,6 +290,36 @@ ipt_apply_one() {
     return 0
 }
 
+vk_stop() {
+    for _p in 5010 5011 5012 5013 5020; do
+        ip_rule_del_pref "$_p"
+    done
+    ip route flush table 2023 2>/dev/null || true
+    ipt_drop_chain "iptables $IPT_WAIT -t nat" OUTPUT VK_DNS
+    ipt_drop_chain "iptables $IPT_WAIT" OUTPUT VK_DOT
+}
+
+vk_start() {
+    vk_stop
+    ip route replace default dev vktun0 table 2023 2>/dev/null || return 1
+    ip route replace 198.18.0.0/16 dev vktun0 table 2023 2>/dev/null || true
+    ip rule add pref 5010 to 10.0.0.0/8 lookup main 2>/dev/null || true
+    ip rule add pref 5011 to 172.16.0.0/12 lookup main 2>/dev/null || true
+    ip rule add pref 5012 to 192.168.0.0/16 lookup main 2>/dev/null || true
+    ip rule add pref 5013 to 127.0.0.0/8 lookup main 2>/dev/null || true
+    ip rule add pref 5020 from all uidrange 10000-99999 lookup 2023 2>/dev/null || return 1
+    iptables $IPT_WAIT -t nat -N VK_DNS 2>/dev/null || true
+    iptables $IPT_WAIT -t nat -F VK_DNS 2>/dev/null || true
+    iptables $IPT_WAIT -t nat -A VK_DNS -m owner --uid-owner 10000-99999 -p udp --dport 53 -j DNAT --to-destination 198.18.0.2:53 2>/dev/null || true
+    iptables $IPT_WAIT -t nat -A VK_DNS -m owner --uid-owner 10000-99999 -p tcp --dport 53 -j DNAT --to-destination 198.18.0.2:53 2>/dev/null || true
+    iptables $IPT_WAIT -t nat -I OUTPUT 1 -j VK_DNS 2>/dev/null || true
+    iptables $IPT_WAIT -N VK_DOT 2>/dev/null || true
+    iptables $IPT_WAIT -F VK_DOT 2>/dev/null || true
+    iptables $IPT_WAIT -A VK_DOT -m owner --uid-owner 10000-99999 -p tcp --dport 853 -j REJECT 2>/dev/null || true
+    iptables $IPT_WAIT -I OUTPUT 1 -j VK_DOT 2>/dev/null || true
+    return 0
+}
+
 case "$1" in
     start)
         ipt_apply_one iptables 4 || exit 1
@@ -297,8 +357,14 @@ case "$1" in
     tether-stop)
         tether_stop
         ;;
+    vk-start)
+        vk_start || exit 1
+        ;;
+    vk-stop)
+        vk_stop
+        ;;
     *)
-        echo "Usage: $0 {start|stop|dns-start|dns-stop|tether-start|tether-stop}"
+        echo "Usage: $0 {start|stop|dns-start|dns-stop|tether-start|tether-stop|vk-start|vk-stop}"
         exit 1
         ;;
 esac

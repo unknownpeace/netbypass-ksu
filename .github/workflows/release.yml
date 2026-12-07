@@ -46,6 +46,8 @@ jobs:
             unzip -p /tmp/vkturn.apk lib/arm64-v8a/libclient.so > build/bin/vkturn
             chmod +x build/bin/vkturn
           fi
+          curl -fsSL "https://github.com/heiher/hev-socks5-tunnel/releases/latest/download/hev-socks5-tunnel-android-arm64-v8a" -o build/bin/hev-socks5-tunnel
+          chmod +x build/bin/hev-socks5-tunnel
 
           curl -fsSL "https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz" -o /tmp/presets.tar.gz
           mkdir -p /tmp/p && tar -xzf /tmp/presets.tar.gz -C /tmp/p

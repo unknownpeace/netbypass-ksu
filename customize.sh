@@ -23,6 +23,7 @@ find "$MODPATH" -type d -exec chmod 0755 {} +
 find "$MODPATH" -type f -exec chmod 0644 {} +
 chmod 0755 "$MODPATH/bin/mihomo" "$MODPATH/bin/nfqws2" "$MODPATH/action.sh" "$MODPATH/service.sh" "$MODPATH/uninstall.sh" "$MODPATH/update.sh"
 [ -f "$MODPATH/bin/vkturn" ] && chmod 0755 "$MODPATH/bin/vkturn" || true
+[ -f "$MODPATH/bin/hev-socks5-tunnel" ] && chmod 0755 "$MODPATH/bin/hev-socks5-tunnel" || true
 chmod 0755 "$MODPATH/scripts"/*.sh
 
 mkdir -p /data/adb/netbypass_ksu

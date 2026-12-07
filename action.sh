@@ -18,9 +18,13 @@ SUB_FILE="$RUN_DIR/sub.url"
 NODES_FILE="$RUN_DIR/nodes.txt"
 NODES_CFG="$CFG_DIR/custom_nodes.txt"
 VK_BIN="$MODDIR/bin/vkturn"
+HEV_BIN="$MODDIR/bin/hev-socks5-tunnel"
 VK_CONF="$RUN_DIR/vkturn.conf"
 VK_PID="$RUN_DIR/vkturn.pid"
 VK_LOG="$RUN_DIR/vkturn.log"
+HEV_CFG="$RUN_DIR/hev.yml"
+HEV_PID="$RUN_DIR/hev.pid"
+HEV_LOG="$RUN_DIR/hev.log"
 VK_SOCKS_PORT=10808
 
 BOOT_MODE=none
@@ -328,6 +332,8 @@ kill_proc() {
 
 stop_vk() {
     kill_proc "$VK_PID" vkturn
+    kill_proc "$HEV_PID" hev-socks5-tunnel
+    sh "$FW" vk-stop >/dev/null 2>&1 || true
 }
 
 start_vk() {
@@ -442,32 +448,69 @@ start_vk_mode() {
     stop_mh
     set_conf ENGINE_MODE none 0
     ENGINE_MODE=none
-    rotate_log "$MH_LOG" 262144
-    render_mh_cfg vk_only || return 1
-    echo "Checking VK-TURN Mihomo config..."
-    if ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
-        echo "[ERR] Mihomo config check failed:"
-        cat "$MH_LOG"
+    VK_ENABLED=0; VK_PEER=""; VK_PASS=""; VK_CALL=""; VK_WORKERS=16; VK_AUTH="teams"
+    [ -f "$VK_CONF" ] && . "$VK_CONF"
+    [ "$VK_ENABLED" = 1 ] && [ -n "$VK_PEER" ] && [ -n "$VK_PASS" ] && [ -x "$VK_BIN" ] || {
+        echo "[ERR] Сначала настройте и сохраните VK-TURN!"
         return 1
-    fi
-    echo "Starting VK-Звонок (TURN + Mihomo)..."
+    }
+    [ -x "$HEV_BIN" ] || { echo "[ERR] Бинарник bin/hev-socks5-tunnel отсутствует"; return 1; }
+    echo "Starting VK-Звонок (vkturn + hev-socks5-tunnel, без Mihomo и Zapret2)..."
     start_vk
-    nohup "$MH_BIN" -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1 </dev/null &
-    _pid=$!
-    echo "$_pid" > "$MH_PID"
-    escape_cgroup "$_pid"
-    if wait_mh_up "$_pid"; then
-        sh "$FW" tether-start >/dev/null 2>&1 || true
-        set_conf ENGINE_MODE vkturn 0
-        ENGINE_MODE=vkturn
-        start_wd
-        echo "[OK] VK-Звонок RUNNING (MH=$_pid) | http://127.0.0.1:9090/ui"
-    else
-        echo "[ERR] Mihomo exited early:"
-        tail -n 20 "$MH_LOG"
-        rm -f "$MH_PID"
+    sleep 1
+    if ! pidof vkturn >/dev/null 2>&1; then
+        echo "[ERR] vkturn exited early:"
+        tail -n 15 "$VK_LOG"
         return 1
     fi
+    cat > "$HEV_CFG" << EOF
+tunnel:
+  name: vktun0
+  mtu: 1500
+  multi-queue: false
+  ipv4: 198.18.0.1
+socks5:
+  port: $VK_SOCKS_PORT
+  address: 127.0.0.1
+  udp: 'tcp'
+mapdns:
+  address: 198.18.0.2
+  port: 53
+  network: 198.18.0.0
+  netmask: 255.255.0.0
+  cache-size: 10000
+misc:
+  log-file: $HEV_LOG
+  log-level: warn
+EOF
+    rotate_log "$HEV_LOG" 131072
+    nohup "$HEV_BIN" "$HEV_CFG" >/dev/null 2>&1 </dev/null &
+    _hpid=$!
+    echo "$_hpid" > "$HEV_PID"
+    escape_cgroup "$_hpid"
+    _i=0
+    while [ "$_i" -lt 25 ]; do
+        ip link show vktun0 >/dev/null 2>&1 && break
+        sleep 0.2
+        _i=$((_i + 1))
+    done
+    if ! ip link show vktun0 >/dev/null 2>&1 || ! pidof hev-socks5-tunnel >/dev/null 2>&1; then
+        echo "[ERR] vktun0 не поднялся:"
+        cat "$HEV_LOG" 2>/dev/null
+        stop_vk
+        return 1
+    fi
+    if ! sh "$FW" vk-start; then
+        echo "[ERR] Ошибка маршрутизации vktun0"
+        stop_vk
+        return 1
+    fi
+    _vkpid=$(pidof vkturn 2>/dev/null | awk '{print $1}')
+    set_conf ENGINE_MODE vkturn 0
+    ENGINE_MODE=vkturn
+    start_wd
+    start_nw
+    echo "[OK] VK-Звонок RUNNING (VK=$_vkpid TUN=$_hpid) | Без Mihomo и Zapret2"
 }
 
 preset_argv() {
@@ -683,8 +726,8 @@ case "$1" in
         _DOH_STR="$Z2_DOH"
         if [ "$ENGINE_MODE" = "hybrid" ] && mh_running && z2_running; then
             echo "HYBRID (MH=$(cat "$MH_PID" 2>/dev/null || pidof mihomo) Z2=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2)) | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | WD: $WD_STR | Ver: $MOD_VER"
-        elif [ "$ENGINE_MODE" = "vkturn" ] && mh_running; then
-            echo "VKTURN (VK=$(pidof vkturn 2>/dev/null | awk '{print $1}') MH=$(cat "$MH_PID" 2>/dev/null || pidof mihomo)) | Boot: $BOOT_MODE | Net: $NET_TYPE | WD: $WD_STR | Ver: $MOD_VER"
+        elif [ "$ENGINE_MODE" = "vkturn" ] && pidof vkturn >/dev/null 2>&1 && pidof hev-socks5-tunnel >/dev/null 2>&1; then
+            echo "VKTURN (VK=$(pidof vkturn 2>/dev/null | awk '{print $1}') TUN=$(pidof hev-socks5-tunnel 2>/dev/null | awk '{print $1}')) | Boot: $BOOT_MODE | Net: $NET_TYPE | WD: $WD_STR | Ver: $MOD_VER"
         elif mh_running && [ "$ENGINE_MODE" != "zapret2" ]; then
             echo "MIHOMO (PID $(cat "$MH_PID" 2>/dev/null || pidof mihomo)) | Boot: $BOOT_MODE | Net: $NET_TYPE | WD: $WD_STR | Ver: $MOD_VER"
         elif z2_running; then

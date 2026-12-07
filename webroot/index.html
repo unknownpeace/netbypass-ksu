@@ -457,7 +457,7 @@ function setBusy(state, allowStopTest = false) {
 }
 
 function updateMihomoButtons() {
-  const mhOn = (curMode === "mihomo" || curMode === "hybrid" || curMode === "vkturn");
+  const mhOn = (curMode === "mihomo" || curMode === "hybrid");
   const openBtn = document.getElementById("openUiBtn");
   const relBtn = document.getElementById("reloadSubBtn");
   if (openBtn) openBtn.disabled = busy || !mhOn;
@@ -485,7 +485,7 @@ function showMsg(text, type = "") {
 }
 
 function getActionLabel(arg) {
-  if (arg === "vkturn") return "Устанавливаю туннель через VK-Звонок (TURN + Mihomo)...";
+  if (arg === "vkturn") return "Запускаю чистый VK-Звонок (TURN + TUN, без Mihomo и Zapret2)...";
   if (arg === "hybrid") return "Устанавливаю связь с пришельцами (Гибрид Z2 + Mihomo)...";
   if (arg === "mihomo") return "Открываю гиперпространственный тоннель Mihomo...";
   if (arg === "zapret2") return "Заряжаю DPI-десинхронизатор Zapret2...";
@@ -602,7 +602,7 @@ async function refresh() {
     curMode = "vkturn";
     badge.innerHTML = '<span class="dot"></span>VK-ЗВОНОК';
     badge.className = "badge on";
-    document.getElementById("info").textContent = `Туннель VK-TURN (9 воркеров) активен`;
+    document.getElementById("info").textContent = `Чистый TURN + vktun0 (Mihomo и Zapret2 выкл.)`;
   } else if (txt.startsWith("MIHOMO")) {
     curMode = "mihomo";
     badge.innerHTML = '<span class="dot"></span>MIHOMO';
