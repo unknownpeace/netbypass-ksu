@@ -21,7 +21,7 @@ jobs:
         run: |
           mkdir -p build/bin build/config/ui build/zapret2
           cp -r action.sh customize.sh module.prop service.sh uninstall.sh update.sh META-INF scripts webroot build/
-          cp config/config.template.yaml config/config.dns.yaml config/zapret2.conf config/test_domains.conf build/config/
+          cp config/config.template.yaml config/zapret2.conf config/test_domains.conf build/config/
 
           MH_TAG=$(curl -fsSL https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
           curl -fsSL "https://github.com/MetaCubeX/mihomo/releases/download/${MH_TAG}/mihomo-android-arm64-v8-${MH_TAG}.gz" | gzip -dc > build/bin/mihomo
