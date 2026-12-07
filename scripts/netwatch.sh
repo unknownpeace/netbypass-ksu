@@ -12,7 +12,7 @@ trap '[ -n "$_SLP" ] && kill "$_SLP" 2>/dev/null || true; IFS= read -r _np < "$N
 wifi_active && LAST="wifi" || LAST="mobile"
 
 while true; do
-    sleep 12 &
+    sleep 30 &
     _SLP=$!
     wait "$_SLP" 2>/dev/null || true
     _SLP=""

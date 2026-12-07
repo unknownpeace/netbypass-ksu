@@ -1,6 +1,6 @@
 #!/system/bin/sh
 MOD_VER=$(sed -n 's/^version=//p' "$MODPATH/module.prop" 2>/dev/null)
-ui_print "- Installing NetBypass KSU ${MOD_VER:-v2.1} (Mihomo + Zapret2 + Hybrid)..."
+ui_print "- Installing NetBypass KSU ${MOD_VER:-v2.2} (Mihomo + Zapret2 + Hybrid)..."
 ARCH=$(uname -m 2>/dev/null)
 case "$ARCH" in
     aarch64|arm64) ;;

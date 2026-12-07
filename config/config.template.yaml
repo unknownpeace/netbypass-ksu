@@ -13,15 +13,14 @@ ipv6: false
 unified-delay: true
 tcp-concurrent: true
 find-process-mode: off
-geodata-loader: memconservative
-keep-alive-interval: 30
+keep-alive-interval: 60
 
 auto-detect-interface: true
 routing-mark: 536870912
 
 profile:
   store-selected: true
-  store-fake-ip: true
+  store-fake-ip: false
 
 sniffer:
   enable: true
@@ -104,11 +103,12 @@ proxy-providers:
   main-sub:
     type: http
     url: "__SUB_URL__"
-    interval: 3600
+    interval: 21600
     health-check:
       enable: true
+      lazy: true
       url: https://www.gstatic.com/generate_204
-      interval: 300
+      interval: 1800
     override:
       udp: true
 
@@ -132,7 +132,7 @@ proxy-groups:
     use:
       - main-sub
     url: https://www.gstatic.com/generate_204
-    interval: 180
+    interval: 600
     tolerance: 50
     timeout: 2000
     lazy: true
@@ -143,7 +143,7 @@ proxy-groups:
     use:
       - main-sub
     url: https://www.gstatic.com/generate_204
-    interval: 180
+    interval: 600
     tolerance: 50
     timeout: 2000
     lazy: true
@@ -154,7 +154,7 @@ proxy-groups:
     use:
       - main-sub
     url: https://www.gstatic.com/generate_204
-    interval: 180
+    interval: 600
     tolerance: 50
     timeout: 2000
     lazy: true
@@ -165,7 +165,7 @@ proxy-groups:
     use:
       - main-sub
     url: https://www.gstatic.com/generate_204
-    interval: 180
+    interval: 600
     tolerance: 50
     timeout: 2000
     lazy: true
@@ -213,106 +213,106 @@ rule-providers:
     behavior: domain
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/private.mrs
-    interval: 86400
+    interval: 259200
   geoip-private:
     type: http
     behavior: ipcidr
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/private.mrs
-    interval: 86400
+    interval: 259200
   hagezi-ultimate:
     type: http
     behavior: domain
     format: mrs
     url: https://cdn.jsdelivr.net/gh/MiHomoer/MiHomo-Hagezi@release/HageziUltimate.mrs
-    interval: 86400
+    interval: 259200
   ai-services:
     type: http
     behavior: domain
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/category-ai-!cn.mrs
-    interval: 86400
+    interval: 259200
   youtube:
     type: http
     behavior: domain
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/youtube.mrs
-    interval: 86400
+    interval: 259200
   twitch:
     type: http
     behavior: domain
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/twitch.mrs
-    interval: 86400
+    interval: 259200
   google:
     type: http
     behavior: domain
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/google.mrs
-    interval: 86400
+    interval: 259200
   telegram-domain:
     type: http
     behavior: domain
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/telegram.mrs
-    interval: 86400
+    interval: 259200
   telegram-ip:
     type: http
     behavior: ipcidr
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/telegram.mrs
-    interval: 86400
+    interval: 259200
   whatsapp:
     type: http
     behavior: domain
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/whatsapp.mrs
-    interval: 86400
+    interval: 259200
   discord:
     type: http
     behavior: domain
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/discord.mrs
-    interval: 86400
+    interval: 259200
   roblox:
     type: http
     behavior: domain
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/roblox.mrs
-    interval: 86400
+    interval: 259200
   russia-inside:
     type: http
     behavior: domain
     format: mrs
     url: https://github.com/itdoginfo/allow-domains/releases/latest/download/russia_inside_domain.mrs
-    interval: 86400
+    interval: 259200
   geosite-ru:
     type: http
     behavior: domain
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/category-ru.mrs
-    interval: 86400
+    interval: 259200
   geoip-for-ru:
     type: http
     behavior: ipcidr
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/ru.mrs
-    interval: 86400
+    interval: 259200
 
 rules:
   - RULE-SET,geoip-private,DIRECT,no-resolve
   - RULE-SET,geosite-private,DIRECT
   - RULE-SET,hagezi-ultimate,🛡 Фильтр
   - RULE-SET,ai-services,🤖 ИИ
-  - AND,((RULE-SET,youtube),(NETWORK,udp),(DST-PORT,443)),REJECT-DROP
+  - AND,((NETWORK,udp),(DST-PORT,443),(RULE-SET,youtube)),REJECT-DROP
   - RULE-SET,youtube,📺 Видео
-  - AND,((RULE-SET,twitch),(NETWORK,udp),(DST-PORT,443)),REJECT-DROP
+  - AND,((NETWORK,udp),(DST-PORT,443),(RULE-SET,twitch)),REJECT-DROP
   - RULE-SET,twitch,📺 Видео
   - RULE-SET,google,🌍 Мир
   - RULE-SET,telegram-domain,🌍 Мир
   - RULE-SET,telegram-ip,🌍 Мир,no-resolve
   - RULE-SET,whatsapp,🌍 Мир
-  - AND,((RULE-SET,discord),(NETWORK,udp),(DST-PORT,443)),REJECT-DROP
+  - AND,((NETWORK,udp),(DST-PORT,443),(RULE-SET,discord)),REJECT-DROP
   - RULE-SET,discord,🌍 Мир
   - DOMAIN-SUFFIX,anilibria.top,🌍 Мир
   - DOMAIN-SUFFIX,aniliberty.top,🌍 Мир

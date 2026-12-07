@@ -80,6 +80,9 @@ set_conf() {
     else
         LINE="$KEY=$VAL"
     fi
+    if [ -f "$CONF" ] && grep -qxF "$LINE" "$CONF" 2>/dev/null; then
+        return 0
+    fi
     grep -v "^$KEY=" "$CONF" 2>/dev/null > "$CONF.tmp.$$" || : > "$CONF.tmp.$$"
     printf '%s\n' "$LINE" >> "$CONF.tmp.$$"
     mv -f "$CONF.tmp.$$" "$CONF"
@@ -362,7 +365,7 @@ start_z2_core() {
 
     ARGFILE="$RUN_DIR/nfqws2.args"
     preset_argv "$PRESET_PATH" > "$ARGFILE"
-    set -- --qnum="$QNUM" --fwmark="$FWMARK" --uid="$NFQWS_UID"
+    set -- --qnum="$QNUM" --fwmark="$FWMARK" --uid="$NFQWS_UID" --lua-gc=60 --ctrack-timeouts=60:300:60:60
     n_opts=0
     while IFS= read -r line; do
         [ -n "$line" ] || continue
@@ -535,7 +538,7 @@ case "$1" in
         WD_STR="Off"
         wd_running && WD_STR="On"
         MOD_VER=$(sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null)
-        MOD_VER="${MOD_VER:-v2.1}"
+        MOD_VER="${MOD_VER:-v2.2}"
         _DOH_STR="$Z2_DOH"
         if [ "$ENGINE_MODE" = "hybrid" ] && mh_running && z2_running; then
             echo "HYBRID (MH=$(cat "$MH_PID" 2>/dev/null || pidof mihomo) Z2=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2)) | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | WD: $WD_STR | Ver: $MOD_VER"
@@ -703,7 +706,7 @@ case "$1" in
         DIAG_OUT="/sdcard/Download/netbypass_diag.txt"
         MOD_VER=$(sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null)
         _diag_dump() {
-            echo "=== NetBypass KSU ${MOD_VER:-v2.1} Diagnostics ($(date)) ==="
+            echo "=== NetBypass KSU ${MOD_VER:-v2.2} Diagnostics ($(date)) ==="
             echo "Device: $(getprop ro.product.manufacturer) $(getprop ro.product.model) | Android $(getprop ro.build.version.release) | $(uname -r) ($(uname -m))"
             echo "Status: $(sh "$0" status 2>&1)"
             echo "Sub saved: $([ -s "$SUB_FILE" ] && echo YES || echo NO)"
@@ -753,7 +756,7 @@ case "$1" in
         PRESET_PATH="$Z2_DIR/presets/$NEW_P"
         ARGFILE="$RUN_DIR/nfqws2.args"
         preset_argv "$PRESET_PATH" > "$ARGFILE"
-        set -- --qnum="$QNUM" --fwmark="$FWMARK" --uid="$NFQWS_UID"
+        set -- --qnum="$QNUM" --fwmark="$FWMARK" --uid="$NFQWS_UID" --lua-gc=60 --ctrack-timeouts=60:300:60:60
         n_opts=0
         while IFS= read -r line; do
             [ -n "$line" ] || continue
@@ -827,7 +830,7 @@ case "$1" in
         [ -s "$TMP_P" ] || { rm -f "$TMP_P"; echo "[ERR] Ошибка декодирования или пустой файл"; exit 1; }
         ARGFILE="$RUN_DIR/custom_dry.args.$$"
         preset_argv "$TMP_P" > "$ARGFILE"
-        set -- --qnum="$QNUM" --fwmark="$FWMARK" --uid="$NFQWS_UID"
+        set -- --qnum="$QNUM" --fwmark="$FWMARK" --uid="$NFQWS_UID" --lua-gc=60 --ctrack-timeouts=60:300:60:60
         n_opts=0
         while IFS= read -r line; do
             [ -n "$line" ] || continue

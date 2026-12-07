@@ -28,8 +28,9 @@ ensure_tether_fw() {
     fi
 }
 
+_ROT_CNT=0
 while true; do
-    sleep 15 &
+    sleep 60 &
     _SLP=$!
     wait "$_SLP" 2>/dev/null || true
     _SLP=""
@@ -45,9 +46,13 @@ while true; do
     [ "$WATCHDOG" = 1 ] || exit 0
     [ "$ENGINE_MODE" = "none" ] && continue
 
-    rotate_log "$LOG" 204800
-    rotate_log "$MH_LOG" 262144
-    rotate_log "$Z2_LOG" 262144
+    _ROT_CNT=$((_ROT_CNT + 1))
+    if [ "$_ROT_CNT" -ge 10 ]; then
+        _ROT_CNT=0
+        rotate_log "$LOG" 204800
+        rotate_log "$MH_LOG" 262144
+        rotate_log "$Z2_LOG" 262144
+    fi
 
     case "$ENGINE_MODE" in
         mihomo)

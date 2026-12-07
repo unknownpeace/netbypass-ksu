@@ -99,16 +99,13 @@ tether_start() {
     done
     [ -n "$TUN_TBL" ] || TUN_TBL=2022
 
-    TETHER_IFACES="ap0 ap1 ap_br_wlan0 ap_br_wlan1 ap_br_wlan2 swlan0 swlan1 softap0 wlan1 wlan2 rndis0 rndis1 rndis2 ncm0 usb0 usb1 eth0 bt-pan"
+    TETHER_IFACES=""
     for p in /sys/class/net/*; do
         [ -e "$p" ] || continue
         _if="${p##*/}"
         case "$_if" in
-            ap*|swlan*|softap*|rndis*|ncm*|usb*|eth*|bt-pan)
-                case " $TETHER_IFACES " in
-                    *" $_if "*) ;;
-                    *) TETHER_IFACES="$TETHER_IFACES $_if" ;;
-                esac
+            ap*|swlan*|softap*|rndis*|ncm*|usb*|eth*|bt-pan|wlan[1-9]*)
+                TETHER_IFACES="$TETHER_IFACES $_if"
                 ;;
         esac
     done
@@ -155,15 +152,6 @@ tether_start() {
         ip6tables $IPT_WAIT -A MH_BLOCK6 -j REJECT --reject-with icmp6-adm-prohibited 2>/dev/null || ip6tables $IPT_WAIT -A MH_BLOCK6 -j DROP 2>/dev/null || true
         while ip6tables $IPT_WAIT -D OUTPUT -j MH_BLOCK6 2>/dev/null; do :; done
         ip6tables $IPT_WAIT -I OUTPUT -j MH_BLOCK6 2>/dev/null || true
-
-        ip6tables $IPT_WAIT -N Z2_DNS6 2>/dev/null || true
-        ip6tables $IPT_WAIT -F Z2_DNS6 2>/dev/null || true
-        ip6tables $IPT_WAIT -A Z2_DNS6 -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN 2>/dev/null || true
-        ip6tables $IPT_WAIT -A Z2_DNS6 -p udp --dport 53 -j REJECT 2>/dev/null || true
-        ip6tables $IPT_WAIT -A Z2_DNS6 -p tcp --dport 53 -j REJECT 2>/dev/null || true
-        ip6tables $IPT_WAIT -A Z2_DNS6 -p tcp --dport 853 -j REJECT 2>/dev/null || true
-        while ip6tables $IPT_WAIT -D OUTPUT -j Z2_DNS6 2>/dev/null; do :; done
-        ip6tables $IPT_WAIT -I OUTPUT -j Z2_DNS6 2>/dev/null || true
     fi
 }
 
@@ -311,6 +299,9 @@ case "$1" in
         ipt_clear_one iptables
         ipt_clear_one ip6tables
         dns_stop
+        if command -v settings >/dev/null 2>&1; then
+            [ "$(settings get global tether_offload_disabled 2>/dev/null)" = "1" ] && settings put global tether_offload_disabled 0 >/dev/null 2>&1 || true
+        fi
         ;;
     dns-start)
         dns_start || exit 1
