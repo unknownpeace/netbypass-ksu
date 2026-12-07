@@ -15,7 +15,7 @@ sleep 5
 BOOT_MODE=none
 [ -f "$CONF" ] && . "$CONF"
 case "$BOOT_MODE" in
-    mihomo|zapret2|hybrid)
+    mihomo|zapret2|hybrid|vkturn)
         sh "$MODDIR/action.sh" "$BOOT_MODE" >"$RUN_DIR/service.log" 2>&1
         ;;
     *)

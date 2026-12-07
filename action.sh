@@ -118,13 +118,19 @@ resolve_preset() {
 }
 
 render_mh_cfg() {
+    _vk_only=0
+    [ "$1" = "vk_only" ] && _vk_only=1
     [ -f "$TPL" ] || { echo "[ERR] Missing $TPL"; return 1; }
     SUB_URL=""
-    [ -f "$SUB_FILE" ] && SUB_URL=$(tr -d '\r\n' < "$SUB_FILE" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
     HAS_NODES=0
-    if [ -s "$NODES_FILE" ] && grep -qE '^[a-zA-Z0-9+.-]+://' "$NODES_FILE" 2>/dev/null; then
-        grep -E '^[a-zA-Z0-9+.-]+://' "$NODES_FILE" | tr -d '\r' > "$NODES_CFG"
-        [ -s "$NODES_CFG" ] && HAS_NODES=1
+    if [ "$_vk_only" = 0 ]; then
+        [ -f "$SUB_FILE" ] && SUB_URL=$(tr -d '\r\n' < "$SUB_FILE" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+        if [ -s "$NODES_FILE" ] && grep -qE '^[a-zA-Z0-9+.-]+://' "$NODES_FILE" 2>/dev/null; then
+            grep -E '^[a-zA-Z0-9+.-]+://' "$NODES_FILE" | tr -d '\r' > "$NODES_CFG"
+            [ -s "$NODES_CFG" ] && HAS_NODES=1
+        else
+            rm -f "$NODES_CFG"
+        fi
     else
         rm -f "$NODES_CFG"
     fi
@@ -132,6 +138,10 @@ render_mh_cfg() {
     [ -f "$VK_CONF" ] && . "$VK_CONF"
     HAS_VK=0
     [ "$VK_ENABLED" = 1 ] && [ -n "$VK_PEER" ] && [ -n "$VK_PASS" ] && [ -x "$VK_BIN" ] && HAS_VK=1
+    if [ "$_vk_only" = 1 ] && [ "$HAS_VK" = 0 ]; then
+        echo "[ERR] Сначала настройте и сохраните VK-TURN!"
+        return 1
+    fi
     if [ -z "$SUB_URL" ] && [ "$HAS_NODES" = 0 ] && [ "$HAS_VK" = 0 ]; then
         echo "[ERR] Не заданы ни подписка, ни свои ноды, ни VK-TURN!"
         return 1
@@ -139,8 +149,8 @@ render_mh_cfg() {
     ESC_URL=$(printf '%s' "$SUB_URL" | sed 's/[&|\\]/\\&/g')
     SUB_HOST=""
     [ -n "$SUB_URL" ] && SUB_HOST=$(printf '%s' "$SUB_URL" | sed -nE 's|^https?://([^/:]*).*|\1|p')
-    sed "s|__SUB_URL__|$ESC_URL|g" "$TPL" | awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" -v has_vk="$HAS_VK" -v vk_port="$VK_SOCKS_PORT" '
-    BEGIN { in_main = 0; in_use = 0 }
+    sed "s|__SUB_URL__|$ESC_URL|g" "$TPL" | awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" -v has_vk="$HAS_VK" -v vk_port="$VK_SOCKS_PORT" -v vk_only="$_vk_only" '
+    BEGIN { in_main = 0; in_use = 0; cur_grp = ""; saw_proxies = 0 }
     has_sub == 0 && has_nodes == 0 && $0 == "proxy-providers:" {
         in_main = 2; next
     }
@@ -175,33 +185,39 @@ render_mh_cfg() {
         print "    udp: false"
         print ""
     }
+    $0 ~ /^  - name:/ {
+        cur_grp = $0
+        saw_proxies = 0
+        print
+        next
+    }
+    $0 ~ /^rule-providers:/ {
+        cur_grp = ""
+        saw_proxies = 0
+    }
+    $0 == "    proxies:" {
+        saw_proxies = 1
+        print
+        if (has_vk == 1 && cur_grp !~ /Фильтр/) {
+            print "      - \"📞 VK-TURN\""
+        }
+        next
+    }
     $0 == "      - main-sub" {
         if (has_sub == 1) print "      - main-sub"
         if (has_nodes == 1) print "      - custom-nodes"
         next
     }
     has_sub == 0 && has_nodes == 0 && $0 == "    use:" {
-        print "    proxies:"
-        print "      - \"📞 VK-TURN\""
+        if (saw_proxies == 0) {
+            print "    proxies:"
+            print "      - \"📞 VK-TURN\""
+        }
         in_use = 1; next
     }
     in_use == 1 {
         if ($0 ~ /^      - /) { next }
         in_use = 0
-    }
-    has_vk == 1 && (has_sub == 1 || has_nodes == 1) && ($0 == "  - name: \"🌍 Мир\"" || $0 == "  - name: \"🤖 ИИ\"" || $0 == "  - name: \"🎮 Игры\"" || $0 == "  - name: \"⚡ Auto-Best\"") {
-        print
-        getline; print
-        getline
-        if ($0 ~ /^    proxies:/) {
-            print
-            print "      - \"📞 VK-TURN\""
-        } else {
-            print "    proxies:"
-            print "      - \"📞 VK-TURN\""
-            print
-        }
-        next
     }
     { print }
     ' > "$RUNTIME_CFG"
@@ -418,6 +434,42 @@ start_mh() {
     fi
 }
 
+start_vk_mode() {
+    FROM_WD=0
+    [ "$1" = "--from-wd" ] && FROM_WD=1
+    [ "$FROM_WD" = 0 ] && stop_wd
+    stop_z2
+    stop_mh
+    set_conf ENGINE_MODE none 0
+    ENGINE_MODE=none
+    rotate_log "$MH_LOG" 262144
+    render_mh_cfg vk_only || return 1
+    echo "Checking VK-TURN Mihomo config..."
+    if ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
+        echo "[ERR] Mihomo config check failed:"
+        cat "$MH_LOG"
+        return 1
+    fi
+    echo "Starting VK-Звонок (TURN + Mihomo)..."
+    start_vk
+    nohup "$MH_BIN" -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1 </dev/null &
+    _pid=$!
+    echo "$_pid" > "$MH_PID"
+    escape_cgroup "$_pid"
+    if wait_mh_up "$_pid"; then
+        sh "$FW" tether-start >/dev/null 2>&1 || true
+        set_conf ENGINE_MODE vkturn 0
+        ENGINE_MODE=vkturn
+        start_wd
+        echo "[OK] VK-Звонок RUNNING (MH=$_pid) | http://127.0.0.1:9090/ui"
+    else
+        echo "[ERR] Mihomo exited early:"
+        tail -n 20 "$MH_LOG"
+        rm -f "$MH_PID"
+        return 1
+    fi
+}
+
 preset_argv() {
     group_filled=0
     pending_new=0
@@ -607,6 +659,17 @@ case "$1" in
         done
         start_hybrid "$@"
         ;;
+    vkturn)
+        shift
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        [ -f "$CONF" ] && . "$CONF"
+        for _a in "$@"; do
+            if [ "$_a" = "--from-wd" ] || [ "$_a" = "--from-netwatch" ]; then
+                [ "$ENGINE_MODE" != "vkturn" ] && exit 0
+            fi
+        done
+        start_vk_mode "$@"
+        ;;
     stop)
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         stop_all
@@ -620,6 +683,8 @@ case "$1" in
         _DOH_STR="$Z2_DOH"
         if [ "$ENGINE_MODE" = "hybrid" ] && mh_running && z2_running; then
             echo "HYBRID (MH=$(cat "$MH_PID" 2>/dev/null || pidof mihomo) Z2=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2)) | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | WD: $WD_STR | Ver: $MOD_VER"
+        elif [ "$ENGINE_MODE" = "vkturn" ] && mh_running; then
+            echo "VKTURN (VK=$(pidof vkturn 2>/dev/null | awk '{print $1}') MH=$(cat "$MH_PID" 2>/dev/null || pidof mihomo)) | Boot: $BOOT_MODE | Net: $NET_TYPE | WD: $WD_STR | Ver: $MOD_VER"
         elif mh_running && [ "$ENGINE_MODE" != "zapret2" ]; then
             echo "MIHOMO (PID $(cat "$MH_PID" 2>/dev/null || pidof mihomo)) | Boot: $BOOT_MODE | Net: $NET_TYPE | WD: $WD_STR | Ver: $MOD_VER"
         elif z2_running; then
@@ -741,7 +806,8 @@ EOF
             exit 1
         fi
         echo "[OK] VK-TURN сохранён ($VK_AUTH_MODE, peer=$_peer)"
-        if [ "$ENGINE_MODE" = "hybrid" ]; then start_hybrid
+        if [ "$ENGINE_MODE" = "vkturn" ]; then start_vk_mode
+        elif [ "$ENGINE_MODE" = "hybrid" ]; then start_hybrid
         elif mh_running && [ "$ENGINE_MODE" != "zapret2" ]; then start_mh
         fi
         ;;
@@ -749,6 +815,11 @@ EOF
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         rm -f "$VK_CONF"
         stop_vk
+        if [ "$ENGINE_MODE" = "vkturn" ]; then
+            stop_all >/dev/null 2>&1 || true
+            echo "[OK] VK-TURN отключён (режим VK-Звонок остановлен)"
+            exit 0
+        fi
         if [ ! -s "$SUB_FILE" ] && [ ! -s "$NODES_FILE" ]; then
             if [ "$ENGINE_MODE" = "hybrid" ]; then
                 echo "[OK] VK-TURN отключён (переключаюсь на Zapret2)"
@@ -1119,12 +1190,12 @@ EOF
         ;;
     boot)
         case "$2" in
-            none|mihomo|zapret2|hybrid)
+            none|mihomo|zapret2|hybrid|vkturn)
                 acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
                 set_conf BOOT_MODE "$2" 0
                 echo "[OK] Автозапуск: $2"
                 ;;
-            *) echo "Usage: $0 boot {none|mihomo|zapret2|hybrid}"; exit 1 ;;
+            *) echo "Usage: $0 boot {none|mihomo|zapret2|hybrid|vkturn}"; exit 1 ;;
         esac
         ;;
     test)

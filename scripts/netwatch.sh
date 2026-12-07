@@ -31,6 +31,7 @@ while true; do
         case "$ENGINE_MODE" in
             hybrid)  sh "$ACT" hybrid --from-netwatch >> "$OUT" 2>&1 ;;
             zapret2) sh "$ACT" zapret2 --from-netwatch >> "$OUT" 2>&1 ;;
+            vkturn)  sh "$ACT" vkturn --from-netwatch >> "$OUT" 2>&1 ;;
         esac
     fi
 done

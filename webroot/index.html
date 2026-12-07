@@ -256,8 +256,9 @@
       <button id="btn_mihomo" onclick="startMode('mihomo', this)"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>Mihomo</button>
       <button id="btn_zapret2" onclick="startMode('zapret2', this)"><svg class="ico" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>Zapret2</button>
       <button id="btn_hybrid" class="hybrid" onclick="startMode('hybrid', this)"><svg class="ico" viewBox="0 0 24 24"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M8.6 15.4l6.8-6.8"/></svg>Гибрид</button>
-      <button id="btn_stop" class="danger" onclick="runAct('stop', 45000, this)"><svg class="ico" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Стоп</button>
+      <button id="btn_vkturn" onclick="startMode('vkturn', this)"><svg class="ico" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>VK-Звонок</button>
     </div>
+    <button id="btn_stop" class="danger" style="width:100%;margin-bottom:8px;" onclick="runAct('stop', 45000, this)"><svg class="ico" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Стоп</button>
     <div class="row">
       <button id="openUiBtn" class="slim" onclick="openUI(this)"><svg class="ico" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>Панель Zashboard</button>
       <button id="reloadSubBtn" class="slim" onclick="reloadSub(this)"><svg class="ico" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>Обновить узлы</button>
@@ -291,6 +292,7 @@
       <button id="boot_mihomo" class="seg-btn" onclick="runAct('boot mihomo', 45000, this)">Mihomo</button>
       <button id="boot_zapret2" class="seg-btn" onclick="runAct('boot zapret2', 45000, this)">Zapret2</button>
       <button id="boot_hybrid" class="seg-btn" onclick="runAct('boot hybrid', 45000, this)">Гибрид</button>
+      <button id="boot_vkturn" class="seg-btn" onclick="runAct('boot vkturn', 45000, this)">VK</button>
     </div>
   </section>
 
@@ -455,7 +457,7 @@ function setBusy(state, allowStopTest = false) {
 }
 
 function updateMihomoButtons() {
-  const mhOn = (curMode === "mihomo" || curMode === "hybrid");
+  const mhOn = (curMode === "mihomo" || curMode === "hybrid" || curMode === "vkturn");
   const openBtn = document.getElementById("openUiBtn");
   const relBtn = document.getElementById("reloadSubBtn");
   if (openBtn) openBtn.disabled = busy || !mhOn;
@@ -483,6 +485,7 @@ function showMsg(text, type = "") {
 }
 
 function getActionLabel(arg) {
+  if (arg === "vkturn") return "Устанавливаю туннель через VK-Звонок (TURN + Mihomo)...";
   if (arg === "hybrid") return "Устанавливаю связь с пришельцами (Гибрид Z2 + Mihomo)...";
   if (arg === "mihomo") return "Открываю гиперпространственный тоннель Mihomo...";
   if (arg === "zapret2") return "Заряжаю DPI-десинхронизатор Zapret2...";
@@ -595,6 +598,11 @@ async function refresh() {
     badge.innerHTML = '<span class="dot"></span>ГИБРИД';
     badge.className = "badge hyb";
     document.getElementById("info").textContent = `Профиль: ${preStr}`;
+  } else if (txt.startsWith("VKTURN")) {
+    curMode = "vkturn";
+    badge.innerHTML = '<span class="dot"></span>VK-ЗВОНОК';
+    badge.className = "badge on";
+    document.getElementById("info").textContent = `Туннель VK-TURN (9 воркеров) активен`;
   } else if (txt.startsWith("MIHOMO")) {
     curMode = "mihomo";
     badge.innerHTML = '<span class="dot"></span>MIHOMO';
@@ -615,6 +623,7 @@ async function refresh() {
   document.getElementById("btn_mihomo").classList.toggle("active", curMode === "mihomo");
   document.getElementById("btn_zapret2").classList.toggle("active", curMode === "zapret2");
   document.getElementById("btn_hybrid").classList.toggle("active", curMode === "hybrid");
+  document.getElementById("btn_vkturn").classList.toggle("active", curMode === "vkturn");
   document.getElementById("btn_stop").classList.toggle("active", curMode === "none");
   const stopTestBtn = document.getElementById("stopTestBtn");
   if (stopTestBtn) stopTestBtn.disabled = !testing;
@@ -622,7 +631,7 @@ async function refresh() {
 
   const bootM = txt.match(/Boot:\s*(\S+)/);
   const bMode = bootM ? bootM[1] : "none";
-  ["none", "mihomo", "zapret2", "hybrid"].forEach(m => {
+  ["none", "mihomo", "zapret2", "hybrid", "vkturn"].forEach(m => {
     const el = document.getElementById("boot_" + m);
     if (el) el.classList.toggle("active", m === bMode);
   });
@@ -675,6 +684,14 @@ function clearSub() {
 
 async function startMode(mode, btnEl) {
   if (busy) return;
+  if (mode === "vkturn" && !hasVk) {
+    const errTxt = "Сначала настройте и сохраните VK-TURN (qwdtt://) ниже.";
+    showMsg(errTxt, "err");
+    setOut("[!] " + errTxt);
+    const det = document.getElementById("vkTurnDetails");
+    if (det) det.open = true;
+    return;
+  }
   if ((mode === "mihomo" || mode === "hybrid") && !hasSub && !hasNodes && !hasVk) {
     const errTxt = "Сначала добавьте подписку, свои ноды или VK-TURN.";
     showMsg(errTxt, "err");

@@ -77,5 +77,13 @@ while true; do
                 ensure_tether_fw tether
             fi
             ;;
+        vkturn)
+            if { ! alive_pid "$MH_PID" mihomo && ! pidof mihomo >/dev/null 2>&1; } || ! pidof vkturn >/dev/null 2>&1; then
+                echo "$(date): [WD] vkturn engine down, restarting..." >> "$LOG"
+                sh "$ACT" vkturn --from-wd >> "$LOG" 2>&1
+            else
+                ensure_tether_fw tether
+            fi
+            ;;
     esac
 done
