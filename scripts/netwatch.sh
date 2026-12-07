@@ -11,8 +11,11 @@ trap '[ -n "$_SLP" ] && kill "$_SLP" 2>/dev/null || true; IFS= read -r _np < "$N
 
 wifi_active && LAST="wifi" || LAST="mobile"
 
+_FIRST=1
 while true; do
-    sleep 30 &
+    _D=30
+    [ "$_FIRST" = 1 ] && { _D=8; _FIRST=0; }
+    sleep "$_D" &
     _SLP=$!
     wait "$_SLP" 2>/dev/null || true
     _SLP=""
@@ -39,5 +42,10 @@ while true; do
             hybrid)  sh "$ACT" hybrid --from-netwatch >> "$OUT" 2>&1 ;;
             zapret2) sh "$ACT" zapret2 --from-netwatch >> "$OUT" 2>&1 ;;
         esac
+    elif [ "$ENGINE_MODE" = "hybrid" ] || [ "$ENGINE_MODE" = "zapret2" ]; then
+        ip rule list 2>/dev/null | grep -q '^5000:' || sh "$MODDIR/scripts/firewall.sh" fwmark-sync >/dev/null 2>&1 || true
+    fi
+    if [ "$ENGINE_MODE" = "hybrid" ] || [ "$ENGINE_MODE" = "mihomo" ]; then
+        ip rule list 2>/dev/null | grep -q '^5100:' || sh "$MODDIR/scripts/firewall.sh" tether-start >/dev/null 2>&1 || true
     fi
 done

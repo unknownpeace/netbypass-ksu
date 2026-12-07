@@ -11,7 +11,14 @@ rm -rf "$RUN_DIR/action.lock"
 while [ "$(getprop sys.boot_completed)" != "1" ]; do
     sleep 2
 done
-sleep 5
+sleep 3
+
+_nw=0
+while [ "$_nw" -lt 20 ]; do
+    ip route show table all 2>/dev/null | awk '/^default / && $0 !~ /dev (MetaTun|tun|dummy)/ {f=1; exit} END{exit !f}' && break
+    _nw=$((_nw + 1))
+    sleep 1
+done
 
 BOOT_MODE=none
 [ -f "$CONF" ] && . "$CONF"
