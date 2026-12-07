@@ -282,6 +282,13 @@
       </div>
       <div id="wdLbl" class="tog-lbl">Авто-рестарт: ...</div>
     </div>
+    <div id="vkDialerCard" class="tog-card" style="grid-column:1 / -1;" onclick="toggleVkDialer()">
+      <div class="tog-top">
+        <svg class="tog-ico" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+        <div class="sw-track"><div class="sw-knob"></div></div>
+      </div>
+      <div id="vkDialerLbl" class="tog-lbl">Подписка через VK-TURN: ...</div>
+    </div>
   </section>
 
   <!-- Segmented Boot Control -->
@@ -308,7 +315,7 @@
     </div>
     <details id="nodesDetails" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--hair);" ontoggle="if(this.open) loadNodesToEditor()">
       <summary>
-        <span class="sum-l" style="font-size:12px;color:var(--sub);">Свои ноды <span id="nodesCntBadge" class="ver"></span></span>
+        <span class="sum-l" style="font-size:12px;color:var(--sub);"><svg class="ico" style="width:15px;height:15px;stroke:var(--sub);fill:none;stroke-width:2;" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>Свои ноды <span id="nodesCntBadge" class="ver"></span></span>
         <svg class="sum-chev" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
       </summary>
       <textarea id="customNodesBody" rows="4" placeholder="vless://...&#10;hy2://...&#10;trojan://...&#10;ss://..." style="font-family:ui-monospace,monospace;font-size:11px;resize:vertical;"></textarea>
@@ -319,7 +326,7 @@
     </details>
     <details id="vkTurnDetails" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--hair);" ontoggle="if(this.open) loadVkToEditor()">
       <summary>
-        <span class="sum-l" style="font-size:12px;color:var(--sub);">VK-Звонок (TURN-туннель) <span id="vkBadge" class="ver"></span></span>
+        <span class="sum-l" style="font-size:12px;color:var(--sub);"><svg class="ico" style="width:15px;height:15px;stroke:var(--sub);fill:none;stroke-width:2;" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>VK-Звонок (TURN-туннель) <span id="vkBadge" class="ver"></span></span>
         <svg class="sum-chev" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
       </summary>
       <input id="vkUri" type="text" placeholder="qwdtt://config?..." />
@@ -331,10 +338,6 @@
       <div class="row">
         <button type="button" class="slim primary" onclick="saveVkTurn(this)"><svg class="ico" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>Включить VK-TURN</button>
         <button type="button" class="slim" onclick="clearVkTurn(this)"><svg class="ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>Отключить</button>
-      </div>
-      <div id="vkDialerRow" class="row" style="align-items:center;justify-content:space-between;margin-top:8px;padding-top:8px;border-top:1px solid var(--hair);cursor:pointer;" onclick="toggleVkDialer()">
-        <span style="font-size:12px;color:var(--sub);">Подписка Mihomo через VK-TURN (dialer-proxy)</span>
-        <div id="vkDialerSw" class="tog-card" style="padding:0;border:none;background:transparent;width:auto;box-shadow:none;"><div class="sw-track"><div class="sw-knob"></div></div></div>
       </div>
     </details>
   </section>
@@ -661,8 +664,10 @@ async function refresh() {
   document.getElementById("dohLbl").textContent = `DoH: ${curDoh ? "Вкл" : "Выкл"}`;
   document.getElementById("wdCard").classList.toggle("on", !!curWd);
   document.getElementById("wdLbl").textContent = `Авто-рестарт: ${curWd ? "Вкл" : "Выкл"}`;
-  const vkdSw = document.getElementById("vkDialerSw");
-  if (vkdSw) vkdSw.classList.toggle("on", !!curVkDialer);
+  const vkdCard = document.getElementById("vkDialerCard");
+  if (vkdCard) vkdCard.classList.toggle("on", !!curVkDialer);
+  const vkdLbl = document.getElementById("vkDialerLbl");
+  if (vkdLbl) vkdLbl.textContent = `Подписка через VK-TURN: ${curVkDialer ? "Вкл" : "Выкл"}`;
 
   fillSelect("wifiPreset", items, kv.WIFI_PRESET || "");
   fillSelect("mobPreset", items, kv.MOBILE_PRESET || "");
