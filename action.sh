@@ -352,20 +352,29 @@ kill_proc() {
 }
 
 stop_vk() {
+    [ -s "$RUN_DIR/vk_teams.json" ] && [ "$(wc -c < "$RUN_DIR/vk_teams.json" 2>/dev/null || echo 0)" -gt 50 ] && cp -f "$RUN_DIR/vk_teams.json" "$RUN_DIR/vk_teams.json.bak" 2>/dev/null || true
     kill_proc "$VK_PID" vkturn
     kill_proc "$HEV_PID" hev-socks5-tunnel
     sh "$FW" vk-stop >/dev/null 2>&1 || true
 }
 
 start_vk() {
-    VK_ENABLED=0; VK_PEER=""; VK_PASS=""; VK_CALL=""; VK_WORKERS=16; VK_AUTH="teams"
+    VK_ENABLED=0; VK_PEER=""; VK_PASS=""; VK_CALL=""; VK_WORKERS=16; VK_AUTH="teams"; VK_DIALER=0
     [ -f "$VK_CONF" ] && . "$VK_CONF"
     [ "$VK_ENABLED" = 1 ] && [ -n "$VK_PEER" ] && [ -n "$VK_PASS" ] && [ -x "$VK_BIN" ] || return 0
     stop_vk
     rm -f "$VK_LOG"
+    if [ -s "$RUN_DIR/vk_teams.json.bak" ] && [ "$(wc -c < "$RUN_DIR/vk_teams.json" 2>/dev/null || echo 0)" -le 50 ]; then
+        cp -f "$RUN_DIR/vk_teams.json.bak" "$RUN_DIR/vk_teams.json" 2>/dev/null || true
+    fi
     _did=$(settings get secure android_id 2>/dev/null | tr -cd 'a-zA-Z0-9')
     [ -n "$_did" ] || _did="netbypass_ksu"
-    set -- -mode socks -socks "127.0.0.1:$VK_SOCKS_PORT" -peer "$VK_PEER" -password "$VK_PASS" -n "${VK_WORKERS:-16}" -go-dns yandex -device-id "$_did"
+    _sys_dns=$(dumpsys connectivity 2>/dev/null | grep 'DnsAddresses:' | grep -v '\[ \]' | head -n 1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' | grep -vE '^(0\.0\.0\.0|127\.)' | awk '!seen[$0]++' | tr '\n' ',' | sed 's/,$//')
+    if [ -n "$_sys_dns" ]; then
+        set -- -mode socks -socks "127.0.0.1:$VK_SOCKS_PORT" -peer "$VK_PEER" -password "$VK_PASS" -n "${VK_WORKERS:-16}" -go-dns operator -dns-fallback "$_sys_dns,77.88.8.8" -device-id "$_did"
+    else
+        set -- -mode socks -socks "127.0.0.1:$VK_SOCKS_PORT" -peer "$VK_PEER" -password "$VK_PASS" -n "${VK_WORKERS:-16}" -go-dns yandex -device-id "$_did"
+    fi
     if [ "$VK_AUTH" = "teams" ] || [ -z "$VK_CALL" ]; then
         set -- "$@" -vk-auth teams -vk vkteams -teams-cache "$RUN_DIR/vk_teams.json"
     else
