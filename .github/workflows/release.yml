@@ -17,18 +17,22 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch official cores, metacubexd & zapret2 presets
+      - name: Fetch official cores, Zashboard & zapret2 presets
         run: |
           mkdir -p build/bin build/config/ui build/zapret2
           cp -r action.sh customize.sh module.prop service.sh uninstall.sh update.sh META-INF scripts webroot build/
-          cp config/config.template.yaml config/config.dns.yaml config/zapret2.conf build/config/
+          cp config/config.template.yaml config/config.dns.yaml config/zapret2.conf config/test_domains.conf build/config/
 
           MH_TAG=$(curl -fsSL https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
           curl -fsSL "https://github.com/MetaCubeX/mihomo/releases/download/${MH_TAG}/mihomo-android-arm64-v8-${MH_TAG}.gz" | gzip -dc > build/bin/mihomo
           chmod +x build/bin/mihomo
 
-          curl -fsSL "https://github.com/MetaCubeX/metacubexd/releases/latest/download/compressed-dist.tgz" | tar -xz -C build/config/ui
-          sed -i "s|defaultBackendURL: ''|defaultBackendURL: 'http://127.0.0.1:9090'|" build/config/ui/config.js || true
+          ZASH_TAG=$(curl -fsSL https://api.github.com/repos/Zephyruso/zashboard/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
+          curl -fsSL "https://github.com/Zephyruso/zashboard/releases/download/${ZASH_TAG}/dist.zip" -o /tmp/zash.zip
+          mkdir -p /tmp/zash && unzip -oq /tmp/zash.zip -d /tmp/zash
+          ZASH_ROOT=$(dirname "$(find /tmp/zash -maxdepth 3 -name index.html -type f | head -n1)")
+          cp -r "$ZASH_ROOT"/. build/config/ui/
+          printf '%s\n' "$ZASH_TAG" > build/config/ui/.version
 
           Z2_TAG=$(curl -fsSL https://api.github.com/repos/bol-van/zapret2/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
           curl -fsSL "https://github.com/bol-van/zapret2/releases/download/${Z2_TAG}/zapret2-${Z2_TAG}.tar.gz" -o /tmp/z2.tar.gz
