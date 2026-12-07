@@ -332,6 +332,10 @@
         <button type="button" class="slim primary" onclick="saveVkTurn(this)"><svg class="ico" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>Включить VK-TURN</button>
         <button type="button" class="slim" onclick="clearVkTurn(this)"><svg class="ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>Отключить</button>
       </div>
+      <div id="vkDialerRow" class="row" style="align-items:center;justify-content:space-between;margin-top:8px;padding-top:8px;border-top:1px solid var(--hair);cursor:pointer;" onclick="toggleVkDialer()">
+        <span style="font-size:12px;color:var(--sub);">Подписка Mihomo через VK-TURN (dialer-proxy)</span>
+        <div id="vkDialerSw" class="tog-card" style="padding:0;border:none;background:transparent;width:auto;box-shadow:none;"><div class="sw-track"><div class="sw-knob"></div></div></div>
+      </div>
     </details>
   </section>
 
@@ -433,6 +437,7 @@ const ACT = `sh ${MOD}/action.sh`;
 let busy = false;
 let testing = false;
 let curDoh = 1;
+let curVkDialer = 0;
 let curWd = 1;
 let curMode = "none";
 let hasSub = false;
@@ -496,7 +501,7 @@ function getActionLabel(arg) {
   if (arg.startsWith("sub ")) return "Прокладываю маршрут новой подписки...";
   if (arg.startsWith("preset-save")) return "Проверяю стратегию через --dry-run...";
   if (arg.startsWith("preset") || arg.startsWith("netpreset")) return "Перекалибрую стратегию обхода DPI...";
-  if (arg.startsWith("doh ") || arg.startsWith("watchdog ") || arg.startsWith("boot ")) return "Переключаю тумблеры бортового компьютера...";
+  if (arg.startsWith("doh ") || arg.startsWith("watchdog ") || arg.startsWith("boot ") || arg.startsWith("vkturn-dialer ")) return "Переключаю тумблеры бортового компьютера...";
   return `Выполняется: ${arg}...`;
 }
 
@@ -650,11 +655,14 @@ async function refresh() {
 
   curDoh = kv.Z2_DOH !== undefined ? parseInt(kv.Z2_DOH, 10) : 1;
   curWd = kv.WATCHDOG !== undefined ? parseInt(kv.WATCHDOG, 10) : 1;
+  curVkDialer = kv.VK_DIALER !== undefined ? parseInt(kv.VK_DIALER, 10) : 0;
 
   document.getElementById("dohCard").classList.toggle("on", !!curDoh);
   document.getElementById("dohLbl").textContent = `DoH: ${curDoh ? "Вкл" : "Выкл"}`;
   document.getElementById("wdCard").classList.toggle("on", !!curWd);
   document.getElementById("wdLbl").textContent = `Авто-рестарт: ${curWd ? "Вкл" : "Выкл"}`;
+  const vkdSw = document.getElementById("vkDialerSw");
+  if (vkdSw) vkdSw.classList.toggle("on", !!curVkDialer);
 
   fillSelect("wifiPreset", items, kv.WIFI_PRESET || "");
   fillSelect("mobPreset", items, kv.MOBILE_PRESET || "");
@@ -730,6 +738,7 @@ async function runAct(arg, timeoutMs = 45000, btnEl = null) {
 
 async function toggleDoh() { await runAct(`doh ${curDoh ? 0 : 1}`); }
 async function toggleWd() { await runAct(`watchdog ${curWd ? 0 : 1}`); }
+async function toggleVkDialer() { await runAct(`vkturn-dialer ${curVkDialer ? 0 : 1}`); }
 async function openUI(btnEl) { await runAct("open-ui", 45000, btnEl); }
 async function reloadSub(btnEl) { await runAct("reload-sub", 45000, btnEl); }
 

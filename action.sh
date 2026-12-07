@@ -138,10 +138,11 @@ render_mh_cfg() {
     else
         rm -f "$NODES_CFG"
     fi
-    VK_ENABLED=0; VK_PEER=""; VK_PASS=""; VK_CALL=""; VK_WORKERS=16; VK_AUTH="teams"
+    VK_ENABLED=0; VK_PEER=""; VK_PASS=""; VK_CALL=""; VK_WORKERS=16; VK_AUTH="teams"; VK_DIALER=0
     [ -f "$VK_CONF" ] && . "$VK_CONF"
     HAS_VK=0
     [ "$VK_ENABLED" = 1 ] && [ -n "$VK_PEER" ] && [ -n "$VK_PASS" ] && [ -x "$VK_BIN" ] && HAS_VK=1
+    [ "$HAS_VK" = 1 ] || VK_DIALER=0
     if [ "$_vk_only" = 1 ] && [ "$HAS_VK" = 0 ]; then
         echo "[ERR] Сначала настройте и сохраните VK-TURN!"
         return 1
@@ -153,7 +154,7 @@ render_mh_cfg() {
     ESC_URL=$(printf '%s' "$SUB_URL" | sed 's/[&|\\]/\\&/g')
     SUB_HOST=""
     [ -n "$SUB_URL" ] && SUB_HOST=$(printf '%s' "$SUB_URL" | sed -nE 's|^https?://([^/:]*).*|\1|p')
-    sed "s|__SUB_URL__|$ESC_URL|g" "$TPL" | awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" -v has_vk="$HAS_VK" -v vk_port="$VK_SOCKS_PORT" -v vk_only="$_vk_only" '
+    sed "s|__SUB_URL__|$ESC_URL|g" "$TPL" | awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" -v has_vk="$HAS_VK" -v vk_port="$VK_SOCKS_PORT" -v vk_only="$_vk_only" -v vk_dialer="${VK_DIALER:-0}" '
     BEGIN { in_main = 0; in_use = 0; cur_grp = ""; saw_proxies = 0 }
     has_sub == 0 && has_nodes == 0 && $0 == "proxy-providers:" {
         in_main = 2; next
@@ -168,6 +169,11 @@ render_mh_cfg() {
             print "  custom-nodes:"
             print "    type: file"
             print "    path: ./custom_nodes.txt"
+            if (has_vk == 1 && vk_dialer == 1) {
+                print "    override:"
+                print "      udp: false"
+                print "      dialer-proxy: \"📞 VK-TURN\""
+            }
         }
         next
     }
@@ -175,10 +181,25 @@ render_mh_cfg() {
         if ($0 ~ /^[^ ]/) { in_main = 0 }
         else { next }
     }
+    has_sub == 1 && has_vk == 1 && vk_dialer == 1 && $0 == "  main-sub:" {
+        print
+        print "    proxy: \"📞 VK-TURN\""
+        next
+    }
+    has_sub == 1 && has_vk == 1 && vk_dialer == 1 && $0 == "      udp: true" {
+        print "      udp: false"
+        print "      dialer-proxy: \"📞 VK-TURN\""
+        next
+    }
     has_sub == 1 && has_nodes == 1 && $0 == "proxy-groups:" {
         print "  custom-nodes:"
         print "    type: file"
         print "    path: ./custom_nodes.txt"
+        if (has_vk == 1 && vk_dialer == 1) {
+            print "    override:"
+            print "      udp: false"
+            print "      dialer-proxy: \"📞 VK-TURN\""
+        }
     }
     has_vk == 1 && $0 == "proxy-groups:" {
         print "proxies:"
@@ -225,7 +246,7 @@ render_mh_cfg() {
     }
     { print }
     ' > "$RUNTIME_CFG"
-    if [ -n "$SUB_HOST" ]; then
+    if [ -n "$SUB_HOST" ] && [ "${VK_DIALER:-0}" != 1 ]; then
         case "$SUB_HOST" in
             *[!0-9.]*) _sub_rule="  - DOMAIN,$SUB_HOST,DIRECT" ;;
             *)         _sub_rule="  - IP-CIDR,$SUB_HOST/32,DIRECT,no-resolve" ;;
@@ -832,6 +853,8 @@ case "$1" in
             echo "[ERR] Укажите ссылку на звонок VK (или выберите режим VK Teams)"
             exit 1
         fi
+        VK_DIALER=0
+        [ -f "$VK_CONF" ] && . "$VK_CONF"
         cat > "$VK_CONF" << EOF
 VK_ENABLED=1
 VK_PEER="$_peer"
@@ -840,6 +863,7 @@ VK_WORKERS="$_workers"
 VK_AUTH="$VK_AUTH_MODE"
 VK_CALL="$_call"
 VK_RAW_URI="$_uri"
+VK_DIALER="${VK_DIALER:-0}"
 EOF
         chmod 600 "$VK_CONF" 2>/dev/null || true
         if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
@@ -851,6 +875,33 @@ EOF
         if [ "$ENGINE_MODE" = "vkturn" ]; then start_vk_mode
         elif [ "$ENGINE_MODE" = "hybrid" ]; then start_hybrid
         elif mh_running && [ "$ENGINE_MODE" != "zapret2" ]; then start_mh
+        fi
+        ;;
+    vkturn-dialer)
+        NEW_D="$2"
+        case "$NEW_D" in 0|1) ;; *) echo "Usage: $0 vkturn-dialer {0|1}"; exit 1 ;; esac
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        [ -f "$VK_CONF" ] || { echo "[ERR] Сначала настройте VK-TURN (qwdtt://)"; exit 1; }
+        cp -f "$VK_CONF" "$VK_CONF.bak.$$"
+        if grep -q '^VK_DIALER=' "$VK_CONF" 2>/dev/null; then
+            sed -i "s/^VK_DIALER=.*/VK_DIALER=\"$NEW_D\"/" "$VK_CONF"
+        else
+            printf 'VK_DIALER="%s"\n' "$NEW_D" >> "$VK_CONF"
+        fi
+        if [ "$ENGINE_MODE" != "vkturn" ] && { [ -s "$SUB_FILE" ] || [ -s "$NODES_FILE" ]; }; then
+            if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
+                mv -f "$VK_CONF.bak.$$" "$VK_CONF"
+                render_mh_cfg >/dev/null 2>&1 || true
+                echo "[ERR] Ошибка конфигурации Mihomo с dialer-proxy"
+                tail -n 10 "$MH_LOG"
+                exit 1
+            fi
+        fi
+        rm -f "$VK_CONF.bak.$$"
+        [ "$NEW_D" = 1 ] && _dlbl="ВКЛ" || _dlbl="ВЫКЛ"
+        echo "[OK] Подписка через VK-TURN (dialer-proxy): $_dlbl"
+        if [ "$ENGINE_MODE" = "hybrid" ]; then start_hybrid
+        elif mh_running && [ "$ENGINE_MODE" != "zapret2" ] && [ "$ENGINE_MODE" != "vkturn" ]; then start_mh
         fi
         ;;
     vkturn-clear)
@@ -1064,6 +1115,9 @@ EOF
         _vkrun=0
         alive_pid "$VK_PID" vkturn && _vkrun=1
         echo "VK_RUNNING=$_vkrun"
+        _vkd=0
+        [ -f "$VK_CONF" ] && grep -qE '^VK_DIALER="?1"?' "$VK_CONF" 2>/dev/null && _vkd=1
+        echo "VK_DIALER=$_vkd"
         echo "AUTO_NET=$AUTO_NET"
         echo "WIFI_PRESET=$WIFI_PRESET"
         echo "MOBILE_PRESET=$MOBILE_PRESET"
