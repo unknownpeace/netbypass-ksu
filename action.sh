@@ -530,6 +530,25 @@ case "$1" in
             echo "STOPPED | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | DoH: $Z2_DOH | WD: $WD_STR | Ver: $MOD_VER"
         fi
         ;;
+    sub-clear)
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        rm -f "$SUB_FILE"
+        if [ ! -s "$NODES_FILE" ]; then
+            if [ "$ENGINE_MODE" = "hybrid" ]; then
+                echo "[OK] Подписка удалена (переключаюсь на Zapret2 — нет нод для Mihomo)"
+                start_z2
+                exit 0
+            elif mh_running && [ "$ENGINE_MODE" != "zapret2" ]; then
+                stop_all >/dev/null 2>&1 || true
+                echo "[OK] Подписка удалена (Mihomo остановлен — добавьте подписку или ноду)"
+                exit 0
+            fi
+        fi
+        echo "[OK] Подписка удалена"
+        if [ "$ENGINE_MODE" = "hybrid" ]; then start_hybrid
+        elif mh_running && [ "$ENGINE_MODE" != "zapret2" ]; then start_mh
+        fi
+        ;;
     sub)
         if [ -z "$2" ]; then
             [ -f "$SUB_FILE" ] && cat "$SUB_FILE" 2>/dev/null || echo ""
@@ -594,9 +613,18 @@ case "$1" in
         grep -E '^(vless|vmess|trojan|ss|ssr|hy2|hysteria2|hysteria|tuic|socks5|http|wireguard)://' "$TMP_N" > "$TMP_N.clean" 2>/dev/null || : > "$TMP_N.clean"
         rm -f "$TMP_N"
         if [ ! -s "$TMP_N.clean" ] && [ ! -s "$SUB_FILE" ]; then
-            rm -f "$TMP_N.clean"
-            echo "[ERR] Нужна хотя бы одна нода или подписка"
-            exit 1
+            rm -f "$TMP_N.clean" "$NODES_FILE" "$NODES_CFG"
+            if [ "$ENGINE_MODE" = "hybrid" ]; then
+                echo "[OK] Все ноды удалены (переключаюсь на Zapret2 — нет подписки)"
+                start_z2
+                exit 0
+            elif mh_running && [ "$ENGINE_MODE" != "zapret2" ]; then
+                stop_all >/dev/null 2>&1 || true
+                echo "[OK] Все ноды удалены (Mihomo остановлен — добавьте подписку или ноду)"
+                exit 0
+            fi
+            echo "[OK] Все ноды удалены"
+            exit 0
         fi
         OLD_N="$RUN_DIR/nodes.bak.$$"
         [ -f "$NODES_FILE" ] && cp -f "$NODES_FILE" "$OLD_N" || : > "$OLD_N"
