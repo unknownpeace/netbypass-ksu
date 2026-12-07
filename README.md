@@ -26,3 +26,15 @@
 
 ## Сборка
 Готовый архив модуля собирается через **GitHub Actions** (`.github/workflows/release.yml`).
+## Интерфейс
+
+<table>
+  <tr>
+    <td align="center"><b>WebUI (Dark Bento)</b></td>
+    <td align="center"><b>Zashboard</b></td>
+  </tr>
+  <tr>
+    <td><img src="docs/webui.png" width="280" alt="NetBypass KSU WebUI" /></td>
+    <td><img src="docs/zashboard.png" width="280" alt="Zashboard Panel" /></td>
+  </tr>
+</table>

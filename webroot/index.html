@@ -201,8 +201,19 @@
 
   /* Chips & Top-3 */
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; box-shadow: 0 0 0 1px var(--hair); border-radius: 99px; font-size: 11px; background: var(--input); color: var(--txt); cursor: pointer; user-select: none; }
-  .chip input { margin: 0; accent-color: var(--hybrid); }
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px;
+    box-shadow: 0 0 0 1px var(--hair); border-radius: 99px; font-size: 11px; font-weight: 600;
+    background: var(--input); color: var(--sub); cursor: pointer; user-select: none;
+    transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  }
+  .chip input { display: none; }
+  .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--sub); opacity: 0.4; }
+  .chip:has(input:checked), .chip.on {
+    background: rgba(139,92,246,.18); color: var(--txt);
+    box-shadow: 0 0 0 1px rgba(139,92,246,.5);
+  }
+  .chip:has(input:checked)::before, .chip.on::before { background: var(--ok); opacity: 1; }
 
   .top3-wrap { display: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--hair); }
   .top3-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
@@ -313,29 +324,37 @@
         <span class="sum-l"><svg class="ico" style="width:16px;height:16px;stroke:var(--sub);fill:none;stroke-width:2;" viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>Подбор стратегий и редактор</span>
         <svg class="sum-chev" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
       </summary>
-      <div class="sub" style="margin-bottom:4px;">Профиль для Wi-Fi:</div>
-      <select id="wifiPreset"></select>
-      <div class="sub" style="margin-bottom:4px;">Профиль для мобильной сети (LTE/5G):</div>
-      <select id="mobPreset"></select>
+      <div class="grid2" style="margin-bottom:6px;">
+        <div>
+          <div class="sub" style="margin-bottom:3px;font-size:11px;">Wi-Fi профиль:</div>
+          <select id="wifiPreset" style="margin-bottom:0;"></select>
+        </div>
+        <div>
+          <div class="sub" style="margin-bottom:3px;font-size:11px;">LTE/5G профиль:</div>
+          <select id="mobPreset" style="margin-bottom:0;"></select>
+        </div>
+      </div>
       <div class="row" style="margin-bottom:10px;">
         <button class="primary slim" onclick="applyNetPresets(this)">Сохранить профили</button>
       </div>
-      <div class="sub" style="margin-bottom:4px;">Что проверять при подборе (ByeByeDPI):</div>
+      <div class="sub" style="margin-bottom:5px;">Что проверять при подборе:</div>
       <div class="chips">
-        <label class="chip"><input type="checkbox" class="tcat" value="yt" checked />YouTube</label>
-        <label class="chip"><input type="checkbox" class="tcat" value="gv" checked />Googlevideo</label>
-        <label class="chip"><input type="checkbox" class="tcat" value="dc" checked />Discord</label>
-        <label class="chip"><input type="checkbox" class="tcat" value="cf" checked />Cloudflare</label>
-        <label class="chip"><input type="checkbox" class="tcat" value="tw" />Twitch</label>
-        <label class="chip"><input type="checkbox" class="tcat" value="gen" />General</label>
-        <label class="chip"><input type="checkbox" class="tcat" value="soc" />Social</label>
-        <label class="chip"><input type="checkbox" class="tcat" value="tg" />Telegram</label>
+        <label class="chip on"><input type="checkbox" class="tcat" value="yt" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />YouTube</label>
+        <label class="chip on"><input type="checkbox" class="tcat" value="gv" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />Googlevideo</label>
+        <label class="chip on"><input type="checkbox" class="tcat" value="dc" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />Discord</label>
+        <label class="chip on"><input type="checkbox" class="tcat" value="cf" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />Cloudflare</label>
+        <label class="chip"><input type="checkbox" class="tcat" value="tw" onchange="this.parentElement.classList.toggle('on',this.checked)" />Twitch</label>
+        <label class="chip"><input type="checkbox" class="tcat" value="gen" onchange="this.parentElement.classList.toggle('on',this.checked)" />General</label>
+        <label class="chip"><input type="checkbox" class="tcat" value="soc" onchange="this.parentElement.classList.toggle('on',this.checked)" />Social</label>
+        <label class="chip"><input type="checkbox" class="tcat" value="tg" onchange="this.parentElement.classList.toggle('on',this.checked)" />Telegram</label>
       </div>
-      <input id="customDom" type="text" placeholder="Свои домены через запятую (напр. pixiv.net)" />
-      <select id="testTimeout">
-        <option value="3">Таймаут проверки: 3с (Быстро)</option>
-        <option value="5">Таймаут проверки: 5с (Точно для LTE)</option>
-      </select>
+      <div class="row" style="margin-bottom:8px;">
+        <input id="customDom" type="text" placeholder="Свои домены (pixiv.net)" style="flex:1.6;min-width:130px;margin-bottom:0;" />
+        <select id="testTimeout" style="flex:1;min-width:105px;margin-bottom:0;">
+          <option value="3">Таймаут: 3с</option>
+          <option value="5">Таймаут: 5с (LTE)</option>
+        </select>
+      </div>
       <div class="row">
         <button class="slim" onclick="startBgTest('quick', this)">Быстрый</button>
         <button class="slim hybrid" onclick="startBgTest('all', this)">Полный</button>
@@ -360,7 +379,7 @@
     </details>
     <div id="top3Wrap" class="top3-wrap">
       <div class="top3-head">
-        <span class="sub">Топ-3 стратегии (нажмите для применения):</span>
+        <span id="top3Title" class="sub">Топ-3 стратегии (нажмите для применения):</span>
         <button type="button" class="xs" onclick="copyTop3()">Копировать</button>
       </div>
       <div id="top3List" class="top3-list"></div>
@@ -888,7 +907,9 @@ function renderTop3(logText, activePreset = "") {
   const detailsMap = parsePresetDetails(logText);
   list.innerHTML = "";
   if (!items.length) { lastTop3Text = ""; wrap.style.display = "none"; return; }
-  const copyLines = ["=== Top 3 ==="];
+  const tTitle = document.getElementById("top3Title");
+  if (tTitle) tTitle.textContent = `Топ-${items.length} (нажмите для применения):`;
+  const copyLines = [`=== Top ${items.length} ===`];
   items.forEach((it, i) => {
     const sec = (it.ms / 1000).toFixed(1) + "s";
     const label = `#${i + 1}: ${it.name} (${it.score}/${it.max} • ${sec})`;
