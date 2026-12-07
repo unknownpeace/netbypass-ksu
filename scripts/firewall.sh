@@ -99,13 +99,16 @@ tether_start() {
     done
     [ -n "$TUN_TBL" ] || TUN_TBL=2022
 
-    TETHER_IFACES=""
+    TETHER_IFACES="ap0 swlan0 softap0 wlan1 wlan2 rndis0 rndis1 ncm0 usb0 eth0 bt-pan"
     for p in /sys/class/net/*; do
         [ -e "$p" ] || continue
         _if="${p##*/}"
         case "$_if" in
             ap*|swlan*|softap*|rndis*|ncm*|usb*|eth*|bt-pan|wlan[1-9]*)
-                TETHER_IFACES="$TETHER_IFACES $_if"
+                case " $TETHER_IFACES " in
+                    *" $_if "*) ;;
+                    *) TETHER_IFACES="$TETHER_IFACES $_if" ;;
+                esac
                 ;;
         esac
     done
