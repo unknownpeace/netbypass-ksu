@@ -4,8 +4,6 @@ MODDIR="$(CDPATH= cd -- "${0%/*}/.." 2>/dev/null && pwd -P)"
 CONF="$MODDIR/config/zapret2.conf"
 IPT_POST="ZAPRET2_POST"
 IPT_PRE="ZAPRET2_PRE"
-IPT_DNS="Z2_DNS"
-IPT_DNS_PRE="Z2_DNS_PRE"
 IPT_TETHER_DNS="MH_TETHER_DNS"
 IPT_WAIT="-w 5"
 
@@ -63,32 +61,18 @@ ipt_clear_one() {
     ipt_drop_chain "$T" PREROUTING "$IPT_PRE"
 }
 
-dns_stop() {
-    T="iptables $IPT_WAIT -t nat"
-    ipt_drop_chain "$T" OUTPUT "$IPT_DNS"
-    ipt_drop_chain "$T" PREROUTING "$IPT_DNS_PRE"
-    if command -v ip6tables >/dev/null 2>&1; then
-        while ip6tables $IPT_WAIT -D OUTPUT -j Z2_DNS6 2>/dev/null; do :; done
-        ipt_drop_chain "ip6tables $IPT_WAIT" FORWARD Z2_DNS6
-    fi
-}
-
 tether_stop() {
     ip_rule_del_pref 5100
     ipt_drop_chain "iptables $IPT_WAIT" FORWARD MH_TETHER
     ipt_drop_chain "iptables $IPT_WAIT -t nat" POSTROUTING MH_TETHER_NAT
     ipt_drop_chain "iptables $IPT_WAIT -t nat" PREROUTING "$IPT_TETHER_DNS"
     if command -v ip6tables >/dev/null 2>&1; then
-        while ip6tables $IPT_WAIT -D OUTPUT -j Z2_DNS6 2>/dev/null; do :; done
-        while ip6tables $IPT_WAIT -D OUTPUT -j MH_BLOCK6 2>/dev/null; do :; done
         ipt_drop_chain "ip6tables $IPT_WAIT" OUTPUT MH_BLOCK6
         ipt_drop_chain "ip6tables $IPT_WAIT" FORWARD MH_TETHER6
-        ipt_drop_chain "ip6tables $IPT_WAIT" FORWARD Z2_DNS6
     fi
 }
 
 tether_start() {
-    tether_stop
     TUN_TBL=""
     _n=0
     while [ "$_n" -lt 16 ]; do
@@ -98,6 +82,7 @@ tether_start() {
         sleep 0.5 2>/dev/null || sleep 1
     done
     [ -n "$TUN_TBL" ] || TUN_TBL=2022
+    tether_stop
 
     TETHER_IFACES="ap0 swlan0 softap0 wlan1 wlan2 rndis0 rndis1 ncm0 usb0 eth0 bt-pan"
     for p in /sys/class/net/*; do
@@ -153,39 +138,42 @@ tether_start() {
         ip6tables $IPT_WAIT -A MH_BLOCK6 -d ff00::/8 -j RETURN 2>/dev/null || true
         ip6tables $IPT_WAIT -A MH_BLOCK6 -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN 2>/dev/null || true
         ip6tables $IPT_WAIT -A MH_BLOCK6 -j REJECT --reject-with icmp6-adm-prohibited 2>/dev/null || ip6tables $IPT_WAIT -A MH_BLOCK6 -j DROP 2>/dev/null || true
-        while ip6tables $IPT_WAIT -D OUTPUT -j MH_BLOCK6 2>/dev/null; do :; done
         ip6tables $IPT_WAIT -I OUTPUT -j MH_BLOCK6 2>/dev/null || true
     fi
 }
 
-dns_start() {
-    dns_stop
-    T="iptables $IPT_WAIT -t nat"
-    $T -N "$IPT_DNS" 2>/dev/null || true
-    $T -F "$IPT_DNS" || { dns_stop; return 1; }
-    $T -A "$IPT_DNS" -d 127.0.0.1 -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" || { dns_stop; return 1; }
-    $T -A "$IPT_DNS" -d 127.0.0.1 -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" || { dns_stop; return 1; }
-    $T -A "$IPT_DNS" -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN || { dns_stop; return 1; }
-    $T -A "$IPT_DNS" -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" || { dns_stop; return 1; }
-    $T -A "$IPT_DNS" -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" || { dns_stop; return 1; }
-    $T -I OUTPUT -j "$IPT_DNS" || { dns_stop; return 1; }
-
-    $T -N "$IPT_DNS_PRE" 2>/dev/null || true
-    $T -F "$IPT_DNS_PRE" || { dns_stop; return 1; }
-    $T -A "$IPT_DNS_PRE" -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" || { dns_stop; return 1; }
-    $T -A "$IPT_DNS_PRE" -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" || { dns_stop; return 1; }
-    $T -I PREROUTING -j "$IPT_DNS_PRE" || { dns_stop; return 1; }
-
-    if command -v ip6tables >/dev/null 2>&1; then
-        ip6tables $IPT_WAIT -N Z2_DNS6 2>/dev/null || true
-        ip6tables $IPT_WAIT -F Z2_DNS6 2>/dev/null || true
-        ip6tables $IPT_WAIT -A Z2_DNS6 -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN 2>/dev/null || true
-        ip6tables $IPT_WAIT -A Z2_DNS6 -p udp --dport 53 -j REJECT 2>/dev/null || true
-        ip6tables $IPT_WAIT -A Z2_DNS6 -p tcp --dport 53 -j REJECT 2>/dev/null || true
-        ip6tables $IPT_WAIT -A Z2_DNS6 -p tcp --dport 853 -j REJECT 2>/dev/null || true
-        ip6tables $IPT_WAIT -I OUTPUT -j Z2_DNS6 2>/dev/null || true
-        ip6tables $IPT_WAIT -I FORWARD -j Z2_DNS6 2>/dev/null || true
+tether_ensure() {
+    if ! iptables $IPT_WAIT -L MH_TETHER -n >/dev/null 2>&1 \
+        || ! iptables $IPT_WAIT -t nat -C POSTROUTING -j MH_TETHER_NAT 2>/dev/null \
+        || ! iptables $IPT_WAIT -t nat -C PREROUTING -j "$IPT_TETHER_DNS" 2>/dev/null; then
+        tether_start
+        return 0
     fi
+
+    if ! iptables $IPT_WAIT -L FORWARD -n --line-numbers 2>/dev/null | awk '$1==1 && $2=="MH_TETHER"{ok=1} END{exit !ok}'; then
+        while iptables $IPT_WAIT -D FORWARD -j MH_TETHER 2>/dev/null; do :; done
+        iptables $IPT_WAIT -I FORWARD -j MH_TETHER 2>/dev/null || true
+    fi
+
+    _rules=$(ip rule show 2>/dev/null)
+    TUN_TBL=""
+    for p in /sys/class/net/*; do
+        [ -e "$p" ] || continue
+        _if="${p##*/}"
+        case "$_if" in
+            ap*|swlan*|softap*|rndis*|ncm*|usb*|eth*|bt-pan|wlan[1-9]*)
+                if ! printf '%s\n' "$_rules" | awk -v iface="$_if" '$0 ~ /^5100:/ && $0 !~ /\[detached\]/ {for(i=1;i<=NF;i++) if($i=="iif" && $(i+1)==iface) {ok=1; exit}} END{exit !ok}'; then
+                    if [ -z "$TUN_TBL" ]; then
+                        TUN_TBL=$(ip route show table all 2>/dev/null | awk '/^default dev MetaTun/ {for(i=1;i<=NF;i++) if($i=="table") {print $(i+1); exit}}')
+                        [ -n "$TUN_TBL" ] || TUN_TBL=2022
+                    fi
+                    ip rule del pref 5100 iif "$_if" 2>/dev/null || true
+                    ip rule add pref 5100 iif "$_if" lookup "$TUN_TBL" 2>/dev/null || true
+                    [ -w /proc/sys/net/ipv4/ip_forward ] && echo 1 > /proc/sys/net/ipv4/ip_forward 2>/dev/null || true
+                fi
+                ;;
+        esac
+    done
 }
 
 ipt_bypass_rules() {
@@ -216,7 +204,7 @@ ipt_apply_one() {
         if [ "$FAM" = 6 ]; then
             echo "[WARN] $B: нет поддержки xt_NFQUEUE для IPv6 (IPv4 продолжит работать)"
         else
-            echo "[ERR] Ядро не поддерживает xt_NFQUEUE ($B) — Zapret2/Гибрид невозможны на этом ядре"
+            echo "[ERR] Ядро не поддерживает xt_NFQUEUE ($B) — NetBypass невозможен на этом ядре"
         fi
         return 1
     fi
@@ -305,16 +293,9 @@ case "$1" in
         tether_stop
         ipt_clear_one iptables
         ipt_clear_one ip6tables
-        dns_stop
         if command -v settings >/dev/null 2>&1; then
             [ "$(settings get global tether_offload_disabled 2>/dev/null)" = "1" ] && settings put global tether_offload_disabled 0 >/dev/null 2>&1 || true
         fi
-        ;;
-    dns-start)
-        dns_start || exit 1
-        ;;
-    dns-stop)
-        dns_stop
         ;;
     tether-start)
         tether_start
@@ -322,11 +303,14 @@ case "$1" in
     tether-stop)
         tether_stop
         ;;
+    tether-ensure)
+        tether_ensure
+        ;;
     fwmark-sync)
         fwmark_sync
         ;;
     *)
-        echo "Usage: $0 {start|stop|dns-start|dns-stop|tether-start|tether-stop|fwmark-sync}"
+        echo "Usage: $0 {start|stop|tether-start|tether-stop|tether-ensure|fwmark-sync}"
         exit 1
         ;;
 esac

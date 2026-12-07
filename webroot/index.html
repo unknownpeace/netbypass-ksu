@@ -11,7 +11,6 @@
     --card2: #15181e;
     --hair: rgba(255,255,255,0.08);
     --spec: rgba(255,255,255,0.12);
-    --accent: #3b82f6;
     --hybrid: #8b5cf6;
     --ok: #2ee59d;
     --warn: #f5a524;
@@ -28,7 +27,6 @@
       --card2: #eef2f6;
       --hair: rgba(15,23,42,0.10);
       --spec: rgba(255,255,255,0.8);
-      --accent: #2563eb;
       --hybrid: #7c3aed;
       --ok: #16a34a;
       --warn: #b45309;
@@ -65,7 +63,6 @@
     box-shadow: 0 0 0 1px var(--hair); display: inline-flex; align-items: center; gap: 5px;
   }
   .badge .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-  .badge.on { background: rgba(46,229,157,.14); color: var(--ok); box-shadow: 0 0 0 1px rgba(46,229,157,.35); }
   .badge.hyb { background: rgba(139,92,246,.20); color: #c4b5fd; box-shadow: 0 0 0 1px rgba(139,92,246,.45), 0 0 12px -2px rgba(139,92,246,.4); }
   .badge.off { background: rgba(248,81,73,.14); color: var(--err); box-shadow: 0 0 0 1px rgba(248,81,73,.35); }
   .badge.wifi { background: rgba(59,130,246,.14); color: #60a5fa; box-shadow: 0 0 0 1px rgba(59,130,246,.32); }
@@ -162,7 +159,7 @@
 
   /* Segmented Boot Control */
   .seg-track {
-    display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 3px;
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 3px; padding: 3px;
     border-radius: 12px; background: var(--input);
     box-shadow: inset 0 1px 3px rgba(0,0,0,0.55), 0 0 0 1px var(--hair);
   }
@@ -236,7 +233,7 @@
   <header class="hdr">
     <div class="brand">
       <span class="brand-name">NetBypass KSU</span>
-      <span id="modVer" class="ver">v2.1</span>
+      <span id="modVer" class="ver">v2.4</span>
     </div>
     <div class="pills">
       <span id="netBadge" class="badge">...</span>
@@ -248,9 +245,7 @@
   <section class="card hero">
     <div id="info" class="sub">Загрузка статуса...</div>
     <div class="grid2" style="margin-bottom:8px;">
-      <button id="btn_mihomo" onclick="startMode('mihomo', this)"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>Mihomo</button>
-      <button id="btn_zapret2" onclick="startMode('zapret2', this)"><svg class="ico" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>Zapret2</button>
-      <button id="btn_hybrid" class="hybrid" onclick="startMode('hybrid', this)"><svg class="ico" viewBox="0 0 24 24"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M8.6 15.4l6.8-6.8"/></svg>Гибрид</button>
+      <button id="btn_start" class="hybrid" onclick="runAct('start', 45000, this)"><svg class="ico" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>Запустить</button>
       <button id="btn_stop" class="danger" onclick="runAct('stop', 45000, this)"><svg class="ico" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Стоп</button>
     </div>
     <div class="row">
@@ -260,15 +255,8 @@
     <div id="msg" class="msg"></div>
   </section>
 
-  <!-- Bento Toggles Row -->
-  <section class="grid2" style="margin-bottom:10px;">
-    <div id="dohCard" class="tog-card" onclick="toggleDoh()">
-      <div class="tog-top">
-        <svg class="tog-ico" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-        <div class="sw-track"><div class="sw-knob"></div></div>
-      </div>
-      <div id="dohLbl" class="tog-lbl">DoH: ...</div>
-    </div>
+  <!-- Bento Toggle Card -->
+  <section style="margin-bottom:10px;">
     <div id="wdCard" class="tog-card" onclick="toggleWd()">
       <div class="tog-top">
         <svg class="tog-ico" viewBox="0 0 24 24"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
@@ -283,9 +271,7 @@
     <div class="sec-lbl">Автозапуск при старте</div>
     <div class="seg-track">
       <button id="boot_none" class="seg-btn" onclick="runAct('boot none', 45000, this)">Выкл</button>
-      <button id="boot_mihomo" class="seg-btn" onclick="runAct('boot mihomo', 45000, this)">Mihomo</button>
-      <button id="boot_zapret2" class="seg-btn" onclick="runAct('boot zapret2', 45000, this)">Zapret2</button>
-      <button id="boot_hybrid" class="seg-btn" onclick="runAct('boot hybrid', 45000, this)">Гибрид</button>
+      <button id="boot_auto" class="seg-btn" onclick="runAct('boot auto', 45000, this)">Вкл</button>
     </div>
   </section>
 
@@ -409,11 +395,8 @@ const MOD = "/data/adb/modules/netbypass_ksu";
 const ACT = `sh ${MOD}/action.sh`;
 let busy = false;
 let testing = false;
-let curDoh = 1;
 let curWd = 1;
 let curMode = "none";
-let hasSub = false;
-let hasNodes = false;
 let pollTimer = null;
 
 function haptic() { try { navigator.vibrate?.(8); } catch (_) {} }
@@ -425,15 +408,13 @@ function setBusy(state, allowStopTest = false) {
     if (b.id === "stopTestBtn") b.disabled = !(testing || allowStopTest);
     else b.disabled = state;
   });
-  ["dohCard", "wdCard"].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.classList.toggle("disabled", state);
-  });
+  const wdEl = document.getElementById("wdCard");
+  if (wdEl) wdEl.classList.toggle("disabled", state);
   if (!state) updateMihomoButtons();
 }
 
 function updateMihomoButtons() {
-  const mhOn = (curMode === "mihomo" || curMode === "hybrid");
+  const mhOn = (curMode === "running");
   const openBtn = document.getElementById("openUiBtn");
   const relBtn = document.getElementById("reloadSubBtn");
   if (openBtn) openBtn.disabled = busy || !mhOn;
@@ -461,9 +442,7 @@ function showMsg(text, type = "") {
 }
 
 function getActionLabel(arg) {
-  if (arg === "hybrid") return "Устанавливаю связь с пришельцами (Гибрид Z2 + Mihomo)...";
-  if (arg === "mihomo") return "Открываю гиперпространственный тоннель Mihomo...";
-  if (arg === "zapret2") return "Заряжаю DPI-десинхронизатор Zapret2...";
+  if (arg === "start") return "Запускаю NetBypass (Mihomo + Zapret2)...";
   if (arg === "stop") return "Глушу двигатели и сворачиваю антенны...";
   if (arg === "reload-sub") return "Запрашиваю свежие координаты серверов...";
   if (arg === "open-ui") return "Открываю мостик управления Zashboard...";
@@ -471,7 +450,7 @@ function getActionLabel(arg) {
   if (arg.startsWith("sub ")) return "Прокладываю маршрут новой подписки...";
   if (arg.startsWith("preset-save")) return "Проверяю стратегию через --dry-run...";
   if (arg.startsWith("preset") || arg.startsWith("netpreset")) return "Перекалибрую стратегию обхода DPI...";
-  if (arg.startsWith("doh ") || arg.startsWith("watchdog ") || arg.startsWith("boot ")) return "Переключаю тумблеры бортового компьютера...";
+  if (arg.startsWith("watchdog ") || arg === "boot auto" || arg === "boot none") return "Переключаю тумблеры бортового компьютера...";
   return `Выполняется: ${arg}...`;
 }
 
@@ -569,20 +548,10 @@ async function refresh() {
     document.title = `NetBypass KSU ${verM[1]}`;
   }
 
-  if (txt.startsWith("HYBRID")) {
-    curMode = "hybrid";
-    badge.innerHTML = '<span class="dot"></span>ГИБРИД';
+  if (txt.startsWith("RUNNING")) {
+    curMode = "running";
+    badge.innerHTML = '<span class="dot"></span>АКТИВЕН';
     badge.className = "badge hyb";
-    document.getElementById("info").textContent = `Профиль: ${preStr}`;
-  } else if (txt.startsWith("MIHOMO")) {
-    curMode = "mihomo";
-    badge.innerHTML = '<span class="dot"></span>MIHOMO';
-    badge.className = "badge on";
-    document.getElementById("info").textContent = `Туннель Mihomo активен`;
-  } else if (txt.startsWith("ZAPRET2")) {
-    curMode = "zapret2";
-    badge.innerHTML = '<span class="dot"></span>ZAPRET2';
-    badge.className = "badge on";
     document.getElementById("info").textContent = `Профиль: ${preStr}`;
   } else {
     curMode = "none";
@@ -591,9 +560,7 @@ async function refresh() {
     document.getElementById("info").textContent = `Остановлен • Профиль: ${preStr}`;
   }
 
-  document.getElementById("btn_mihomo").classList.toggle("active", curMode === "mihomo");
-  document.getElementById("btn_zapret2").classList.toggle("active", curMode === "zapret2");
-  document.getElementById("btn_hybrid").classList.toggle("active", curMode === "hybrid");
+  document.getElementById("btn_start").classList.toggle("active", curMode === "running");
   document.getElementById("btn_stop").classList.toggle("active", curMode === "none");
   const stopTestBtn = document.getElementById("stopTestBtn");
   if (stopTestBtn) stopTestBtn.disabled = !testing;
@@ -601,25 +568,18 @@ async function refresh() {
 
   const bootM = txt.match(/Boot:\s*(\S+)/);
   const bMode = bootM ? bootM[1] : "none";
-  ["none", "mihomo", "zapret2", "hybrid"].forEach(m => {
-    const el = document.getElementById("boot_" + m);
-    if (el) el.classList.toggle("active", m === bMode);
-  });
+  document.getElementById("boot_none").classList.toggle("active", bMode === "none");
+  document.getElementById("boot_auto").classList.toggle("active", bMode !== "none");
 
   const u = kv.SUB || "";
-  hasSub = u.length > 0;
   const nCnt = parseInt(kv.NODES_CNT || "0", 10);
-  hasNodes = nCnt > 0;
   const nBadge = document.getElementById("nodesCntBadge");
   if (nBadge) nBadge.textContent = nCnt ? `(${nCnt})` : "";
   const subInput = document.getElementById("subUrl");
   if (document.activeElement !== subInput && !subInput.dataset.dirty) subInput.value = u;
 
-  curDoh = kv.Z2_DOH !== undefined ? parseInt(kv.Z2_DOH, 10) : 1;
   curWd = kv.WATCHDOG !== undefined ? parseInt(kv.WATCHDOG, 10) : 1;
 
-  document.getElementById("dohCard").classList.toggle("on", !!curDoh);
-  document.getElementById("dohLbl").textContent = `DoH: ${curDoh ? "Вкл" : "Выкл"}`;
   document.getElementById("wdCard").classList.toggle("on", !!curWd);
   document.getElementById("wdLbl").textContent = `Авто-рестарт: ${curWd ? "Вкл" : "Выкл"}`;
 
@@ -649,18 +609,6 @@ function clearSub() {
   subInput.focus();
 }
 
-async function startMode(mode, btnEl) {
-  if (busy) return;
-  if ((mode === "mihomo" || mode === "hybrid") && !hasSub && !hasNodes) {
-    const errTxt = "Сначала добавьте ссылку подписки или свои ноды Mihomo.";
-    showMsg(errTxt, "err");
-    setOut("[!] " + errTxt);
-    document.getElementById("subUrl").focus();
-    return;
-  }
-  await runAct(mode, 45000, btnEl);
-}
-
 async function runAct(arg, timeoutMs = 45000, btnEl = null) {
   if (busy) return false;
   haptic();
@@ -687,7 +635,6 @@ async function runAct(arg, timeoutMs = 45000, btnEl = null) {
   return ok;
 }
 
-async function toggleDoh() { await runAct(`doh ${curDoh ? 0 : 1}`); }
 async function toggleWd() { await runAct(`watchdog ${curWd ? 0 : 1}`); }
 async function openUI(btnEl) { await runAct("open-ui", 45000, btnEl); }
 async function reloadSub(btnEl) { await runAct("reload-sub", 45000, btnEl); }

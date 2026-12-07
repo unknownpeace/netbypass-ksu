@@ -62,10 +62,10 @@ PREV_STOPPED=0
 ENGINE_MODE=none
 [ -f "$CFG_DIR/zapret2.conf" ] && . "$CFG_DIR/zapret2.conf"
 case "$ENGINE_MODE" in
-    mihomo|zapret2|hybrid) PREV_MODE="$ENGINE_MODE" ;;
+    running|mihomo|zapret2|hybrid) PREV_MODE="$ENGINE_MODE" ;;
     *)
-        pidof mihomo >/dev/null 2>&1 && PREV_MODE="mihomo"
-        pidof nfqws2 >/dev/null 2>&1 && PREV_MODE="zapret2"
+        pidof mihomo >/dev/null 2>&1 && PREV_MODE="running"
+        pidof nfqws2 >/dev/null 2>&1 && PREV_MODE="running"
         ;;
 esac
 
@@ -198,7 +198,7 @@ esac
 
 rm -rf "$TMP"
 if [ "$MODE" != "check" ] && [ "$PREV_MODE" != "none" ]; then
-    echo "Restoring active mode: $PREV_MODE..."
-    sh "$MODDIR/action.sh" "$PREV_MODE"
+    echo "Restoring active engine..."
+    sh "$MODDIR/action.sh" start
 fi
 exit "$RC"

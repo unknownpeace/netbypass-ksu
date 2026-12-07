@@ -1,6 +1,6 @@
 #!/system/bin/sh
 MOD_VER=$(sed -n 's/^version=//p' "$MODPATH/module.prop" 2>/dev/null)
-ui_print "- Installing NetBypass KSU ${MOD_VER:-v2.2} (Mihomo + Zapret2 + Hybrid)..."
+ui_print "- Installing NetBypass KSU ${MOD_VER:-v2.2} (Mihomo + Zapret2)..."
 ARCH=$(uname -m 2>/dev/null)
 case "$ARCH" in
     aarch64|arm64) ;;
@@ -12,7 +12,7 @@ if command -v iptables >/dev/null 2>&1; then
     if iptables -w 3 -t mangle -A Z2_INST_PROBE -p tcp --dport 1 -j NFQUEUE --queue-num 200 --queue-bypass >/dev/null 2>&1; then
         ui_print "- Kernel xt_NFQUEUE: OK"
     else
-        ui_print "! [WARN] Kernel lacks xt_NFQUEUE! Zapret2/Hybrid need xt_NFQUEUE (Mihomo VPN still works)."
+        ui_print "! [WARN] Kernel lacks xt_NFQUEUE! Zapret2 DPI bypass needs xt_NFQUEUE (Mihomo VPN still works)."
     fi
     iptables -w 3 -t mangle -F Z2_INST_PROBE 2>/dev/null
     iptables -w 3 -t mangle -X Z2_INST_PROBE 2>/dev/null
@@ -25,9 +25,17 @@ chmod 0755 "$MODPATH/bin/mihomo" "$MODPATH/bin/nfqws2" "$MODPATH/action.sh" "$MO
 chmod 0755 "$MODPATH/scripts"/*.sh
 
 mkdir -p /data/adb/netbypass_ksu
+rm -f /data/adb/netbypass_ksu/config.hybrid.yaml
 if [ -f /data/adb/modules/netbypass_ksu/config/zapret2.conf ]; then
-    ui_print "- Preserving existing zapret2.conf"
-    cp -f /data/adb/modules/netbypass_ksu/config/zapret2.conf "$MODPATH/config/zapret2.conf"
+    ui_print "- Preserving & migrating existing zapret2.conf"
+    sed -e 's/^BOOT_MODE=mihomo$/BOOT_MODE=auto/' \
+        -e 's/^BOOT_MODE=zapret2$/BOOT_MODE=auto/' \
+        -e 's/^BOOT_MODE=hybrid$/BOOT_MODE=auto/' \
+        -e 's/^ENGINE_MODE=mihomo$/ENGINE_MODE=running/' \
+        -e 's/^ENGINE_MODE=zapret2$/ENGINE_MODE=running/' \
+        -e 's/^ENGINE_MODE=hybrid$/ENGINE_MODE=running/' \
+        -e '/^Z2_DOH=/d' \
+        /data/adb/modules/netbypass_ksu/config/zapret2.conf > "$MODPATH/config/zapret2.conf"
     chmod 0644 "$MODPATH/config/zapret2.conf"
 fi
 if [ -d /data/adb/modules/netbypass_ksu/zapret2/presets ]; then

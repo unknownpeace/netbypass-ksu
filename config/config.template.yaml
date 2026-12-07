@@ -13,7 +13,7 @@ ipv6: false
 unified-delay: true
 tcp-concurrent: true
 find-process-mode: off
-keep-alive-interval: 60
+keep-alive-interval: 120
 
 auto-detect-interface: true
 routing-mark: 536870912
@@ -112,11 +112,18 @@ proxy-providers:
     override:
       udp: true
 
+proxies:
+  - name: "⚡ Zapret2"
+    type: direct
+    udp: true
+    routing-mark: 268435456
+
 proxy-groups:
   - name: "🌍 Мир"
     type: select
     proxies:
       - "⚡ Auto-Best"
+      - "⚡ Zapret2"
       - DIRECT
     use:
       - main-sub
@@ -177,6 +184,7 @@ proxy-groups:
     proxies:
       - "🤖 Auto-AI"
       - "⚡ Auto-Best"
+      - "⚡ Zapret2"
     use:
       - main-sub
 
@@ -185,6 +193,7 @@ proxy-groups:
     proxies:
       - "⚡ Auto-Best"
       - "🌍 Мир"
+      - "⚡ Zapret2"
     use:
       - main-sub
 
@@ -194,6 +203,7 @@ proxy-groups:
       - "🎮 Auto-Game"
       - "⚡ Auto-Best"
       - "🌍 Мир"
+      - "⚡ Zapret2"
       - DIRECT
     use:
       - main-sub
@@ -204,6 +214,7 @@ proxy-groups:
       - DIRECT
       - "🧲 Auto-Torrent"
       - "⚡ Auto-Best"
+      - "⚡ Zapret2"
     use:
       - main-sub
 

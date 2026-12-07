@@ -17,20 +17,11 @@ has_tether_iface() {
     return 1
 }
 
-ensure_tether_fw() {
-    has_tether_iface || return 0
-    if [ "$1" = "dns" ]; then
-        iptables -w 2 -t nat -C PREROUTING -j Z2_DNS_PRE >/dev/null 2>&1 || sh "$MODDIR/scripts/firewall.sh" dns-start >/dev/null 2>&1
-    else
-        if ! iptables -w 2 -C FORWARD -j MH_TETHER >/dev/null 2>&1 || ! ip rule show 2>/dev/null | grep "5100:" | grep -vq "\[detached\]"; then
-            sh "$MODDIR/scripts/firewall.sh" tether-start >/dev/null 2>&1
-        fi
-    fi
-}
-
+wifi_active && LAST="wifi" || LAST="mobile"
 _ROT_CNT=0
+
 while true; do
-    sleep 60 &
+    sleep 30 &
     _SLP=$!
     wait "$_SLP" 2>/dev/null || true
     _SLP=""
@@ -40,10 +31,11 @@ while true; do
     alive_pid "$TEST_PID" && continue
 
     WATCHDOG=1
+    AUTO_NET=1
     ENGINE_MODE=none
-    Z2_DOH=1
+    LOG_ENABLED=1
     [ -f "$CONF" ] && . "$CONF"
-    [ "$WATCHDOG" = 1 ] || exit 0
+    [ "$WATCHDOG" != 1 ] && [ "$AUTO_NET" != 1 ] && exit 0
     [ "$ENGINE_MODE" = "none" ] && continue
 
     _ROT_CNT=$((_ROT_CNT + 1))
@@ -54,37 +46,31 @@ while true; do
         rotate_log "$Z2_LOG" 262144
     fi
 
-    case "$ENGINE_MODE" in
-        mihomo)
-            if ! alive_pid "$MH_PID" mihomo && ! pidof mihomo >/dev/null 2>&1; then
-                echo "$(date): [WD] mihomo down, restarting..." >> "$LOG"
-                sh "$ACT" mihomo --from-wd >> "$LOG" 2>&1
-            else
-                ensure_tether_fw tether
+    if [ "$AUTO_NET" = 1 ]; then
+        wifi_active && CUR="wifi" || CUR="mobile"
+        if [ "$CUR" != "$LAST" ]; then
+            LAST="$CUR"
+            OUT="/dev/null"
+            if [ "$LOG_ENABLED" = 1 ]; then
+                rotate_log "$Z2_LOG" 262144
+                OUT="$Z2_LOG"
             fi
-            ;;
-        zapret2)
-            NEED_RESTART=0
-            if ! alive_pid "$Z2_PID" nfqws2 && ! pidof nfqws2 >/dev/null 2>&1; then
-                NEED_RESTART=1
+            sh "$ACT" reload-z2 --from-wd >> "$OUT" 2>&1
+        fi
+    fi
+
+    if [ "$WATCHDOG" = 1 ]; then
+        if { ! alive_pid "$MH_PID" mihomo && ! pidof mihomo >/dev/null 2>&1; } || [ ! -d /sys/class/net/MetaTun ]; then
+            echo "$(date): [WD] mihomo/MetaTun down, restarting..." >> "$LOG"
+            sh "$ACT" start --from-wd >> "$LOG" 2>&1
+        elif ! alive_pid "$Z2_PID" nfqws2 && ! pidof nfqws2 >/dev/null 2>&1; then
+            echo "$(date): [WD] nfqws2 down, reloading..." >> "$LOG"
+            sh "$ACT" reload-z2 --from-wd >> "$LOG" 2>&1
+        else
+            if ip route show table all 2>/dev/null | awk '/^default / && $0 !~ /dev (MetaTun|tun|dummy)/ {f=1; exit} END{exit !f}'; then
+                ip rule show 2>/dev/null | grep "5000:" | grep -vq "\[detached\]" || sh "$MODDIR/scripts/firewall.sh" fwmark-sync >/dev/null 2>&1 || true
             fi
-            if [ "$Z2_DOH" = 1 ] && ! alive_pid "$MH_PID" mihomo && ! pidof mihomo >/dev/null 2>&1; then
-                NEED_RESTART=1
-            fi
-            if [ "$NEED_RESTART" = 1 ]; then
-                echo "$(date): [WD] zapret2/dns down, restarting..." >> "$LOG"
-                sh "$ACT" zapret2 --from-wd >> "$LOG" 2>&1
-            elif [ "$Z2_DOH" = 1 ]; then
-                ensure_tether_fw dns
-            fi
-            ;;
-        hybrid)
-            if { ! alive_pid "$MH_PID" mihomo && ! pidof mihomo >/dev/null 2>&1; } || { ! alive_pid "$Z2_PID" nfqws2 && ! pidof nfqws2 >/dev/null 2>&1; }; then
-                echo "$(date): [WD] hybrid engine down, restarting..." >> "$LOG"
-                sh "$ACT" hybrid --from-wd >> "$LOG" 2>&1
-            else
-                ensure_tether_fw tether
-            fi
-            ;;
-    esac
+            has_tether_iface && sh "$MODDIR/scripts/firewall.sh" tether-ensure >/dev/null 2>&1 || true
+        fi
+    fi
 done
