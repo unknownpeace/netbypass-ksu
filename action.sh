@@ -568,8 +568,10 @@ case "$1" in
             echo "[ERR] Mihomo не запущен"
             exit 1
         fi
-        if command -v curl >/dev/null 2>&1; then
-            curl -fsS -X PUT "http://127.0.0.1:9090/providers/proxies/main-sub" >/dev/null 2>&1 && { echo "[OK] Узлы подписки обновлены"; exit 0; }
+        _cb=""
+        [ -x "$MODDIR/bin/curl" ] && _cb="$MODDIR/bin/curl" || { command -v curl >/dev/null 2>&1 && _cb="$(command -v curl)"; }
+        if [ -n "$_cb" ]; then
+            "$_cb" -fsS -X PUT "http://127.0.0.1:9090/providers/proxies/main-sub" >/dev/null 2>&1 && { echo "[OK] Узлы подписки обновлены"; exit 0; }
         fi
         _bb=$(find_busybox || true)
         if [ -n "$_bb" ]; then

@@ -2,6 +2,7 @@
 MODDIR="$(CDPATH= cd -- "${0%/*}/.." 2>/dev/null && pwd -P)"
 [ "${0%/*}" = "$0" ] && MODDIR=".."
 CONF="$MODDIR/config/zapret2.conf"
+. "$MODDIR/scripts/common.sh"
 IPT_POST="ZAPRET2_POST"
 IPT_PRE="ZAPRET2_PRE"
 IPT_TETHER_DNS="MH_TETHER_DNS"
@@ -214,8 +215,8 @@ ipt_apply_one() {
 
     CB_OUT=""
     CB_IN=""
-    if probe_mangle_rule "$B" -p tcp -m connbytes --connbytes-dir=original --connbytes-mode=packets --connbytes 1:6 -j RETURN; then
-        CB_OUT="-m connbytes --connbytes-dir=original --connbytes-mode=packets --connbytes 1:6"
+    if probe_mangle_rule "$B" -p tcp -m connbytes --connbytes-dir=original --connbytes-mode=packets --connbytes 1:10 -j RETURN; then
+        CB_OUT="-m connbytes --connbytes-dir=original --connbytes-mode=packets --connbytes 1:10"
         CB_IN="-m connbytes --connbytes-dir=reply --connbytes-mode=packets --connbytes 1:3"
     elif [ "$FAM" = 4 ]; then
         echo "[WARN] $B: xt_connbytes не поддерживается ядром, весь трафик портов пойдёт в NFQUEUE" >&2
@@ -258,12 +259,17 @@ fwmark_sync() {
     ip_rule_del_pref 5000
     _WAN_IF=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev") {print $(i+1); exit}}')
     DEF_TBL=""
-    case "$_WAN_IF" in
-        ""|MetaTun|tun*|dummy*) ;;
-        *)
-            DEF_TBL=$(ip route show table all 2>/dev/null | awk -v d="$_WAN_IF" '/^default / {ok=0; t="main"; for(i=1;i<=NF;i++) {if($i=="dev" && $(i+1)==d) ok=1; if($i=="table") t=$(i+1)} if(ok) {print t; exit}}')
-            ;;
-    esac
+    if wifi_active; then
+        DEF_TBL=$(ip route show table all 2>/dev/null | awk '/^default / && $0 ~ /dev wlan/ {t="main"; for(i=1;i<=NF;i++) if($i=="table") t=$(i+1); print t; exit}')
+    fi
+    if [ -z "$DEF_TBL" ]; then
+        case "$_WAN_IF" in
+            ""|MetaTun|tun*|dummy*) ;;
+            *)
+                DEF_TBL=$(ip route show table all 2>/dev/null | awk -v d="$_WAN_IF" '/^default / {ok=0; t="main"; for(i=1;i<=NF;i++) {if($i=="dev" && $(i+1)==d) ok=1; if($i=="table") t=$(i+1)} if(ok) {print t; exit}}')
+                ;;
+        esac
+    fi
     if [ -z "$DEF_TBL" ]; then
         DEF_TBL=$(ip route show table all 2>/dev/null | awk '/^default / && $0 !~ /dev (MetaTun|tun|dummy)/ {t="main"; for(i=1;i<=NF;i++) if($i=="table") t=$(i+1); print t; exit}')
     fi
@@ -275,6 +281,9 @@ fwmark_sync() {
         ""|MetaTun|tun*|dummy*) ;;
         *) DEF_TBL6=$(ip -6 route show table all 2>/dev/null | awk -v d="$_WAN6" '/^default / {ok=0; t="main"; for(i=1;i<=NF;i++) {if($i=="dev" && $(i+1)==d) ok=1; if($i=="table") t=$(i+1)} if(ok) {print t; exit}}') ;;
     esac
+    if [ -z "$DEF_TBL6" ]; then
+        DEF_TBL6=$(ip -6 route show table all 2>/dev/null | awk '/^default / && $0 !~ /dev (MetaTun|tun|dummy)/ {t="main"; for(i=1;i<=NF;i++) if($i=="table") t=$(i+1); print t; exit}')
+    fi
     [ -n "$DEF_TBL6" ] && ip -6 rule add pref 5000 fwmark "$FWMARK/$FWMARK" lookup "$DEF_TBL6" 2>/dev/null || true
 }
 

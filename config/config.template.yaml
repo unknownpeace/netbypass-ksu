@@ -3,7 +3,6 @@
 
 mode: rule
 allow-lan: false
-mixed-port: 7890
 external-controller: 127.0.0.1:9090
 external-ui: "./ui"
 secret: ""
@@ -41,6 +40,7 @@ sniffer:
 tun:
   enable: true
   stack: system
+  mtu: 1400
   gso: true
   auto-route: true
   auto-redirect: false
@@ -66,7 +66,7 @@ dns:
   proxy-server-nameserver:
     - https://common.dot.dns.yandex.net/dns-query#DIRECT
   direct-nameserver:
-    - https://common.dot.dns.yandex.net/dns-query
+    - https://common.dot.dns.yandex.net/dns-query#DIRECT
   nameserver:
     - https://dns.google/dns-query#disable-qtype-65=true
     - https://cloudflare-dns.com/dns-query#disable-qtype-65=true
@@ -92,11 +92,14 @@ dns:
     - "+.vk.com"
     - "+.yandex.com"
     - "+.ozon.com"
+    - "rule-set:geosite-ru"
+    - "rule-set:geosite-private"
   nameserver-policy:
     "+.ru": https://common.dot.dns.yandex.net/dns-query#DIRECT
     "+.su": https://common.dot.dns.yandex.net/dns-query#DIRECT
     "+.xn--p1ai": https://common.dot.dns.yandex.net/dns-query#DIRECT
     "rule-set:geosite-ru": https://common.dot.dns.yandex.net/dns-query#DIRECT
+    "rule-set:geosite-private": https://common.dot.dns.yandex.net/dns-query#DIRECT
     "+.rbxcdn.com": https://dns.google/dns-query#ecs=95.216.0.0/24&ecs-override=true
 
 proxy-providers:

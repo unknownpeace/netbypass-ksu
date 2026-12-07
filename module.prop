@@ -1,6 +1,6 @@
 id=netbypass_ksu
 name=NetBypass KSU
-version=v2.5
-versionCode=25
+version=v2.6
+versionCode=26
 author=neko
 description=Модульный менеджер сетевой маршрутизации для KernelSU: гибридный режим, авто-профили Wi-Fi/LTE, DoH DNS, точка доступа и WebUI.

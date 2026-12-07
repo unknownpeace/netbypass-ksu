@@ -40,6 +40,12 @@ jobs:
           cp "$(find /tmp/z2 -path '*/binaries/android-arm64/nfqws2' | head -n1)" build/bin/nfqws2
           chmod +x build/bin/nfqws2
 
+          CURL_TAG=$(curl -fsSL https://api.github.com/repos/stunnel/static-curl/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
+          curl -fsSL "https://github.com/stunnel/static-curl/releases/download/${CURL_TAG}/curl-linux-aarch64-musl-${CURL_TAG}.tar.xz" -o /tmp/curl.tar.xz
+          mkdir -p /tmp/curl && tar -xJf /tmp/curl.tar.xz -C /tmp/curl
+          cp "$(find /tmp/curl -name curl -type f | head -n1)" build/bin/curl
+          chmod +x build/bin/curl
+
           curl -fsSL "https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz" -o /tmp/presets.tar.gz
           mkdir -p /tmp/p && tar -xzf /tmp/presets.tar.gz -C /tmp/p
           P_ROOT=$(dirname "$(find /tmp/p -type d -name presets | head -n1)")

@@ -6,8 +6,14 @@ CONF="$MODDIR/config/zapret2.conf"
 ACT="$MODDIR/action.sh"
 
 . "$MODDIR/scripts/common.sh"
+CURL_BIN=""
+if [ -x "$MODDIR/bin/curl" ]; then
+    CURL_BIN="$MODDIR/bin/curl"
+elif command -v curl >/dev/null 2>&1; then
+    CURL_BIN="$(command -v curl)"
+fi
 BB=$(find_busybox || true)
-if ! command -v curl >/dev/null 2>&1 && [ -z "$BB" ]; then
+if [ -z "$CURL_BIN" ] && [ -z "$BB" ]; then
     echo "[ERR] Не найден ни curl, ни busybox для HTTP-проверок!"
     exit 1
 fi
@@ -141,6 +147,8 @@ trap 'cleanup' EXIT
 trap 'exit 0' INT TERM
 
 QUICK_LIST="
+general ALT9 1.9.5 (game filter).txt
+general ALT2 + syndata.txt
 general FAKE TLS AUTO.txt
 general FAKE TLS AUTO v2.txt
 general FAKE TLS AUTO ALT.txt
@@ -157,7 +165,17 @@ Default.txt
 "
 
 PRESETS_LIST="$QUICK_LIST"
-[ "$MODE" = "all" ] && PRESETS_LIST=$(ls -1 "$Z2_DIR/presets" 2>/dev/null | grep '\.txt$' | sort)
+if [ "$MODE" = "all" ]; then
+    PRESETS_LIST=$(ls -1 "$Z2_DIR/presets" 2>/dev/null | grep '\.txt$' | sort | while IFS= read -r _pn; do
+        case "$_pn" in
+            *" (game filter).txt")
+                _base="${_pn% (game filter).txt}.txt"
+                [ -f "$Z2_DIR/presets/$_base" ] && continue
+                ;;
+        esac
+        printf '%s\n' "$_pn"
+    done)
+fi
 
 TOTAL=0
 OLD_IFS="$IFS"
@@ -179,13 +197,13 @@ check_url() {
     URL="$1"; _tag="$2"
     _need_32k=0
     case "$URL" in *__down?bytes=32768*) _need_32k=1 ;; esac
-    if command -v curl >/dev/null 2>&1; then
+    if [ -n "$CURL_BIN" ]; then
         if [ "$_need_32k" = 1 ]; then
-            _sz=$(curl -sS -o /dev/null -w "%{size_download}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null || echo 0)
+            _sz=$("$CURL_BIN" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{size_download}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null || echo 0)
             [ "${_sz:-0}" -ge 20480 ] && return 0 || return 1
         fi
-        _code=$(curl -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null)
-        case "$_code" in 200|204|301|302|304|400|403|404) return 0 ;; esac
+        _code=$("$CURL_BIN" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null)
+        case "$_code" in 200|204|301|302|303|307|308) return 0 ;; esac
     elif [ -n "$BB" ]; then
         if [ "$_need_32k" = 1 ]; then
             _wbody="$RUN_DIR/wbody.${$}.${_tag}"

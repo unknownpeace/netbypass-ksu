@@ -5,34 +5,42 @@ CFG_DIR="$MODDIR/config"
 Z2_DIR="$MODDIR/zapret2"
 MH_BIN="$MODDIR/bin/mihomo"
 Z2_BIN="$MODDIR/bin/nfqws2"
+CURL_BIN="$MODDIR/bin/curl"
 RUN_DIR="/data/adb/netbypass_ksu"
 TMP="$RUN_DIR/update_tmp"
 
 MH_API="https://api.github.com/repos/MetaCubeX/mihomo/releases/latest"
 Z2_API="https://api.github.com/repos/bol-van/zapret2/releases/latest"
 ZASH_API="https://api.github.com/repos/Zephyruso/zashboard/releases/latest"
+CURL_API="https://api.github.com/repos/stunnel/static-curl/releases/latest"
 ZASH_VER_FILE="$CFG_DIR/ui/.version"
 TEST_DOM_URL="https://raw.githubusercontent.com/unknownpeace/netbypass-ksu/main/config/test_domains.conf"
 PRESET_URLS="https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git2.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git3.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git4.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz"
 GH_MIRRORS="https://gh-proxy.com/"
 
 case "$(uname -m)" in
-    aarch64|arm64) MH_ARCH="arm64-v8"; Z2_ARCH="android-arm64" ;;
-    armv7*|arm*)   MH_ARCH="armv7";    Z2_ARCH="android-arm" ;;
-    *)             MH_ARCH="arm64-v8"; Z2_ARCH="android-arm64" ;;
+    aarch64|arm64) MH_ARCH="arm64-v8"; Z2_ARCH="android-arm64"; CURL_ARCH="aarch64" ;;
+    armv7*|arm*)   MH_ARCH="armv7";    Z2_ARCH="android-arm";   CURL_ARCH="arm" ;;
+    *)             MH_ARCH="arm64-v8"; Z2_ARCH="android-arm64"; CURL_ARCH="aarch64" ;;
 esac
 
 . "$MODDIR/scripts/common.sh"
 BB=$(find_busybox) || { echo "[ERR] BusyBox not found"; exit 1; }
 
 dl() {
-    if command -v curl >/dev/null 2>&1; then
-        curl -fsSL --connect-timeout 6 --max-time 90 -o "$2" "$1" 2>/dev/null && return 0
+    _cb=""
+    [ -x "$CURL_BIN" ] && _cb="$CURL_BIN" || { command -v curl >/dev/null 2>&1 && _cb="$(command -v curl)"; }
+    if [ -n "$_cb" ]; then
+        "$_cb" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -fsSL --connect-timeout 6 --max-time 90 -o "$2" "$1" 2>/dev/null && return 0
+        "$_cb" -fsSL --connect-timeout 6 --max-time 90 -o "$2" "$1" 2>/dev/null && return 0
     fi
     "$BB" timeout -k 2 90 "$BB" wget -q -T 10 -O "$2" "$1" >/dev/null 2>&1 && return 0
     case "$1" in
         https://github.com/*|https://api.github.com/*|https://raw.githubusercontent.com/*)
             for m in $GH_MIRRORS; do
+                if [ -n "$_cb" ]; then
+                    "$_cb" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -fsSL --connect-timeout 6 --max-time 90 -o "$2" "${m}$1" 2>/dev/null && return 0
+                fi
                 "$BB" timeout -k 2 90 "$BB" wget -q -T 10 -O "$2" "${m}$1" >/dev/null 2>&1 && return 0
             done
             ;;
@@ -50,6 +58,7 @@ for arg in "$@"; do
         --zapret2) MODE="zapret2" ;;
         --presets) MODE="presets" ;;
         --zashboard) MODE="zashboard" ;;
+        --curl) MODE="curl" ;;
     esac
 done
 
@@ -186,14 +195,41 @@ update_zashboard() {
     fi
 }
 
+update_curl() {
+    CUR=$("$CURL_BIN" -V 2>/dev/null | head -n 1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)
+    echo "curl current: ${CUR:-unknown}"
+    dl "$CURL_API" "$TMP/curl.json" || { echo "[ERR] curl GitHub API failed"; return 1; }
+    TAG=$(sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' "$TMP/curl.json" | head -n 1)
+    [ -n "$TAG" ] || { echo "[ERR] Cannot parse curl tag"; return 1; }
+    echo "curl latest: $TAG"
+    [ "$MODE" = "check" ] && return 0
+    _ver="${TAG%%-*}"
+    if [ "$CUR" = "$_ver" ] && [ "$FORCE" -ne 1 ]; then
+        echo "[OK] curl up to date ($CUR)."
+        return 0
+    fi
+    TXZ_URL="https://github.com/stunnel/static-curl/releases/download/${TAG}/curl-linux-${CURL_ARCH}-musl-${TAG}.tar.xz"
+    dl "$TXZ_URL" "$TMP/curl.tar.xz" || { echo "[ERR] curl download failed"; return 1; }
+    mkdir -p "$TMP/curl_ext"
+    "$BB" unxz -dc "$TMP/curl.tar.xz" | "$BB" tar -xf - -C "$TMP/curl_ext" || { echo "[ERR] curl unpack failed"; return 1; }
+    NEW_C=$("$BB" find "$TMP/curl_ext" -name curl -type f | head -n 1)
+    [ -f "$NEW_C" ] || { echo "[ERR] curl binary not found in archive"; return 1; }
+    chmod 0755 "$NEW_C" && "$NEW_C" -V >/dev/null 2>&1 || return 1
+    cp -f "$CURL_BIN" "$CURL_BIN.bak" 2>/dev/null
+    mv -f "$NEW_C" "$CURL_BIN" && chmod 0755 "$CURL_BIN"
+    rm -f "$CURL_BIN.bak" 2>/dev/null || true
+    echo "[OK] Updated curl to $TAG"
+}
+
 RC=0
 case "$MODE" in
-    check)     update_mihomo || RC=1; update_z2_core || RC=1; update_zashboard || RC=1 ;;
+    check)     update_mihomo || RC=1; update_z2_core || RC=1; update_zashboard || RC=1; update_curl || RC=1 ;;
     mihomo)    update_mihomo || RC=1 ;;
     zapret2)   update_z2_core || RC=1 ;;
     presets)   update_presets || RC=1 ;;
     zashboard) update_zashboard || RC=1 ;;
-    all|*)     update_mihomo || RC=1; update_z2_core || RC=1; update_zashboard || RC=1; update_presets || RC=1 ;;
+    curl)      update_curl || RC=1 ;;
+    all|*)     update_mihomo || RC=1; update_z2_core || RC=1; update_zashboard || RC=1; update_presets || RC=1; update_curl || RC=1 ;;
 esac
 
 rm -rf "$TMP"
