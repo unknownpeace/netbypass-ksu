@@ -66,13 +66,15 @@ dns:
     - 77.88.8.8
     - 77.88.8.1
   proxy-server-nameserver:
-    - https://common.dot.dns.yandex.net/dns-query#DIRECT
+    - 77.88.8.8
+    - https://8.8.8.8/dns-query#🌍 Мир
   direct-nameserver:
-    - https://common.dot.dns.yandex.net/dns-query#DIRECT
+    - 77.88.8.8
+    - https://8.8.8.8/dns-query#🌍 Мир
   nameserver:
-    - https://dns.google/dns-query#disable-qtype-65=true
-    - https://cloudflare-dns.com/dns-query#disable-qtype-65=true
-    - https://dns.quad9.net/dns-query#disable-qtype-65=true
+    - https://8.8.8.8/dns-query#🌍 Мир&disable-qtype-65=true
+    - https://1.1.1.1/dns-query#🌍 Мир&disable-qtype-65=true
+    - https://9.9.9.9/dns-query#🌍 Мир&disable-qtype-65=true
   fake-ip-filter:
     - "+.lan"
     - "+.local"
@@ -97,12 +99,22 @@ dns:
     - "rule-set:geosite-ru"
     - "rule-set:geosite-private"
   nameserver-policy:
-    "+.ru": https://common.dot.dns.yandex.net/dns-query#DIRECT
-    "+.su": https://common.dot.dns.yandex.net/dns-query#DIRECT
-    "+.xn--p1ai": https://common.dot.dns.yandex.net/dns-query#DIRECT
-    "rule-set:geosite-ru": https://common.dot.dns.yandex.net/dns-query#DIRECT
-    "rule-set:geosite-private": https://common.dot.dns.yandex.net/dns-query#DIRECT
-    "+.rbxcdn.com": https://dns.google/dns-query#ecs=95.216.0.0/24&ecs-override=true
+    "+.ru":
+      - 77.88.8.8
+      - https://8.8.8.8/dns-query#🌍 Мир
+    "+.su":
+      - 77.88.8.8
+      - https://8.8.8.8/dns-query#🌍 Мир
+    "+.xn--p1ai":
+      - 77.88.8.8
+      - https://8.8.8.8/dns-query#🌍 Мир
+    "rule-set:geosite-ru":
+      - 77.88.8.8
+      - https://8.8.8.8/dns-query#🌍 Мир
+    "rule-set:geosite-private":
+      - 77.88.8.8
+      - https://8.8.8.8/dns-query#🌍 Мир
+    "+.rbxcdn.com": https://8.8.8.8/dns-query#🌍 Мир&ecs=95.216.0.0/24&ecs-override=true
 
 proxy-providers:
   main-sub:
@@ -324,6 +336,7 @@ rules:
   - RULE-SET,youtube,📺 Видео
   - AND,((NETWORK,udp),(DST-PORT,443),(RULE-SET,twitch)),REJECT-DROP
   - RULE-SET,twitch,📺 Видео
+  - AND,((NETWORK,udp),(DST-PORT,443),(RULE-SET,google)),REJECT-DROP
   - RULE-SET,google,🌍 Мир
   - RULE-SET,telegram-domain,🌍 Мир
   - RULE-SET,telegram-ip,🌍 Мир,no-resolve
