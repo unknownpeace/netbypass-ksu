@@ -17,6 +17,11 @@ HYBRID_CFG="$RUN_DIR/config.hybrid.yaml"
 SUB_FILE="$RUN_DIR/sub.url"
 NODES_FILE="$RUN_DIR/nodes.txt"
 NODES_CFG="$CFG_DIR/custom_nodes.txt"
+VK_BIN="$MODDIR/bin/vkturn"
+VK_CONF="$RUN_DIR/vkturn.conf"
+VK_PID="$RUN_DIR/vkturn.pid"
+VK_LOG="$RUN_DIR/vkturn.log"
+VK_SOCKS_PORT=10808
 
 BOOT_MODE=none
 ENGINE_MODE=none
@@ -123,15 +128,26 @@ render_mh_cfg() {
     else
         rm -f "$NODES_CFG"
     fi
-    if [ -z "$SUB_URL" ] && [ "$HAS_NODES" = 0 ]; then
-        echo "[ERR] Не заданы ни подписка, ни свои ноды!"
+    VK_ENABLED=0; VK_PEER=""; VK_PASS=""; VK_CALL=""; VK_WORKERS=16; VK_AUTH="anonymous"
+    [ -f "$VK_CONF" ] && . "$VK_CONF"
+    HAS_VK=0
+    [ "$VK_ENABLED" = 1 ] && [ -n "$VK_PEER" ] && [ -n "$VK_PASS" ] && [ -x "$VK_BIN" ] && HAS_VK=1
+    if [ -z "$SUB_URL" ] && [ "$HAS_NODES" = 0 ] && [ "$HAS_VK" = 0 ]; then
+        echo "[ERR] Не заданы ни подписка, ни свои ноды, ни VK-TURN!"
         return 1
     fi
     ESC_URL=$(printf '%s' "$SUB_URL" | sed 's/[&|\\]/\\&/g')
     SUB_HOST=""
     [ -n "$SUB_URL" ] && SUB_HOST=$(printf '%s' "$SUB_URL" | sed -nE 's|^https?://([^/:]*).*|\1|p')
-    sed "s|__SUB_URL__|$ESC_URL|g" "$TPL" | awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" '
-    BEGIN { in_main = 0 }
+    sed "s|__SUB_URL__|$ESC_URL|g" "$TPL" | awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" -v has_vk="$HAS_VK" -v vk_port="$VK_SOCKS_PORT" '
+    BEGIN { in_main = 0; in_use = 0 }
+    has_sub == 0 && has_nodes == 0 && $0 == "proxy-providers:" {
+        in_main = 2; next
+    }
+    in_main == 2 {
+        if ($0 ~ /^proxy-groups:/) { in_main = 0 }
+        else { next }
+    }
     has_sub == 0 && $0 == "  main-sub:" {
         in_main = 1
         if (has_nodes == 1) {
@@ -150,9 +166,40 @@ render_mh_cfg() {
         print "    type: file"
         print "    path: ./custom_nodes.txt"
     }
+    has_vk == 1 && $0 == "proxy-groups:" {
+        print "proxies:"
+        print "  - name: \"📞 VK-TURN\""
+        print "    type: socks5"
+        print "    server: 127.0.0.1"
+        print "    port: " vk_port
+        print "    udp: false"
+        print ""
+    }
     $0 == "      - main-sub" {
         if (has_sub == 1) print "      - main-sub"
         if (has_nodes == 1) print "      - custom-nodes"
+        next
+    }
+    has_sub == 0 && has_nodes == 0 && $0 == "    use:" {
+        print "    proxies:"
+        print "      - \"📞 VK-TURN\""
+        in_use = 1; next
+    }
+    in_use == 1 {
+        if ($0 ~ /^      - /) { next }
+        in_use = 0
+    }
+    has_vk == 1 && ($0 == "  - name: \"🌍 Мир\"" || $0 == "  - name: \"🤖 ИИ\"" || $0 == "  - name: \"🎮 Игры\"" || $0 == "  - name: \"⚡ Auto-Best\"") {
+        print
+        getline; print
+        if ($0 ~ /^    proxies:/) {
+            print
+            print "      - \"📞 VK-TURN\""
+        } else {
+            print "    proxies:"
+            print "      - \"📞 VK-TURN\""
+            print
+        }
         next
     }
     { print }
@@ -168,13 +215,32 @@ render_mh_cfg() {
         fi
         mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG"
     fi
+    if [ "$HAS_VK" = 1 ]; then
+        _vk_ip="${VK_PEER%%:*}"
+        if [ -n "$_vk_ip" ]; then
+            case "$_vk_ip" in
+                *[!0-9.]*) _vk_rule="  - DOMAIN,$_vk_ip,DIRECT" ;;
+                *)         _vk_rule="  - IP-CIDR,$_vk_ip/32,DIRECT,no-resolve" ;;
+            esac
+            awk -v r="$_vk_rule" '{print} $0 == "  - RULE-SET,geosite-private,DIRECT" {print r}' "$RUNTIME_CFG" > "$RUNTIME_CFG.tmp.$$" && mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG"
+        fi
+    fi
 }
 
 render_hybrid_cfg() {
     render_mh_cfg || return 1
     awk '
-    BEGIN { skip_vid = 0 }
-    $0 == "proxy-groups:" {
+    BEGIN { skip_vid = 0; added_z2 = 0 }
+    $0 == "proxies:" {
+        print
+        print "  - name: DIRECT-Z2"
+        print "    type: direct"
+        print "    udp: true"
+        print "    routing-mark: 268435456"
+        added_z2 = 1
+        next
+    }
+    $0 == "proxy-groups:" && added_z2 == 0 {
         print "proxies:"
         print "  - name: DIRECT-Z2"
         print "    type: direct"
@@ -243,7 +309,31 @@ kill_proc() {
     for _p in $(pidof "$_name" 2>/dev/null); do kill -9 "$_p" 2>/dev/null; done
 }
 
+stop_vk() {
+    kill_proc "$VK_PID" vkturn
+}
+
+start_vk() {
+    VK_ENABLED=0; VK_PEER=""; VK_PASS=""; VK_CALL=""; VK_WORKERS=16; VK_AUTH="anonymous"
+    [ -f "$VK_CONF" ] && . "$VK_CONF"
+    [ "$VK_ENABLED" = 1 ] && [ -n "$VK_PEER" ] && [ -n "$VK_PASS" ] && [ -x "$VK_BIN" ] || return 0
+    stop_vk
+    rotate_log "$VK_LOG" 262144
+    _did=$(settings get secure android_id 2>/dev/null | tr -cd 'a-zA-Z0-9')
+    [ -n "$_did" ] || _did="netbypass_ksu"
+    set -- -mode socks -socks "127.0.0.1:$VK_SOCKS_PORT" -peer "$VK_PEER" -password "$VK_PASS" -n "${VK_WORKERS:-16}" -go-dns yandex -device-id "$_did"
+    if [ "$VK_AUTH" = "teams" ] || [ -z "$VK_CALL" ]; then
+        set -- "$@" -vk-auth teams -vk vkteams -teams-cache "$RUN_DIR/vk_teams.json"
+    else
+        set -- "$@" -vk-auth anonymous -vk "$VK_CALL"
+    fi
+    (cd "$RUN_DIR" && nohup "$VK_BIN" "$@" >"$VK_LOG" 2>&1 </dev/null &)
+    _vkpid=$(pidof vkturn 2>/dev/null | awk '{print $1}')
+    [ -n "$_vkpid" ] && echo "$_vkpid" > "$VK_PID" && escape_cgroup "$_vkpid"
+}
+
 stop_mh() {
+    stop_vk
     sh "$FW" tether-stop >/dev/null 2>&1 || true
     kill_proc "$MH_PID" mihomo
 }
@@ -308,6 +398,7 @@ start_mh() {
     fi
     VER=$("$MH_BIN" -v 2>/dev/null | head -n 1 | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)
     echo "Starting Mihomo ${VER:-v1.19.34} (TUN system + GSO)..."
+    start_vk
     nohup "$MH_BIN" -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1 </dev/null &
     _pid=$!
     echo "$_pid" > "$MH_PID"
@@ -464,6 +555,7 @@ start_hybrid() {
         return 1
     fi
     start_z2_core || return 1
+    start_vk
     nohup "$MH_BIN" -d "$CFG_DIR" -f "$HYBRID_CFG" >"$MH_LOG" 2>&1 </dev/null &
     _pid=$!
     echo "$_pid" > "$MH_PID"
@@ -585,6 +677,92 @@ case "$1" in
         ;;
     nodes-read)
         [ -f "$NODES_FILE" ] && tr -d '\r' < "$NODES_FILE" 2>/dev/null || true
+        ;;
+    vkturn-read)
+        if [ -f "$VK_CONF" ]; then
+            cat "$VK_CONF" 2>/dev/null
+        fi
+        ;;
+    vkturn-save)
+        B64_URI="$2"
+        B64_CALL="$3"
+        VK_AUTH_MODE="${4:-anonymous}"
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        [ -x "$VK_BIN" ] || { echo "[ERR] Бинарник bin/vkturn отсутствует"; exit 1; }
+        _dec() {
+            if command -v base64 >/dev/null 2>&1; then
+                printf '%s' "$1" | base64 -d 2>/dev/null | tr -d '\r\n'
+            else
+                _bb=$(find_busybox || true)
+                [ -n "$_bb" ] && printf '%s' "$1" | "$_bb" base64 -d 2>/dev/null | tr -d '\r\n'
+            fi
+        }
+        _uri=$(_dec "$B64_URI")
+        _call=$(_dec "$B64_CALL")
+        case "$_uri" in
+            qwdtt://*) ;;
+            *) echo "[ERR] Ссылка должна начинаться с qwdtt://"; exit 1 ;;
+        esac
+        _qs="${_uri#*\?}"
+        _peer=""; _pass=""; _workers="16"
+        _oifs="$IFS"; IFS='&'
+        for _kv in $_qs; do
+            IFS="$_oifs"
+            _k="${_kv%%=*}"
+            _v="${_kv#*=}"
+            _v=$(printf '%s' "$_v" | sed 's/%3A/:/g; s/%3a/:/g; s/%2F/\//g; s/%2f/\//g')
+            case "$_k" in
+                peer) _peer="$_v" ;;
+                pass|password) _pass="$_v" ;;
+                workers) [ -n "$_v" ] && _workers="$_v" ;;
+            esac
+            IFS='&'
+        done
+        IFS="$_oifs"
+        [ -n "$_peer" ] && [ -n "$_pass" ] || { echo "[ERR] В qwdtt:// не найдены peer или pass"; exit 1; }
+        if [ "$VK_AUTH_MODE" = "anonymous" ] && [ -z "$_call" ]; then
+            echo "[ERR] Укажите ссылку на звонок VK (или выберите режим VK Teams)"
+            exit 1
+        fi
+        cat > "$VK_CONF" << EOF
+VK_ENABLED=1
+VK_PEER="$_peer"
+VK_PASS="$_pass"
+VK_WORKERS="$_workers"
+VK_AUTH="$VK_AUTH_MODE"
+VK_CALL="$_call"
+VK_RAW_URI="$_uri"
+EOF
+        chmod 600 "$VK_CONF" 2>/dev/null || true
+        if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
+            echo "[ERR] Ошибка конфигурации Mihomo с VK-TURN"
+            tail -n 10 "$MH_LOG"
+            exit 1
+        fi
+        echo "[OK] VK-TURN сохранён ($VK_AUTH_MODE, peer=$_peer)"
+        if [ "$ENGINE_MODE" = "hybrid" ]; then start_hybrid
+        elif mh_running && [ "$ENGINE_MODE" != "zapret2" ]; then start_mh
+        fi
+        ;;
+    vkturn-clear)
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        rm -f "$VK_CONF"
+        stop_vk
+        if [ ! -s "$SUB_FILE" ] && [ ! -s "$NODES_FILE" ]; then
+            if [ "$ENGINE_MODE" = "hybrid" ]; then
+                echo "[OK] VK-TURN отключён (переключаюсь на Zapret2)"
+                start_z2
+                exit 0
+            elif mh_running && [ "$ENGINE_MODE" != "zapret2" ]; then
+                stop_all >/dev/null 2>&1 || true
+                echo "[OK] VK-TURN отключён (Mihomo остановлен)"
+                exit 0
+            fi
+        fi
+        echo "[OK] VK-TURN отключён"
+        if [ "$ENGINE_MODE" = "hybrid" ]; then start_hybrid
+        elif mh_running && [ "$ENGINE_MODE" != "zapret2" ]; then start_mh
+        fi
         ;;
     nodes-save)
         B64="$2"
@@ -766,6 +944,12 @@ case "$1" in
         _ncnt=0
         [ -s "$NODES_FILE" ] && _ncnt=$(grep -c '://' "$NODES_FILE" 2>/dev/null || echo 0)
         echo "NODES_CNT=$_ncnt"
+        _hvk=0
+        [ -f "$VK_CONF" ] && grep -q '^VK_ENABLED=1' "$VK_CONF" 2>/dev/null && _hvk=1
+        echo "HAS_VK=$_hvk"
+        _vkrun=0
+        alive_pid "$VK_PID" vkturn && _vkrun=1
+        echo "VK_RUNNING=$_vkrun"
         echo "AUTO_NET=$AUTO_NET"
         echo "WIFI_PRESET=$WIFI_PRESET"
         echo "MOBILE_PRESET=$MOBILE_PRESET"

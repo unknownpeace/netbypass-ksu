@@ -320,6 +320,12 @@ rules:
   - DOMAIN,roblox-api.arkoselabs.com,🎮 Игры
   - IP-CIDR,128.116.0.0/17,🎮 Игры,no-resolve
   - RULE-SET,russia-inside,🌍 Мир
+  - DOMAIN-SUFFIX,vk.com,DIRECT
+  - DOMAIN-SUFFIX,vk.ru,DIRECT
+  - DOMAIN-SUFFIX,vk.me,DIRECT
+  - DOMAIN-SUFFIX,okcdn.ru,DIRECT
+  - DOMAIN-SUFFIX,vk-portal.net,DIRECT
+  - DOMAIN-SUFFIX,myteam.vmailru.net,DIRECT
   - DOMAIN-SUFFIX,ru,DIRECT
   - DOMAIN-SUFFIX,su,DIRECT
   - DOMAIN-SUFFIX,xn--p1ai,DIRECT

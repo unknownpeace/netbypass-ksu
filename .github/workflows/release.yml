@@ -40,6 +40,13 @@ jobs:
           cp "$(find /tmp/z2 -path '*/binaries/android-arm64/nfqws2' | head -n1)" build/bin/nfqws2
           chmod +x build/bin/nfqws2
 
+          VK_URL=$(curl -fsSL https://api.github.com/repos/SpaceNeuroX/proxy-turn-vk-android/releases/latest | grep -o 'https://[^"]*arm64-v8a\.apk' | head -n1)
+          if [ -n "$VK_URL" ]; then
+            curl -fsSL "$VK_URL" -o /tmp/vkturn.apk
+            unzip -p /tmp/vkturn.apk lib/arm64-v8a/libclient.so > build/bin/vkturn
+            chmod +x build/bin/vkturn
+          fi
+
           curl -fsSL "https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz" -o /tmp/presets.tar.gz
           mkdir -p /tmp/p && tar -xzf /tmp/presets.tar.gz -C /tmp/p
           P_ROOT=$(dirname "$(find /tmp/p -type d -name presets | head -n1)")

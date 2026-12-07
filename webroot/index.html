@@ -315,6 +315,22 @@
         <button type="button" class="slim" onclick="clearCustomNodes(this)"><svg class="ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>Удалить все</button>
       </div>
     </details>
+    <details id="vkTurnDetails" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--hair);" ontoggle="if(this.open) loadVkToEditor()">
+      <summary>
+        <span class="sum-l" style="font-size:12px;color:var(--sub);">VK-Звонок (TURN-туннель) <span id="vkBadge" class="ver"></span></span>
+        <svg class="sum-chev" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+      </summary>
+      <input id="vkUri" type="text" placeholder="qwdtt://config?..." />
+      <input id="vkCall" type="text" placeholder="https://vk.ru/call/join/... (для Анонимного входа)" />
+      <select id="vkAuth">
+        <option value="anonymous">По ссылке звонка (vk.ru/call/join/...)</option>
+        <option value="teams">VK Teams (без ссылки звонка)</option>
+      </select>
+      <div class="row">
+        <button type="button" class="slim primary" onclick="saveVkTurn(this)"><svg class="ico" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>Включить VK-TURN</button>
+        <button type="button" class="slim" onclick="clearVkTurn(this)"><svg class="ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>Отключить</button>
+      </div>
+    </details>
   </section>
 
   <!-- Strategy Benchmark & Editor -->
@@ -419,6 +435,7 @@ let curWd = 1;
 let curMode = "none";
 let hasSub = false;
 let hasNodes = false;
+let hasVk = false;
 let pollTimer = null;
 
 function haptic() { try { navigator.vibrate?.(8); } catch (_) {} }
@@ -616,6 +633,9 @@ async function refresh() {
   hasNodes = nCnt > 0;
   const nBadge = document.getElementById("nodesCntBadge");
   if (nBadge) nBadge.textContent = nCnt ? `(${nCnt})` : "";
+  hasVk = parseInt(kv.HAS_VK || "0", 10) > 0;
+  const vkBadge = document.getElementById("vkBadge");
+  if (vkBadge) vkBadge.textContent = hasVk ? (parseInt(kv.VK_RUNNING || "0", 10) ? "(Активен)" : "(Настроен)") : "";
   const subInput = document.getElementById("subUrl");
   if (document.activeElement !== subInput && !subInput.dataset.dirty) subInput.value = u;
 
@@ -655,8 +675,8 @@ function clearSub() {
 
 async function startMode(mode, btnEl) {
   if (busy) return;
-  if ((mode === "mihomo" || mode === "hybrid") && !hasSub && !hasNodes) {
-    const errTxt = "Сначала добавьте ссылку подписки или свои ноды Mihomo.";
+  if ((mode === "mihomo" || mode === "hybrid") && !hasSub && !hasNodes && !hasVk) {
+    const errTxt = "Сначала добавьте подписку, свои ноды или VK-TURN.";
     showMsg(errTxt, "err");
     setOut("[!] " + errTxt);
     document.getElementById("subUrl").focus();
@@ -783,6 +803,45 @@ async function clearCustomNodes(btnEl) {
   document.getElementById("customNodesBody").value = "";
   await runAct("nodes-save ''", 60000, btnEl);
   nodesLoaded = true;
+}
+
+let vkLoaded = false;
+async function loadVkToEditor() {
+  if (vkLoaded) return;
+  const res = await ksuExec(`${ACT} vkturn-read`);
+  if (res.errno === 0 && res.stdout) {
+    const rawM = res.stdout.match(/^VK_RAW_URI="([^"]*)"/m);
+    const callM = res.stdout.match(/^VK_CALL="([^"]*)"/m);
+    const authM = res.stdout.match(/^VK_AUTH="([^"]*)"/m);
+    if (rawM) document.getElementById("vkUri").value = rawM[1];
+    if (callM) document.getElementById("vkCall").value = callM[1];
+    if (authM) document.getElementById("vkAuth").value = authM[1];
+    vkLoaded = true;
+  }
+}
+
+async function saveVkTurn(btnEl) {
+  if (busy) return;
+  const uri = document.getElementById("vkUri").value.trim();
+  const call = document.getElementById("vkCall").value.trim();
+  const auth = document.getElementById("vkAuth").value;
+  if (!uri.startsWith("qwdtt://")) {
+    showMsg("Ссылка должна начинаться с qwdtt://", "err");
+    return;
+  }
+  if (auth === "anonymous" && !call) {
+    showMsg("Укажите ссылку на звонок VK (или выберите VK Teams).", "err");
+    return;
+  }
+  const b1 = btoa(unescape(encodeURIComponent(uri)));
+  const b2 = call ? btoa(unescape(encodeURIComponent(call))) : "";
+  await runAct(`vkturn-save '${b1}' '${b2}' '${auth}'`, 60000, btnEl);
+  vkLoaded = true;
+}
+
+async function clearVkTurn(btnEl) {
+  if (busy) return;
+  await runAct("vkturn-clear", 60000, btnEl);
 }
 
 async function applyNetPresets(btnEl) {
