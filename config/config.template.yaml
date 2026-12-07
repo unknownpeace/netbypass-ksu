@@ -47,6 +47,8 @@ tun:
   auto-redirect: false
   strict-route: true
   device: MetaTun
+  exclude-uid:
+    - 0
   dns-mode: hijack
   dns-hijack:
     - any:53
@@ -326,6 +328,7 @@ rules:
   - DOMAIN-SUFFIX,okcdn.ru,DIRECT
   - DOMAIN-SUFFIX,vk-portal.net,DIRECT
   - DOMAIN-SUFFIX,myteam.vmailru.net,DIRECT
+  - DST-PORT,19302,DIRECT
   - DOMAIN-SUFFIX,ru,DIRECT
   - DOMAIN-SUFFIX,su,DIRECT
   - DOMAIN-SUFFIX,xn--p1ai,DIRECT
