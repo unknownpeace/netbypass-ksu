@@ -113,6 +113,10 @@
   button.slim { min-height: 36px; font-size: 12px; border-radius: 10px; }
   button.primary { background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%); color: #fff; box-shadow: 0 0 0 1px rgba(59,130,246,.5), inset 0 1px 0 rgba(255,255,255,.22); }
   button.hybrid { background: linear-gradient(180deg, #8b5cf6 0%, #6d28d9 100%); color: #fff; box-shadow: 0 0 0 1px rgba(139,92,246,.55), inset 0 1px 0 rgba(255,255,255,.22); }
+  button.vkbtn { background: linear-gradient(180deg, #0077ff 0%, #0058cc 100%); color: #fff; box-shadow: 0 0 0 1px rgba(0,119,255,.55), inset 0 1px 0 rgba(255,255,255,.22); }
+  button.mode-tile { flex-direction: column; align-items: flex-start; justify-content: center; gap: 3px; min-height: 54px; padding: 9px 12px; border-radius: 13px; text-align: left; }
+  .mode-top { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; width: 100%; }
+  .mode-sub { font-size: 10.5px; font-weight: 500; opacity: 0.72; letter-spacing: 0.01em; }
   button.danger { background: rgba(248,81,73,.12); color: var(--err); box-shadow: 0 0 0 1px rgba(248,81,73,.32); }
   button.active {
     background: linear-gradient(180deg, rgba(46,229,157,.18) 0%, rgba(46,229,157,.07) 100%);
@@ -125,6 +129,10 @@
   }
   button.hybrid.active {
     background: linear-gradient(180deg, #8b5cf6 0%, #6d28d9 100%); color: #fff;
+    box-shadow: 0 0 0 1.5px var(--ok), 0 0 16px -2px rgba(46,229,157,.5);
+  }
+  button.vkbtn.active {
+    background: linear-gradient(180deg, #0077ff 0%, #0058cc 100%); color: #fff;
     box-shadow: 0 0 0 1.5px var(--ok), 0 0 16px -2px rgba(46,229,157,.5);
   }
   button.danger.active { background: rgba(46,229,157,.12); color: var(--ok); box-shadow: 0 0 0 1px rgba(46,229,157,.4); }
@@ -165,9 +173,13 @@
   .tog-card.on .sw-knob { transform: translateX(16px); background: var(--ok); }
   .tog-lbl { font-size: 12.5px; font-weight: 600; color: var(--txt); }
 
+  .tog-card.tog-wide { flex-direction: row; align-items: center; justify-content: space-between; padding: 11px 12px; gap: 10px; }
+  .tog-wide-l { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .tog-sub { font-size: 11px; color: var(--sub); font-weight: 400; margin-top: 2px; }
+
   /* Segmented Boot Control */
   .seg-track {
-    display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 3px;
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; padding: 3px;
     border-radius: 12px; background: var(--input);
     box-shadow: inset 0 1px 3px rgba(0,0,0,0.55), 0 0 0 1px var(--hair);
   }
@@ -253,12 +265,24 @@
   <section class="card hero">
     <div id="info" class="sub">Загрузка статуса...</div>
     <div class="grid2" style="margin-bottom:8px;">
-      <button id="btn_mihomo" onclick="startMode('mihomo', this)"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>Mihomo</button>
-      <button id="btn_zapret2" onclick="startMode('zapret2', this)"><svg class="ico" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>Zapret2</button>
-      <button id="btn_hybrid" class="hybrid" onclick="startMode('hybrid', this)"><svg class="ico" viewBox="0 0 24 24"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M8.6 15.4l6.8-6.8"/></svg>Гибрид</button>
-      <button id="btn_vkturn" onclick="startMode('vkturn', this)"><svg class="ico" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>VK-Звонок</button>
+      <button id="btn_mihomo" class="mode-tile" onclick="startMode('mihomo', this)">
+        <span class="mode-top"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>Mihomo</span>
+        <span class="mode-sub">VPN и правила</span>
+      </button>
+      <button id="btn_zapret2" class="mode-tile" onclick="startMode('zapret2', this)">
+        <span class="mode-top"><svg class="ico" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>Zapret2</span>
+        <span class="mode-sub">DPI-обход</span>
+      </button>
+      <button id="btn_hybrid" class="mode-tile hybrid" onclick="startMode('hybrid', this)">
+        <span class="mode-top"><svg class="ico" viewBox="0 0 24 24"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M8.6 15.4l6.8-6.8"/></svg>Гибрид</span>
+        <span class="mode-sub">Z2 + Mihomo</span>
+      </button>
+      <button id="btn_vkturn" class="mode-tile vkbtn" onclick="startMode('vkturn', this)">
+        <span class="mode-top"><svg class="ico" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>VK-Звонок</span>
+        <span class="mode-sub">Белые списки</span>
+      </button>
     </div>
-    <button id="btn_stop" class="danger" style="width:100%;margin-bottom:8px;" onclick="runAct('stop', 45000, this)"><svg class="ico" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Стоп</button>
+    <button id="btn_stop" class="danger slim" style="width:100%;margin-bottom:8px;" onclick="runAct('stop', 45000, this)"><svg class="ico" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Остановить защиту</button>
     <div class="row">
       <button id="openUiBtn" class="slim" onclick="openUI(this)"><svg class="ico" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>Панель Zashboard</button>
       <button id="reloadSubBtn" class="slim" onclick="reloadSub(this)"><svg class="ico" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>Обновить узлы</button>
@@ -282,12 +306,15 @@
       </div>
       <div id="wdLbl" class="tog-lbl">Авто-рестарт: ...</div>
     </div>
-    <div id="vkDialerCard" class="tog-card" style="grid-column:1 / -1;" onclick="toggleVkDialer()">
-      <div class="tog-top">
+    <div id="vkDialerCard" class="tog-card tog-wide" style="grid-column:1 / -1;" onclick="toggleVkDialer()">
+      <div class="tog-wide-l">
         <svg class="tog-ico" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-        <div class="sw-track"><div class="sw-knob"></div></div>
+        <div>
+          <div id="vkDialerLbl" class="tog-lbl">Подписка через VK-TURN: ...</div>
+          <div class="tog-sub">Маршрут подписки Mihomo поверх VK-звонка</div>
+        </div>
       </div>
-      <div id="vkDialerLbl" class="tog-lbl">Подписка через VK-TURN: ...</div>
+      <div class="sw-track"><div class="sw-knob"></div></div>
     </div>
   </section>
 
