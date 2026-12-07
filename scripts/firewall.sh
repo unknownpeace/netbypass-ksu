@@ -80,6 +80,8 @@ tether_stop() {
     ipt_drop_chain "iptables $IPT_WAIT -t nat" PREROUTING "$IPT_TETHER_DNS"
     if command -v ip6tables >/dev/null 2>&1; then
         while ip6tables $IPT_WAIT -D OUTPUT -j Z2_DNS6 2>/dev/null; do :; done
+        while ip6tables $IPT_WAIT -D OUTPUT -j MH_BLOCK6 2>/dev/null; do :; done
+        ipt_drop_chain "ip6tables $IPT_WAIT" OUTPUT MH_BLOCK6
         ipt_drop_chain "ip6tables $IPT_WAIT" FORWARD MH_TETHER6
         ipt_drop_chain "ip6tables $IPT_WAIT" FORWARD Z2_DNS6
     fi
@@ -97,12 +99,12 @@ tether_start() {
     done
     [ -n "$TUN_TBL" ] || TUN_TBL=2022
 
-    TETHER_IFACES="ap0 ap1 swlan0 swlan1 softap0 wlan1 wlan2 rndis0 rndis1 ncm0 usb0 bt-pan"
+    TETHER_IFACES="ap0 ap1 ap_br_wlan0 ap_br_wlan1 ap_br_wlan2 swlan0 swlan1 softap0 wlan1 wlan2 rndis0 rndis1 rndis2 ncm0 usb0 usb1 eth0 bt-pan"
     for p in /sys/class/net/*; do
         [ -e "$p" ] || continue
         _if="${p##*/}"
         case "$_if" in
-            ap*|swlan*|softap*|rndis*|ncm*|usb*|bt-pan)
+            ap*|swlan*|softap*|rndis*|ncm*|usb*|eth*|bt-pan)
                 case " $TETHER_IFACES " in
                     *" $_if "*) ;;
                     *) TETHER_IFACES="$TETHER_IFACES $_if" ;;
@@ -129,7 +131,7 @@ tether_start() {
     T="iptables $IPT_WAIT -t nat"
     $T -N "$IPT_TETHER_DNS" 2>/dev/null || true
     $T -F "$IPT_TETHER_DNS" 2>/dev/null || true
-    for iface in ap+ swlan+ softap+ wlan1 wlan2 rndis+ ncm+ usb+ bt-pan; do
+    for iface in ap+ swlan+ softap+ wlan1 wlan2 rndis+ ncm+ usb+ eth+ bt-pan; do
         $T -A "$IPT_TETHER_DNS" -i "$iface" -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" 2>/dev/null || true
         $T -A "$IPT_TETHER_DNS" -i "$iface" -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" 2>/dev/null || true
     done
@@ -138,16 +140,28 @@ tether_start() {
     if command -v ip6tables >/dev/null 2>&1; then
         ip6tables $IPT_WAIT -N MH_TETHER6 2>/dev/null || true
         ip6tables $IPT_WAIT -F MH_TETHER6 2>/dev/null || true
-        for iface in ap+ swlan+ softap+ wlan1 wlan2 rndis+ ncm+ usb+ bt-pan; do
-            ip6tables $IPT_WAIT -A MH_TETHER6 -i "$iface" -j DROP 2>/dev/null || true
+        for iface in ap+ swlan+ softap+ wlan1 wlan2 rndis+ ncm+ usb+ eth+ bt-pan; do
+            ip6tables $IPT_WAIT -A MH_TETHER6 -i "$iface" -j REJECT --reject-with icmp6-adm-prohibited 2>/dev/null || ip6tables $IPT_WAIT -A MH_TETHER6 -i "$iface" -j DROP 2>/dev/null || true
         done
         ip6tables $IPT_WAIT -I FORWARD -j MH_TETHER6 2>/dev/null || true
+
+        ip6tables $IPT_WAIT -N MH_BLOCK6 2>/dev/null || true
+        ip6tables $IPT_WAIT -F MH_BLOCK6 2>/dev/null || true
+        ip6tables $IPT_WAIT -A MH_BLOCK6 -o lo -j RETURN 2>/dev/null || true
+        ip6tables $IPT_WAIT -A MH_BLOCK6 -d fe80::/10 -j RETURN 2>/dev/null || true
+        ip6tables $IPT_WAIT -A MH_BLOCK6 -d fc00::/7 -j RETURN 2>/dev/null || true
+        ip6tables $IPT_WAIT -A MH_BLOCK6 -d ff00::/8 -j RETURN 2>/dev/null || true
+        ip6tables $IPT_WAIT -A MH_BLOCK6 -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN 2>/dev/null || true
+        ip6tables $IPT_WAIT -A MH_BLOCK6 -j REJECT --reject-with icmp6-adm-prohibited 2>/dev/null || ip6tables $IPT_WAIT -A MH_BLOCK6 -j DROP 2>/dev/null || true
+        while ip6tables $IPT_WAIT -D OUTPUT -j MH_BLOCK6 2>/dev/null; do :; done
+        ip6tables $IPT_WAIT -I OUTPUT -j MH_BLOCK6 2>/dev/null || true
 
         ip6tables $IPT_WAIT -N Z2_DNS6 2>/dev/null || true
         ip6tables $IPT_WAIT -F Z2_DNS6 2>/dev/null || true
         ip6tables $IPT_WAIT -A Z2_DNS6 -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN 2>/dev/null || true
         ip6tables $IPT_WAIT -A Z2_DNS6 -p udp --dport 53 -j REJECT 2>/dev/null || true
         ip6tables $IPT_WAIT -A Z2_DNS6 -p tcp --dport 53 -j REJECT 2>/dev/null || true
+        ip6tables $IPT_WAIT -A Z2_DNS6 -p tcp --dport 853 -j REJECT 2>/dev/null || true
         while ip6tables $IPT_WAIT -D OUTPUT -j Z2_DNS6 2>/dev/null; do :; done
         ip6tables $IPT_WAIT -I OUTPUT -j Z2_DNS6 2>/dev/null || true
     fi
@@ -156,7 +170,7 @@ tether_start() {
 dns_start() {
     dns_stop
     T="iptables $IPT_WAIT -t nat"
-    $T -N "$IPT_DNS" 2>/dev/null || { dns_stop; return 1; }
+    $T -N "$IPT_DNS" 2>/dev/null || true
     $T -F "$IPT_DNS" || { dns_stop; return 1; }
     $T -A "$IPT_DNS" -d 127.0.0.1 -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" || { dns_stop; return 1; }
     $T -A "$IPT_DNS" -d 127.0.0.1 -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" || { dns_stop; return 1; }
@@ -165,7 +179,7 @@ dns_start() {
     $T -A "$IPT_DNS" -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" || { dns_stop; return 1; }
     $T -I OUTPUT -j "$IPT_DNS" || { dns_stop; return 1; }
 
-    $T -N "$IPT_DNS_PRE" 2>/dev/null || { dns_stop; return 1; }
+    $T -N "$IPT_DNS_PRE" 2>/dev/null || true
     $T -F "$IPT_DNS_PRE" || { dns_stop; return 1; }
     $T -A "$IPT_DNS_PRE" -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" || { dns_stop; return 1; }
     $T -A "$IPT_DNS_PRE" -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" || { dns_stop; return 1; }
@@ -177,6 +191,7 @@ dns_start() {
         ip6tables $IPT_WAIT -A Z2_DNS6 -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN 2>/dev/null || true
         ip6tables $IPT_WAIT -A Z2_DNS6 -p udp --dport 53 -j REJECT 2>/dev/null || true
         ip6tables $IPT_WAIT -A Z2_DNS6 -p tcp --dport 53 -j REJECT 2>/dev/null || true
+        ip6tables $IPT_WAIT -A Z2_DNS6 -p tcp --dport 853 -j REJECT 2>/dev/null || true
         ip6tables $IPT_WAIT -I OUTPUT -j Z2_DNS6 2>/dev/null || true
         ip6tables $IPT_WAIT -I FORWARD -j Z2_DNS6 2>/dev/null || true
     fi
@@ -262,6 +277,9 @@ ipt_apply_one() {
 
 case "$1" in
     start)
+        if command -v settings >/dev/null 2>&1; then
+            [ "$(settings get global tether_offload_disabled 2>/dev/null)" = "1" ] || settings put global tether_offload_disabled 1 >/dev/null 2>&1 || true
+        fi
         ipt_apply_one iptables 4 || exit 1
         ipt_apply_one ip6tables 6 || true
         ip_rule_del_pref 5000
@@ -277,9 +295,18 @@ case "$1" in
             DEF_TBL=$(ip route show table all 2>/dev/null | awk '/^default / && $0 !~ /dev (MetaTun|tun|dummy)/ {t="main"; for(i=1;i<=NF;i++) if($i=="table") t=$(i+1); print t; exit}')
         fi
         [ -n "$DEF_TBL" ] && ip rule add pref 5000 fwmark "$FWMARK/$FWMARK" lookup "$DEF_TBL" 2>/dev/null || true
+        while ip -6 rule del pref 5000 2>/dev/null; do :; done
+        _WAN6=$(ip -6 route get 2606:4700:4700::1111 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev") {print $(i+1); exit}}')
+        DEF_TBL6=""
+        case "$_WAN6" in
+            ""|MetaTun|tun*|dummy*) ;;
+            *) DEF_TBL6=$(ip -6 route show table all 2>/dev/null | awk -v d="$_WAN6" '/^default / {ok=0; t="main"; for(i=1;i<=NF;i++) {if($i=="dev" && $(i+1)==d) ok=1; if($i=="table") t=$(i+1)} if(ok) {print t; exit}}') ;;
+        esac
+        [ -n "$DEF_TBL6" ] && ip -6 rule add pref 5000 fwmark "$FWMARK/$FWMARK" lookup "$DEF_TBL6" 2>/dev/null || true
         ;;
     stop)
         ip_rule_del_pref 5000
+        while ip -6 rule del pref 5000 2>/dev/null; do :; done
         tether_stop
         ipt_clear_one iptables
         ipt_clear_one ip6tables

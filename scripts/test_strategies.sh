@@ -4,8 +4,6 @@ MODDIR="$(CDPATH= cd -- "${0%/*}/.." 2>/dev/null && pwd -P)"
 Z2_DIR="$MODDIR/zapret2"
 CONF="$MODDIR/config/zapret2.conf"
 ACT="$MODDIR/action.sh"
-RUN_DIR="/data/adb/netbypass_ksu"
-TEST_PID="$RUN_DIR/test.pid"
 
 . "$MODDIR/scripts/common.sh"
 BB=$(find_busybox || true)
@@ -195,8 +193,7 @@ cleanup() {
         zapret2) sh "$ACT" zapret2 >/dev/null 2>&1 || true ;;
         none)    [ "$APPLIED_BEST" = 1 ] || sh "$ACT" stop >/dev/null 2>&1 || true ;;
     esac
-    [ "$APPLIED_BEST" = 1 ] && sh "$ACT" autonet "$ORIG_AUTO_NET" >/dev/null 2>&1 || true
-    for _wp in $(ps -ef 2>/dev/null | awk '/busybox wget/ && !/awk/ {print $2}'); do kill -9 "$_wp" 2>/dev/null; done
+    for _wp in $(ps -ef 2>/dev/null | awk '(/busybox wget/ || /curl -sS/) && !/awk/ {print $2}'); do kill -9 "$_wp" 2>/dev/null; done
     rm -f "$RUN_DIR"/wget.tmp.* "$RUN_DIR"/wbody.* "$RUN_DIR"/chk_*.* 2>/dev/null
     [ "$(cat "$TEST_PID" 2>/dev/null)" = "$$" ] && rm -f "$TEST_PID"
 }
@@ -233,7 +230,7 @@ IFS="$OLD_IFS"
 
 now_ms() {
     if [ -r /proc/uptime ]; then
-        awk '{printf "%d", $1*1000}' /proc/uptime 2>/dev/null && return 0
+        awk '{printf "%.0f", $1*1000}' /proc/uptime 2>/dev/null && return 0
     fi
     echo $(($(date +%s) * 1000))
 }

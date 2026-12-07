@@ -4,7 +4,8 @@ MODDIR="$(CDPATH= cd -- "${0%/*}" 2>/dev/null && pwd -P)"
 CONF="$MODDIR/config/zapret2.conf"
 . "$MODDIR/scripts/common.sh"
 mkdir -p "$RUN_DIR"
-rm -f "$MH_PID" "$Z2_PID" "$WD_PID" "$NW_PID" "$TEST_PID"
+rm -f "$MH_PID" "$Z2_PID" "$WD_PID" "$NW_PID" "$TEST_PID" "$RUN_DIR/update.pid"
+rm -f "$RUN_DIR"/*.tmp.* "$RUN_DIR"/nodes.bak.* "$RUN_DIR"/custom_dry.* "$RUN_DIR"/wbody.* "$RUN_DIR"/chk_*.* "$RUN_DIR"/wget.tmp.*
 rm -rf "$RUN_DIR/action.lock"
 
 while [ "$(getprop sys.boot_completed)" != "1" ]; do

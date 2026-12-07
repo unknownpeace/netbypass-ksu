@@ -59,7 +59,7 @@ acquire_lock() {
         [ "$_i" -ge 120 ] && return 1
         sleep 0.5 2>/dev/null || sleep 1
     done
-    echo "$$" > "$LOCK_DIR/pid"
+    echo "$$" > "$LOCK_DIR/pid.tmp.$$" && mv -f "$LOCK_DIR/pid.tmp.$$" "$LOCK_DIR/pid"
     LOCK_HELD=1
     return 0
 }
@@ -69,7 +69,8 @@ release_lock() {
         LOCK_HELD=0
     fi
 }
-trap 'release_lock' EXIT INT TERM
+trap 'release_lock' EXIT
+trap 'release_lock; exit 1' INT TERM
 
 set_conf() {
     KEY="$1"; VAL="$2"; QUOTED="${3:-0}"
@@ -227,7 +228,9 @@ start_wd() {
     else
         nohup sh "$MODDIR/scripts/watchdog.sh" >/dev/null 2>&1 </dev/null &
     fi
-    escape_cgroup "$!"
+    _wpid=$!
+    echo "$_wpid" > "$WD_PID"
+    escape_cgroup "$_wpid"
 }
 
 kill_proc() {
@@ -259,8 +262,14 @@ stop_z2() {
 start_nw() {
     [ "$AUTO_NET" = 1 ] || return 0
     if ! alive_pid "$NW_PID"; then
-        nohup sh "$MODDIR/scripts/netwatch.sh" >/dev/null 2>&1 </dev/null &
-        escape_cgroup "$!"
+        if command -v setsid >/dev/null 2>&1; then
+            setsid sh "$MODDIR/scripts/netwatch.sh" >/dev/null 2>&1 </dev/null &
+        else
+            nohup sh "$MODDIR/scripts/netwatch.sh" >/dev/null 2>&1 </dev/null &
+        fi
+        _npid=$!
+        echo "$_npid" > "$NW_PID"
+        escape_cgroup "$_npid"
     fi
 }
 
@@ -308,7 +317,8 @@ start_mh() {
     fi
     VER=$("$MH_BIN" -v 2>/dev/null | head -n 1 | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)
     echo "Starting Mihomo ${VER:-v1.19.34} (TUN system + GSO)..."
-    nohup "$MH_BIN" -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1 </dev/null &
+    : > "$MH_LOG"
+    nohup "$MH_BIN" -d "$CFG_DIR" -f "$RUNTIME_CFG" >>"$MH_LOG" 2>&1 </dev/null &
     _pid=$!
     echo "$_pid" > "$MH_PID"
     escape_cgroup "$_pid"
@@ -415,7 +425,8 @@ start_z2() {
 
     if [ "$Z2_DOH" = 1 ] && [ -f "$DNS_TPL" ]; then
         rotate_log "$MH_LOG" 262144
-        nohup "$MH_BIN" -d "$CFG_DIR" -f "$DNS_TPL" >"$MH_LOG" 2>&1 </dev/null &
+        : > "$MH_LOG"
+        nohup "$MH_BIN" -d "$CFG_DIR" -f "$DNS_TPL" >>"$MH_LOG" 2>&1 </dev/null &
         _dpid=$!
         echo "$_dpid" > "$MH_PID"
         escape_cgroup "$_dpid"
@@ -464,7 +475,8 @@ start_hybrid() {
         return 1
     fi
     start_z2_core || return 1
-    nohup "$MH_BIN" -d "$CFG_DIR" -f "$HYBRID_CFG" >"$MH_LOG" 2>&1 </dev/null &
+    : > "$MH_LOG"
+    nohup "$MH_BIN" -d "$CFG_DIR" -f "$HYBRID_CFG" >>"$MH_LOG" 2>&1 </dev/null &
     _pid=$!
     echo "$_pid" > "$MH_PID"
     escape_cgroup "$_pid"
@@ -695,8 +707,9 @@ case "$1" in
             echo "Device: $(getprop ro.product.manufacturer) $(getprop ro.product.model) | Android $(getprop ro.build.version.release) | $(uname -r) ($(uname -m))"
             echo "Status: $(sh "$0" status 2>&1)"
             echo "Sub saved: $([ -s "$SUB_FILE" ] && echo YES || echo NO)"
-            echo "--- ip rule (5000/5001/5100) ---"
-            ip rule show 2>/dev/null | grep -E "5000:|5001:|5100:" || true
+            echo "--- ip rule (5000/5100) ---"
+            ip rule show 2>/dev/null | grep -E "5000:|5100:" || true
+            ip -6 rule show 2>/dev/null | grep -E "5000:|5100:" || true
             echo "--- mangle ZAPRET2_POST ---"
             iptables -w 2 -t mangle -L ZAPRET2_POST -v -n 2>/dev/null || true
             echo "--- nat Z2_DNS / MH_TETHER_DNS ---"
@@ -718,7 +731,8 @@ case "$1" in
         ;;
     preset-temp)
         NEW_P="$2"
-        [ -n "$NEW_P" ] && [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
+        case "$NEW_P" in ""|*/*|*..*|.*) exit 1 ;; esac
+        [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
         acquire_lock || exit 1
         AUTO_NET=0
         ACTIVE_PRESET="$NEW_P"
@@ -727,7 +741,8 @@ case "$1" in
         ;;
     preset-bench)
         NEW_P="$2"
-        [ -n "$NEW_P" ] && [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
+        case "$NEW_P" in ""|*/*|*..*|.*) exit 1 ;; esac
+        [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
         acquire_lock || exit 1
         if [ -f "$Z2_PID" ]; then
             IFS= read -r _zp < "$Z2_PID" 2>/dev/null
@@ -838,7 +853,7 @@ case "$1" in
         ;;
     preset)
         NEW_P="$2"
-        [ -n "$NEW_P" ] || { echo "Usage: $0 preset <name.txt>"; exit 1; }
+        case "$NEW_P" in ""|*/*|*..*|.*) echo "Usage: $0 preset <name.txt>"; exit 1 ;; esac
         [ -f "$Z2_DIR/presets/$NEW_P" ] || { echo "[ERR] Preset not found: $NEW_P"; exit 1; }
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         set_conf ACTIVE_PRESET "$NEW_P" 1
@@ -857,7 +872,8 @@ case "$1" in
         ;;
     netpreset-quiet)
         TARGET="$2"; NEW_P="$3"
-        [ -n "$NEW_P" ] && [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
+        case "$NEW_P" in ""|*/*|*..*|.*) exit 1 ;; esac
+        [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
         acquire_lock || exit 1
         case "$TARGET" in
             wifi)   set_conf WIFI_PRESET "$NEW_P" 1 ;;
@@ -866,7 +882,7 @@ case "$1" in
         ;;
     netpreset)
         TARGET="$2"; NEW_P="$3"
-        [ -n "$NEW_P" ] || { echo "Usage: $0 netpreset {wifi|mobile} <name.txt>"; exit 1; }
+        case "$NEW_P" in ""|*/*|*..*|.*) echo "Usage: $0 netpreset {wifi|mobile} <name.txt>"; exit 1 ;; esac
         [ -f "$Z2_DIR/presets/$NEW_P" ] || { echo "[ERR] Preset not found: $NEW_P"; exit 1; }
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         case "$TARGET" in
@@ -878,7 +894,8 @@ case "$1" in
         ;;
     netpreset-both)
         W_P="$2"; M_P="$3"
-        [ -n "$W_P" ] && [ -n "$M_P" ] || { echo "Usage: $0 netpreset-both <wifi.txt> <mobile.txt>"; exit 1; }
+        case "$W_P" in ""|*/*|*..*|.*) echo "Usage: $0 netpreset-both <wifi.txt> <mobile.txt>"; exit 1 ;; esac
+        case "$M_P" in ""|*/*|*..*|.*) echo "Usage: $0 netpreset-both <wifi.txt> <mobile.txt>"; exit 1 ;; esac
         [ -f "$Z2_DIR/presets/$W_P" ] || { echo "[ERR] Wi-Fi preset not found: $W_P"; exit 1; }
         [ -f "$Z2_DIR/presets/$M_P" ] || { echo "[ERR] Mobile preset not found: $M_P"; exit 1; }
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
@@ -964,8 +981,8 @@ case "$1" in
         echo "[OK] Test started in background (PID $_tpid)"
         ;;
     test-stop)
-        for _wp in $(ps -ef 2>/dev/null | awk '/busybox wget -S -O \/dev\/null/ && !/awk/ {print $2}'); do kill -9 "$_wp" 2>/dev/null; done
-        rm -f "$RUN_DIR"/wget.tmp.* 2>/dev/null
+        for _wp in $(ps -ef 2>/dev/null | awk '(/busybox wget/ || /curl -sS/) && !/awk/ {print $2}'); do kill -9 "$_wp" 2>/dev/null; done
+        rm -f "$RUN_DIR"/wget.tmp.* "$RUN_DIR"/wbody.* "$RUN_DIR"/chk_*.* 2>/dev/null
         if [ -f "$TEST_PID" ]; then
             IFS= read -r _tp < "$TEST_PID" 2>/dev/null
             _was_alive=0
@@ -979,7 +996,7 @@ case "$1" in
                     sleep 0.5 2>/dev/null || sleep 1
                 done
                 kill -9 "$_tp" 2>/dev/null
-                for _wp in $(ps -ef 2>/dev/null | awk '/busybox wget -S -O \/dev\/null/ && !/awk/ {print $2}'); do kill -9 "$_wp" 2>/dev/null; done
+                for _wp in $(ps -ef 2>/dev/null | awk '(/busybox wget/ || /curl -sS/) && !/awk/ {print $2}'); do kill -9 "$_wp" 2>/dev/null; done
             fi
             rm -f "$TEST_PID"
             [ "$_was_alive" = 1 ] && echo "[OK] Test stopped (PID $_tp)" >> "$TEST_LOG"
@@ -1030,7 +1047,7 @@ case "$1" in
         tail -n 60 "$UPD_LOG" 2>/dev/null || true
         ;;
     ""|toggle)
-        acquire_lock
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         if mh_running || z2_running; then
             stop_all
         else

@@ -55,8 +55,8 @@ done
 
 rm -rf "$TMP"
 mkdir -p "$TMP"
-trap 'rm -rf "$TMP"' EXIT
-trap 'rm -rf "$TMP"; exit 1' INT TERM
+trap 'rm -rf "$TMP"; rm -f "$RUN_DIR/update.pid"' EXIT
+trap 'exit 1' INT TERM
 PREV_MODE="none"
 PREV_STOPPED=0
 ENGINE_MODE=none
@@ -91,6 +91,7 @@ update_mihomo() {
     [ "$PREV_MODE" != "none" ] && [ "$PREV_STOPPED" != 1 ] && sh "$MODDIR/action.sh" stop >/dev/null && PREV_STOPPED=1
     cp -f "$MH_BIN" "$MH_BIN.bak" 2>/dev/null
     mv -f "$TMP/mh_new" "$MH_BIN" && chmod 0755 "$MH_BIN"
+    rm -f "$MH_BIN.bak" 2>/dev/null || true
     echo "[OK] Updated mihomo to $TAG"
 }
 
@@ -115,6 +116,7 @@ update_z2_core() {
     [ "$PREV_MODE" != "none" ] && [ "$PREV_STOPPED" != 1 ] && sh "$MODDIR/action.sh" stop >/dev/null && PREV_STOPPED=1
     cp -f "$Z2_BIN" "$Z2_BIN.bak" 2>/dev/null
     mv -f "$NEW_BIN" "$Z2_BIN" && chmod 0755 "$Z2_BIN"
+    rm -f "$Z2_BIN.bak" 2>/dev/null || true
     LUA_DIR=$("$BB" find "$TMP/z2_ext" -maxdepth 3 -type d -name lua | head -n 1)
     [ -d "$LUA_DIR" ] && mkdir -p "$Z2_DIR/lua" && cp -rf "$LUA_DIR/." "$Z2_DIR/lua/"
     echo "[OK] Updated nfqws2 to $TAG"
@@ -132,11 +134,12 @@ update_presets() {
     [ -d "$P_DIR" ] || return 1
     ROOT_P=$(dirname "$P_DIR")
     mkdir -p "$Z2_DIR/presets" && cp -rf "$ROOT_P/presets/." "$Z2_DIR/presets/"
-    chmod 0644 "$Z2_DIR/presets"/* 2>/dev/null || true
+    "$BB" find "$Z2_DIR/presets" -type f -exec chmod 0644 {} + 2>/dev/null || true
     for d in lua lists bin; do
         if [ -d "$ROOT_P/$d" ]; then
             mkdir -p "$Z2_DIR/$d" && cp -rf "$ROOT_P/$d/." "$Z2_DIR/$d/"
-            chmod 0644 "$Z2_DIR/$d"/* 2>/dev/null || true
+            "$BB" find "$Z2_DIR/$d" -type d -exec chmod 0755 {} + 2>/dev/null || true
+            "$BB" find "$Z2_DIR/$d" -type f -exec chmod 0644 {} + 2>/dev/null || true
         fi
     done
     echo "[OK] Updated presets ($(ls "$Z2_DIR/presets" 2>/dev/null | wc -l) total) & hostlists."

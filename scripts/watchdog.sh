@@ -7,7 +7,8 @@ ACT="$MODDIR/action.sh"
 LOG="$RUN_DIR/watchdog.log"
 
 echo "$$" > "$WD_PID"
-trap 'IFS= read -r _wp < "$WD_PID" 2>/dev/null; [ "$_wp" = "$$" ] && rm -f "$WD_PID"; exit 0' EXIT INT TERM
+_SLP=""
+trap '[ -n "$_SLP" ] && kill "$_SLP" 2>/dev/null || true; IFS= read -r _wp < "$WD_PID" 2>/dev/null; [ "$_wp" = "$$" ] && rm -f "$WD_PID"; exit 0' EXIT INT TERM
 
 has_tether_iface() {
     for _ti in /sys/class/net/ap* /sys/class/net/swlan* /sys/class/net/softap* /sys/class/net/rndis* /sys/class/net/ncm* /sys/class/net/usb* /sys/class/net/wlan1 /sys/class/net/wlan2 /sys/class/net/bt-pan; do
@@ -28,7 +29,10 @@ ensure_tether_fw() {
 }
 
 while true; do
-    sleep 15
+    sleep 15 &
+    _SLP=$!
+    wait "$_SLP" 2>/dev/null || true
+    _SLP=""
     [ -f "$WD_PID" ] || exit 0
     IFS= read -r _wp < "$WD_PID" 2>/dev/null || exit 0
     [ "$_wp" = "$$" ] || exit 0
