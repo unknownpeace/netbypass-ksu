@@ -189,9 +189,10 @@ render_mh_cfg() {
         if ($0 ~ /^      - /) { next }
         in_use = 0
     }
-    has_vk == 1 && ($0 == "  - name: \"🌍 Мир\"" || $0 == "  - name: \"🤖 ИИ\"" || $0 == "  - name: \"🎮 Игры\"" || $0 == "  - name: \"⚡ Auto-Best\"") {
+    has_vk == 1 && (has_sub == 1 || has_nodes == 1) && ($0 == "  - name: \"🌍 Мир\"" || $0 == "  - name: \"🤖 ИИ\"" || $0 == "  - name: \"🎮 Игры\"" || $0 == "  - name: \"⚡ Auto-Best\"") {
         print
         getline; print
+        getline
         if ($0 ~ /^    proxies:/) {
             print
             print "      - \"📞 VK-TURN\""
