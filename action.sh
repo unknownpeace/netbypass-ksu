@@ -362,7 +362,7 @@ start_vk() {
     [ -f "$VK_CONF" ] && . "$VK_CONF"
     [ "$VK_ENABLED" = 1 ] && [ -n "$VK_PEER" ] && [ -n "$VK_PASS" ] && [ -x "$VK_BIN" ] || return 0
     stop_vk
-    rotate_log "$VK_LOG" 262144
+    rm -f "$VK_LOG"
     _did=$(settings get secure android_id 2>/dev/null | tr -cd 'a-zA-Z0-9')
     [ -n "$_did" ] || _did="netbypass_ksu"
     set -- -mode socks -socks "127.0.0.1:$VK_SOCKS_PORT" -peer "$VK_PEER" -password "$VK_PASS" -n "${VK_WORKERS:-16}" -go-dns yandex -device-id "$_did"
@@ -371,7 +371,7 @@ start_vk() {
     else
         set -- "$@" -vk-auth anonymous -vk "$VK_CALL"
     fi
-    (cd "$RUN_DIR" && nohup "$VK_BIN" "$@" >"$VK_LOG" 2>&1 </dev/null &)
+    (cd "$RUN_DIR" && nohup "$VK_BIN" "$@" >/dev/null 2>&1 </dev/null &)
     _vkpid=$(pidof vkturn 2>/dev/null | awk '{print $1}')
     [ -n "$_vkpid" ] && echo "$_vkpid" > "$VK_PID" && escape_cgroup "$_vkpid"
 }
@@ -480,8 +480,7 @@ start_vk_mode() {
     start_vk
     sleep 1
     if ! pidof vkturn >/dev/null 2>&1; then
-        echo "[ERR] vkturn exited early:"
-        tail -n 15 "$VK_LOG"
+        echo "[ERR] vkturn exited early"
         return 1
     fi
     cat > "$HEV_CFG" << EOF
