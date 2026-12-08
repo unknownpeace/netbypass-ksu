@@ -264,12 +264,15 @@ ipt_apply_one() {
 
 fwmark_sync() {
     ip_rule_del_pref 5000
-    _WAN_IF=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev") {print $(i+1); exit}}')
     DEF_TBL=""
     if wifi_active; then
         DEF_TBL=$(ip route show table all 2>/dev/null | awk '/^default / && $0 ~ /dev wlan0/ {t="main"; for(i=1;i<=NF;i++) if($i=="table") t=$(i+1); print t; exit}')
     fi
     if [ -z "$DEF_TBL" ]; then
+        DEF_TBL=$(ip rule show 2>/dev/null | awk '/^31000:/ {for(i=1;i<=NF;i++) if($i=="lookup") {t=$(i+1); if(t!="" && t!="local_network" && t!="dummy0" && t!~"^(MetaTun|tun)") print t; exit}}')
+    fi
+    if [ -z "$DEF_TBL" ]; then
+        _WAN_IF=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev") {print $(i+1); exit}}')
         case "$_WAN_IF" in
             ""|MetaTun|tun*|dummy*) ;;
             *)
@@ -283,12 +286,14 @@ fwmark_sync() {
     [ -n "$DEF_TBL" ] && ip rule add pref 5000 fwmark "$FWMARK/$FWMARK" lookup "$DEF_TBL" 2>/dev/null || true
 
     while ip -6 rule del pref 5000 2>/dev/null; do :; done
-    _WAN6=$(ip -6 route get 2606:4700:4700::1111 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev") {print $(i+1); exit}}')
-    DEF_TBL6=""
-    case "$_WAN6" in
-        ""|MetaTun|tun*|dummy*) ;;
-        *) DEF_TBL6=$(ip -6 route show table all 2>/dev/null | awk -v d="$_WAN6" '/^default / {ok=0; t="main"; for(i=1;i<=NF;i++) {if($i=="dev" && $(i+1)==d) ok=1; if($i=="table") t=$(i+1)} if(ok) {print t; exit}}') ;;
-    esac
+    DEF_TBL6=$(ip -6 rule show 2>/dev/null | awk '/^31000:/ {for(i=1;i<=NF;i++) if($i=="lookup") {t=$(i+1); if(t!="" && t!="local_network" && t!="dummy0" && t!~"^(MetaTun|tun)") print t; exit}}')
+    if [ -z "$DEF_TBL6" ]; then
+        _WAN6=$(ip -6 route get 2606:4700:4700::1111 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev") {print $(i+1); exit}}')
+        case "$_WAN6" in
+            ""|MetaTun|tun*|dummy*) ;;
+            *) DEF_TBL6=$(ip -6 route show table all 2>/dev/null | awk -v d="$_WAN6" '/^default / {ok=0; t="main"; for(i=1;i<=NF;i++) {if($i=="dev" && $(i+1)==d) ok=1; if($i=="table") t=$(i+1)} if(ok) {print t; exit}}') ;;
+        esac
+    fi
     if [ -z "$DEF_TBL6" ]; then
         DEF_TBL6=$(ip -6 route show table all 2>/dev/null | awk '/^default / && $0 !~ /dev (MetaTun|tun|dummy)/ {t="main"; for(i=1;i<=NF;i++) if($i=="table") t=$(i+1); print t; exit}')
     fi
