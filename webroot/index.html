@@ -233,7 +233,7 @@
   <header class="hdr">
     <div class="brand">
       <span class="brand-name">NetBypass KSU</span>
-      <span id="modVer" class="ver">v2.8</span>
+      <span id="modVer" class="ver">v2.9</span>
     </div>
     <div class="pills">
       <span id="netBadge" class="badge">...</span>
@@ -320,14 +320,12 @@
       </div>
       <div class="sub" style="margin-bottom:5px;">Что проверять при подборе:</div>
       <div class="chips">
-        <label class="chip on"><input type="checkbox" class="tcat" value="yt" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />YouTube</label>
-        <label class="chip on"><input type="checkbox" class="tcat" value="gv" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />Googlevideo</label>
-        <label class="chip on"><input type="checkbox" class="tcat" value="dc" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />Discord</label>
         <label class="chip on"><input type="checkbox" class="tcat" value="cf" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />Cloudflare</label>
-        <label class="chip"><input type="checkbox" class="tcat" value="tw" onchange="this.parentElement.classList.toggle('on',this.checked)" />Twitch</label>
-        <label class="chip"><input type="checkbox" class="tcat" value="gen" onchange="this.parentElement.classList.toggle('on',this.checked)" />General</label>
-        <label class="chip"><input type="checkbox" class="tcat" value="soc" onchange="this.parentElement.classList.toggle('on',this.checked)" />Social</label>
-        <label class="chip"><input type="checkbox" class="tcat" value="tg" onchange="this.parentElement.classList.toggle('on',this.checked)" />Telegram</label>
+        <label class="chip on"><input type="checkbox" class="tcat" value="he" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />Hetzner</label>
+        <label class="chip on"><input type="checkbox" class="tcat" value="aws" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />AWS / GC</label>
+        <label class="chip on"><input type="checkbox" class="tcat" value="do" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />DO / OVH</label>
+        <label class="chip"><input type="checkbox" class="tcat" value="cdn" onchange="this.parentElement.classList.toggle('on',this.checked)" />Fastly / Akamai</label>
+        <label class="chip"><input type="checkbox" class="tcat" value="other" onchange="this.parentElement.classList.toggle('on',this.checked)" />Oracle / Vultr</label>
       </div>
       <div class="row" style="margin-bottom:8px;">
         <input id="customDom" type="text" placeholder="Свои домены (pixiv.net)" style="flex:1.6;min-width:130px;margin-bottom:0;" />

@@ -20,7 +20,7 @@ fi
 
 MODE="quick"
 AUTO_APPLY=0
-CATS="yt,gv,dc,cf"
+CATS="cf,he,aws,do"
 CUSTOM_DOMAINS=""
 TIMEOUT_SEC=3
 
@@ -203,7 +203,7 @@ check_url() {
             [ "${_sz:-0}" -ge 20480 ] && return 0 || return 1
         fi
         _code=$("$CURL_BIN" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null)
-        case "$_code" in 200|204|301|302|303|307|308) return 0 ;; esac
+        case "$_code" in 200|204|301|302|303|307|308|400|403|404|405) return 0 ;; esac
     elif [ -n "$BB" ]; then
         if [ "$_need_32k" = 1 ]; then
             _wbody="$RUN_DIR/wbody.${$}.${_tag}"

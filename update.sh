@@ -15,7 +15,7 @@ ZASH_API="https://api.github.com/repos/Zephyruso/zashboard/releases/latest"
 CURL_API="https://api.github.com/repos/stunnel/static-curl/releases/latest"
 MOD_UPD_URL="https://github.com/unknownpeace/netbypass-ksu/releases/latest/download/update.json"
 ZASH_VER_FILE="$CFG_DIR/ui/.version"
-TEST_DOM_URL="https://raw.githubusercontent.com/unknownpeace/netbypass-ksu/main/config/test_domains.conf"
+TEST_DOM_URL="https://raw.githubusercontent.com/hyperion-cs/dpi-checkers/main/ru/tcp-16-20/suite.v2.json"
 PRESET_URLS="https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git2.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git3.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git4.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz"
 GH_MIRRORS="https://gh-proxy.com/"
 
@@ -154,10 +154,36 @@ update_presets() {
         fi
     done
     echo "[OK] Updated presets ($(ls "$Z2_DIR/presets" 2>/dev/null | wc -l) total) & hostlists."
-    if dl "$TEST_DOM_URL" "$TMP/test_domains.conf" && grep -q '^yt|' "$TMP/test_domains.conf" 2>/dev/null; then
-        tr -d '\r' < "$TMP/test_domains.conf" > "$CFG_DIR/test_domains.conf"
-        chmod 0644 "$CFG_DIR/test_domains.conf" 2>/dev/null || true
-        echo "[OK] Updated test domains list."
+    if dl "$TEST_DOM_URL" "$TMP/suite.v2.json" && grep -q '"host"' "$TMP/suite.v2.json" 2>/dev/null; then
+        awk '
+        BEGIN { print "# NetBypass KSU — Тестовые домены (hyperion-cs/dpi-checkers suite.v2.json)"; print "# Формат: категория|метка|url" }
+        /"host"[[:space:]]*:/ {
+            id=""; prov=""; host=""
+            if (match($0, /"id"[[:space:]]*:[[:space:]]*"[^"]*"/)) {
+                id = substr($0, RSTART, RLENGTH); sub(/.*:[[:space:]]*"/, "", id); sub(/"$/, "", id)
+            }
+            if (match($0, /"provider"[[:space:]]*:[[:space:]]*"[^"]*"/)) {
+                prov = substr($0, RSTART, RLENGTH); sub(/.*:[[:space:]]*"/, "", prov); sub(/"$/, "", prov)
+            }
+            if (match($0, /"host"[[:space:]]*:[[:space:]]*"[^"]*"/)) {
+                host = substr($0, RSTART, RLENGTH); sub(/.*:[[:space:]]*"/, "", host); sub(/"$/, "", host)
+            }
+            if (host != "") {
+                cat = "other"
+                if (prov == "Cloudflare") cat = "cf"
+                else if (prov == "Hetzner") cat = "he"
+                else if (prov == "AWS" || prov == "Google Cloud") cat = "aws"
+                else if (prov == "DigitalOcean" || prov == "OVH") cat = "do"
+                else if (prov == "Fastly" || prov == "Akamai" || prov == "Gcore" || prov == "CDN77") cat = "cdn"
+                lbl = host
+                printf "%s|%s|https://%s/\n", cat, lbl, host
+            }
+        }' "$TMP/suite.v2.json" > "$TMP/test_domains.conf"
+        if grep -q '|https://' "$TMP/test_domains.conf" 2>/dev/null; then
+            mv -f "$TMP/test_domains.conf" "$CFG_DIR/test_domains.conf"
+            chmod 0644 "$CFG_DIR/test_domains.conf" 2>/dev/null || true
+            echo "[OK] Updated test domains list from hyperion-cs/dpi-checkers."
+        fi
     fi
 }
 
