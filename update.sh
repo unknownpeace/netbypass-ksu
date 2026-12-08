@@ -13,6 +13,7 @@ MH_API="https://api.github.com/repos/MetaCubeX/mihomo/releases/latest"
 Z2_API="https://api.github.com/repos/bol-van/zapret2/releases/latest"
 ZASH_API="https://api.github.com/repos/Zephyruso/zashboard/releases/latest"
 CURL_API="https://api.github.com/repos/stunnel/static-curl/releases/latest"
+MOD_UPD_URL="https://github.com/unknownpeace/netbypass-ksu/releases/latest/download/update.json"
 ZASH_VER_FILE="$CFG_DIR/ui/.version"
 TEST_DOM_URL="https://raw.githubusercontent.com/unknownpeace/netbypass-ksu/main/config/test_domains.conf"
 PRESET_URLS="https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git2.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git3.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git4.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz"
@@ -54,6 +55,7 @@ for arg in "$@"; do
     case "$arg" in
         --force) FORCE=1 ;;
         --check) MODE="check" ;;
+        --module) MODE="module" ;;
         --mihomo) MODE="mihomo" ;;
         --zapret2) MODE="zapret2" ;;
         --presets) MODE="presets" ;;
@@ -221,15 +223,65 @@ update_curl() {
     echo "[OK] Updated curl to $TAG"
 }
 
+update_module() {
+    CUR_VER=$(sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null | head -n 1)
+    CUR_CODE=$(sed -n 's/^versionCode=//p' "$MODDIR/module.prop" 2>/dev/null | head -n 1)
+    echo "Module current: ${CUR_VER:-unknown} (code ${CUR_CODE:-0})"
+    dl "$MOD_UPD_URL" "$TMP/mod_upd.json" || { echo "[ERR] Module update.json fetch failed"; return 1; }
+    NEW_VER=$(sed -n 's/.*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$TMP/mod_upd.json" | head -n 1)
+    NEW_CODE=$(sed -n 's/.*"versionCode":[[:space:]]*\([0-9]*\).*/\1/p' "$TMP/mod_upd.json" | head -n 1)
+    SCRIPTS_URL=$(sed -n 's/.*"scriptsUrl":[[:space:]]*"\([^"]*\)".*/\1/p' "$TMP/mod_upd.json" | head -n 1)
+    [ -n "$NEW_VER" ] && [ -n "$NEW_CODE" ] || { echo "[ERR] Cannot parse update.json"; return 1; }
+    echo "Module latest: $NEW_VER (code $NEW_CODE)"
+    [ "$MODE" = "check" ] && return 0
+    if [ "${NEW_CODE:-0}" -le "${CUR_CODE:-0}" ] && [ "$FORCE" -ne 1 ]; then
+        echo "[OK] Module up to date ($CUR_VER)."
+        return 0
+    fi
+    [ -n "$SCRIPTS_URL" ] || { echo "[ERR] scriptsUrl missing in update.json"; return 1; }
+    dl "$SCRIPTS_URL" "$TMP/scripts.tar.gz" || { echo "[ERR] Module scripts download failed"; return 1; }
+    mkdir -p "$TMP/mod_ext"
+    "$BB" tar -xzf "$TMP/scripts.tar.gz" -C "$TMP/mod_ext" || { echo "[ERR] Module scripts unpack failed"; return 1; }
+    [ -s "$TMP/mod_ext/module.prop" ] && [ -s "$TMP/mod_ext/action.sh" ] && [ -s "$TMP/mod_ext/scripts/common.sh" ] || {
+        echo "[ERR] Incomplete scripts archive"
+        return 1
+    }
+    for _sf in "$TMP/mod_ext"/*.sh "$TMP/mod_ext/scripts"/*.sh; do
+        [ -f "$_sf" ] || continue
+        /system/bin/sh -n "$_sf" >/dev/null 2>&1 || { echo "[ERR] Syntax check failed: ${_sf##*/}"; return 1; }
+    done
+    [ "$PREV_MODE" != "none" ] && [ "$PREV_STOPPED" != 1 ] && /system/bin/sh "$MODDIR/action.sh" stop >/dev/null && PREV_STOPPED=1
+    for _f in module.prop action.sh service.sh customize.sh uninstall.sh update.sh; do
+        [ -f "$TMP/mod_ext/$_f" ] && cp -f "$TMP/mod_ext/$_f" "$MODDIR/$_f"
+    done
+    if [ -d "$TMP/mod_ext/scripts" ]; then
+        mkdir -p "$MODDIR/scripts"
+        cp -rf "$TMP/mod_ext/scripts/." "$MODDIR/scripts/"
+    fi
+    if [ -d "$TMP/mod_ext/webroot" ]; then
+        mkdir -p "$MODDIR/webroot"
+        cp -rf "$TMP/mod_ext/webroot/." "$MODDIR/webroot/"
+    fi
+    for _cf in config.template.yaml test_domains.conf; do
+        [ -f "$TMP/mod_ext/config/$_cf" ] && cp -f "$TMP/mod_ext/config/$_cf" "$CFG_DIR/$_cf"
+    done
+    chmod 0644 "$MODDIR/module.prop" "$CFG_DIR/config.template.yaml" "$CFG_DIR/test_domains.conf" 2>/dev/null || true
+    chmod -R 0644 "$MODDIR/webroot" 2>/dev/null || true
+    chmod 0755 "$MODDIR/webroot" 2>/dev/null || true
+    chmod 0755 "$MODDIR"/*.sh "$MODDIR/scripts"/*.sh 2>/dev/null || true
+    echo "[OK] Updated module scripts to $NEW_VER (code $NEW_CODE)"
+}
+
 RC=0
 case "$MODE" in
-    check)     update_mihomo || RC=1; update_z2_core || RC=1; update_zashboard || RC=1; update_curl || RC=1 ;;
+    check)     update_module || RC=1; update_mihomo || RC=1; update_z2_core || RC=1; update_zashboard || RC=1; update_curl || RC=1 ;;
+    module)    update_module || RC=1 ;;
     mihomo)    update_mihomo || RC=1 ;;
     zapret2)   update_z2_core || RC=1 ;;
     presets)   update_presets || RC=1 ;;
     zashboard) update_zashboard || RC=1 ;;
     curl)      update_curl || RC=1 ;;
-    all|*)     update_mihomo || RC=1; update_z2_core || RC=1; update_zashboard || RC=1; update_presets || RC=1; update_curl || RC=1 ;;
+    all|*)     update_module || RC=1; update_mihomo || RC=1; update_z2_core || RC=1; update_zashboard || RC=1; update_presets || RC=1; update_curl || RC=1 ;;
 esac
 
 rm -rf "$TMP"

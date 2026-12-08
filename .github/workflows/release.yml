@@ -63,12 +63,16 @@ jobs:
           cp -r "$P_ROOT"/{presets,lua,lists,bin} build/zapret2/
 
           cd build && zip -r ../netbypass_ksu.zip .
+          cd ..
+          tar -czf netbypass_scripts.tar.gz \
+            module.prop action.sh service.sh customize.sh uninstall.sh update.sh \
+            scripts webroot config/config.template.yaml config/test_domains.conf
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: netbypass_ksu
           path: netbypass_ksu.zip
-      - name: Generate KernelSU update.json
+      - name: Generate update.json
         if: startsWith(github.ref, 'refs/tags/')
         run: |
           MOD_VER=$(sed -n 's/^version=//p' module.prop | head -n1)
@@ -78,6 +82,7 @@ jobs:
             "version": "${MOD_VER}",
             "versionCode": ${MOD_CODE},
             "zipUrl": "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/netbypass_ksu.zip",
+            "scriptsUrl": "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/netbypass_scripts.tar.gz",
             "changelog": "https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}"
           }
           EOF
@@ -87,6 +92,7 @@ jobs:
         with:
           files: |
             netbypass_ksu.zip
+            netbypass_scripts.tar.gz
             update.json
       - name: Update weekly rolling release
         if: github.event_name == 'schedule'
