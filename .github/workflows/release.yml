@@ -68,11 +68,26 @@ jobs:
         with:
           name: netbypass_ksu
           path: netbypass_ksu.zip
+      - name: Generate KernelSU update.json
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          MOD_VER=$(sed -n 's/^version=//p' module.prop | head -n1)
+          MOD_CODE=$(sed -n 's/^versionCode=//p' module.prop | head -n1)
+          cat <<EOF > update.json
+          {
+            "version": "${MOD_VER}",
+            "versionCode": ${MOD_CODE},
+            "zipUrl": "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/netbypass_ksu.zip",
+            "changelog": "https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}"
+          }
+          EOF
       - name: Release on tag
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: netbypass_ksu.zip
+          files: |
+            netbypass_ksu.zip
+            update.json
       - name: Update weekly rolling release
         if: github.event_name == 'schedule'
         uses: softprops/action-gh-release@v2
