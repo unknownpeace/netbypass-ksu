@@ -10,18 +10,11 @@ echo "$$" > "$WD_PID"
 _SLP=""
 trap '[ -n "$_SLP" ] && kill "$_SLP" 2>/dev/null || true; IFS= read -r _wp < "$WD_PID" 2>/dev/null; [ "$_wp" = "$$" ] && rm -f "$WD_PID"; exit 0' EXIT INT TERM
 
-has_tether_iface() {
-    for _ti in /sys/class/net/ap* /sys/class/net/swlan* /sys/class/net/softap* /sys/class/net/rndis* /sys/class/net/ncm* /sys/class/net/usb* /sys/class/net/wlan1 /sys/class/net/wlan2 /sys/class/net/bt-pan; do
-        [ -d "$_ti" ] && return 0
-    done
-    return 1
-}
-
 wifi_active && LAST="wifi" || LAST="mobile"
 _ROT_CNT=0
 
 while true; do
-    sleep 30 &
+    sleep 60 &
     _SLP=$!
     wait "$_SLP" 2>/dev/null || true
     _SLP=""
@@ -55,22 +48,24 @@ while true; do
                 rotate_log "$Z2_LOG" 262144
                 OUT="$Z2_LOG"
             fi
-            sh "$ACT" reload-z2 --from-wd >> "$OUT" 2>&1
+            /system/bin/sh "$ACT" reload-z2 --from-wd >> "$OUT" 2>&1
         fi
     fi
 
     if [ "$WATCHDOG" = 1 ]; then
         if { ! alive_pid "$MH_PID" mihomo && ! pidof mihomo >/dev/null 2>&1; } || [ ! -d /sys/class/net/MetaTun ]; then
-            echo "$(date): [WD] mihomo/MetaTun down, restarting..." >> "$LOG"
-            sh "$ACT" start --from-wd >> "$LOG" 2>&1
+            echo "$(date '+%Y-%m-%d %H:%M:%S'): [WD] mihomo/MetaTun down, restarting..." >> "$LOG"
+            /system/bin/sh "$ACT" start --from-wd >> "$LOG" 2>&1
         elif ! alive_pid "$Z2_PID" nfqws2 && ! pidof nfqws2 >/dev/null 2>&1; then
-            echo "$(date): [WD] nfqws2 down, reloading..." >> "$LOG"
-            sh "$ACT" reload-z2 --from-wd >> "$LOG" 2>&1
+            echo "$(date '+%Y-%m-%d %H:%M:%S'): [WD] nfqws2 down, reloading..." >> "$LOG"
+            /system/bin/sh "$ACT" reload-z2 --from-wd >> "$LOG" 2>&1
         else
-            if ip route show table all 2>/dev/null | awk '/^default / && $0 !~ /dev (MetaTun|tun|dummy)/ {f=1; exit} END{exit !f}'; then
-                ip rule show 2>/dev/null | grep "5000:" | grep -vq "\[detached\]" || sh "$MODDIR/scripts/firewall.sh" fwmark-sync >/dev/null 2>&1 || true
+            if ! ip rule show 2>/dev/null | grep "5000:" | grep -vq "\[detached\]"; then
+                if ip route show table all 2>/dev/null | awk '/^default / && $0 !~ /dev (MetaTun|tun|dummy)/ {f=1; exit} END{exit !f}'; then
+                    /system/bin/sh "$MODDIR/scripts/firewall.sh" fwmark-sync >/dev/null 2>&1 || true
+                fi
             fi
-            has_tether_iface && sh "$MODDIR/scripts/firewall.sh" tether-ensure >/dev/null 2>&1 || true
+            has_tether_iface && /system/bin/sh "$MODDIR/scripts/firewall.sh" tether-ensure >/dev/null 2>&1 || true
         fi
     fi
 done

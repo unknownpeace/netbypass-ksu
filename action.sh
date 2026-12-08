@@ -6,11 +6,11 @@ CONF="$CFG_DIR/zapret2.conf"
 TPL="$CFG_DIR/config.template.yaml"
 Z2_DIR="$MODDIR/zapret2"
 FW="$MODDIR/scripts/firewall.sh"
+
 . "$MODDIR/scripts/common.sh"
 
 MH_BIN="$MODDIR/bin/mihomo"
 Z2_BIN="$MODDIR/bin/nfqws2"
-
 RUNTIME_CFG="$RUN_DIR/config.yaml"
 SUB_FILE="$RUN_DIR/sub.url"
 NODES_FILE="$RUN_DIR/nodes.txt"
@@ -26,178 +26,16 @@ WATCHDOG=1
 QNUM=200
 FWMARK=0x40000000
 NFQWS_UID=0:0
+DNS_PORT=10553
 LOG_ENABLED=1
 [ -f "$CONF" ] && . "$CONF"
 
 mkdir -p "$RUN_DIR"
-
-LOCK_DIR="$RUN_DIR/action.lock"
-LOCK_HELD=0
-acquire_lock() {
-    _i=0
-    _empty=0
-    while ! mkdir "$LOCK_DIR" 2>/dev/null; do
-        _lpid=$(cat "$LOCK_DIR/pid" 2>/dev/null)
-        if [ -n "$_lpid" ]; then
-            _empty=0
-            if ! kill -0 "$_lpid" 2>/dev/null; then
-                rm -rf "$LOCK_DIR" 2>/dev/null
-                continue
-            fi
-        else
-            _empty=$((_empty + 1))
-            if [ "$_empty" -ge 6 ]; then
-                rm -rf "$LOCK_DIR" 2>/dev/null
-                _empty=0
-                continue
-            fi
-        fi
-        _i=$((_i + 1))
-        [ "$_i" -ge 120 ] && return 1
-        sleep 0.5 2>/dev/null || sleep 1
-    done
-    echo "$$" > "$LOCK_DIR/pid.tmp.$$" && mv -f "$LOCK_DIR/pid.tmp.$$" "$LOCK_DIR/pid"
-    LOCK_HELD=1
-    return 0
-}
-release_lock() {
-    if [ "$LOCK_HELD" = 1 ]; then
-        rm -rf "$LOCK_DIR" 2>/dev/null
-        LOCK_HELD=0
-    fi
-}
 trap 'release_lock' EXIT
 trap 'release_lock; exit 1' INT TERM
 
-set_conf() {
-    KEY="$1"; VAL="$2"; QUOTED="${3:-0}"
-    if [ "$QUOTED" = 1 ]; then
-        _ESC=$(printf '%s' "$VAL" | sed 's/\\/\\\\/g; s/"/\\"/g; s/\$/\\$/g; s/`/\\`/g')
-        LINE="$KEY=\"$_ESC\""
-    else
-        LINE="$KEY=$VAL"
-    fi
-    if [ -f "$CONF" ] && grep -qxF "$LINE" "$CONF" 2>/dev/null; then
-        return 0
-    fi
-    grep -v "^$KEY=" "$CONF" 2>/dev/null > "$CONF.tmp.$$" || : > "$CONF.tmp.$$"
-    printf '%s\n' "$LINE" >> "$CONF.tmp.$$"
-    mv -f "$CONF.tmp.$$" "$CONF"
-}
-
-mh_running() {
-    alive_pid "$MH_PID" mihomo && return 0
-    pidof mihomo >/dev/null 2>&1
-}
-
-z2_running() {
-    alive_pid "$Z2_PID" nfqws2 && return 0
-    pidof nfqws2 >/dev/null 2>&1
-}
-
-wd_running() {
-    alive_pid "$WD_PID" watchdog.sh
-}
-
-resolve_preset() {
-    if [ "$AUTO_NET" = 1 ]; then
-        if wifi_active; then
-            NET_TYPE="Wi-Fi"
-            ACTIVE_PRESET="$WIFI_PRESET"
-        else
-            NET_TYPE="Mobile"
-            ACTIVE_PRESET="$MOBILE_PRESET"
-        fi
-    else
-        NET_TYPE="Manual"
-    fi
-}
-
-render_mh_cfg() {
-    [ -f "$TPL" ] || { echo "[ERR] Missing $TPL"; return 1; }
-    SUB_URL=""
-    [ -f "$SUB_FILE" ] && SUB_URL=$(tr -d '\r\n' < "$SUB_FILE" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
-    HAS_NODES=0
-    if [ -s "$NODES_FILE" ] && grep -qE '^[a-zA-Z0-9+.-]+://' "$NODES_FILE" 2>/dev/null; then
-        grep -E '^[a-zA-Z0-9+.-]+://' "$NODES_FILE" | tr -d '\r' > "$NODES_CFG"
-        [ -s "$NODES_CFG" ] && HAS_NODES=1
-    else
-        rm -f "$NODES_CFG"
-    fi
-    ESC_URL=$(printf '%s' "$SUB_URL" | sed 's/[&|\\]/\\&/g')
-    SUB_HOST=""
-    [ -n "$SUB_URL" ] && SUB_HOST=$(printf '%s' "$SUB_URL" | sed -nE 's|^https?://([^/:]*).*|\1|p')
-    sed "s|__SUB_URL__|$ESC_URL|g" "$TPL" | awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" '
-    BEGIN { in_prov = 0; in_main = 0; skip_grp = 0 }
-    has_sub == 0 && has_nodes == 0 && $0 == "proxy-providers:" {
-        in_prov = 1
-        next
-    }
-    in_prov == 1 {
-        if ($0 ~ /^[^ ]/) { in_prov = 0 }
-        else { next }
-    }
-    has_sub == 0 && has_nodes == 1 && $0 == "  main-sub:" {
-        in_main = 1
-        print "  custom-nodes:"
-        print "    type: file"
-        print "    path: ./custom_nodes.txt"
-        next
-    }
-    in_main == 1 {
-        if ($0 ~ /^[^ ]/) { in_main = 0 }
-        else { next }
-    }
-    has_sub == 1 && has_nodes == 1 && $0 == "proxies:" {
-        print "  custom-nodes:"
-        print "    type: file"
-        print "    path: ./custom_nodes.txt"
-        print ""
-    }
-    has_sub == 0 && has_nodes == 0 && $0 ~ /^  - name: "(⚡ Auto-Best|🤖 Auto-AI|🧲 Auto-Torrent|🎮 Auto-Game)"$/ {
-        skip_grp = 1
-        next
-    }
-    skip_grp == 1 {
-        if ($0 ~ /^  - name:/ || $0 ~ /^[^ ]/) { skip_grp = 0 }
-        else { next }
-    }
-    has_sub == 0 && has_nodes == 0 && $0 ~ /^      - "(⚡ Auto-Best|🤖 Auto-AI|🧲 Auto-Torrent|🎮 Auto-Game)"$/ {
-        next
-    }
-    has_sub == 0 && has_nodes == 0 && ($0 == "    use:" || $0 == "      - main-sub") {
-        next
-    }
-    $0 == "      - main-sub" {
-        if (has_sub == 1) print "      - main-sub"
-        if (has_nodes == 1) print "      - custom-nodes"
-        next
-    }
-    { print }
-    ' > "$RUNTIME_CFG"
-    if [ -n "$SUB_HOST" ]; then
-        case "$SUB_HOST" in
-            *[!0-9.]*) _sub_rule="  - DOMAIN,$SUB_HOST,DIRECT" ;;
-            *)         _sub_rule="  - IP-CIDR,$SUB_HOST/32,DIRECT,no-resolve" ;;
-        esac
-        if ! awk -v r="$_sub_rule" '{print} $0 == "  - RULE-SET,geosite-private,DIRECT" {print r}' "$RUNTIME_CFG" > "$RUNTIME_CFG.tmp.$$"; then
-            rm -f "$RUNTIME_CFG.tmp.$$"
-            return 1
-        fi
-        mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG"
-    fi
-}
-
-kill_pidfile() {
-    _pf="$1"
-    [ -f "$_pf" ] || return 0
-    IFS= read -r _p < "$_pf" 2>/dev/null
-    rm -f "$_pf"
-    [ -n "$_p" ] || return 0
-    kill "$_p" 2>/dev/null || return 0
-    sleep 0.2 2>/dev/null || true
-    kill -0 "$_p" 2>/dev/null && kill -9 "$_p" 2>/dev/null || true
-}
+. "$MODDIR/scripts/mihomo.sh"
+. "$MODDIR/scripts/zapret2.sh"
 
 stop_wd() {
     kill_pidfile "$WD_PID"
@@ -205,70 +43,25 @@ stop_wd() {
 
 start_wd() {
     [ "$WATCHDOG" = 1 ] || [ "$AUTO_NET" = 1 ] || return 0
+    wd_running() { alive_pid "$WD_PID" watchdog.sh; }
     wd_running && return 0
     if command -v setsid >/dev/null 2>&1; then
-        setsid sh "$MODDIR/scripts/watchdog.sh" >/dev/null 2>&1 </dev/null &
+        setsid /system/bin/sh "$MODDIR/scripts/watchdog.sh" >/dev/null 2>&1 </dev/null &
     else
-        nohup sh "$MODDIR/scripts/watchdog.sh" >/dev/null 2>&1 </dev/null &
+        nohup /system/bin/sh "$MODDIR/scripts/watchdog.sh" >/dev/null 2>&1 </dev/null &
     fi
     _wpid=$!
     echo "$_wpid" > "$WD_PID"
     escape_cgroup "$_wpid"
 }
 
-kill_proc() {
-    _pf="$1"; _name="$2"
-    if [ -f "$_pf" ]; then
-        IFS= read -r _p < "$_pf" 2>/dev/null
-        [ -n "$_p" ] && kill "$_p" 2>/dev/null
-        rm -f "$_pf"
-    fi
-    for _p in $(pidof "$_name" 2>/dev/null); do kill "$_p" 2>/dev/null; done
-    pidof "$_name" >/dev/null 2>&1 || return 0
-    sleep 1
-    for _p in $(pidof "$_name" 2>/dev/null); do kill -9 "$_p" 2>/dev/null; done
-}
-
-stop_mh() {
-    sh "$FW" tether-stop >/dev/null 2>&1 || true
-    kill_proc "$MH_PID" mihomo
-}
-
-stop_z2() {
-    sh "$FW" stop >/dev/null 2>&1 || true
-    kill_proc "$Z2_PID" nfqws2
-}
-
-reload_z2() {
-    if ! z2_running && [ "$ENGINE_MODE" != "running" ]; then
-        return 0
-    fi
-    kill_proc "$Z2_PID" nfqws2
-    if ! start_z2_core; then
-        stop_z2
-        return 1
-    fi
-    echo "[OK] Zapret2 reloaded ($NET_TYPE: $ACTIVE_PRESET)"
-}
-
 stop_all() {
     stop_wd
-    set_conf ENGINE_MODE none 0
+    conf_set ENGINE_MODE none 0
     ENGINE_MODE=none
     stop_mh
     stop_z2
     echo "[OK] All engines stopped."
-}
-
-wait_mh_up() {
-    _mp="$1"
-    _w=0
-    while [ "$_w" -lt 10 ]; do
-        kill -0 "$_mp" 2>/dev/null || return 1
-        sleep 0.2 2>/dev/null || { sleep 1; break; }
-        _w=$((_w + 1))
-    done
-    kill -0 "$_mp" 2>/dev/null
 }
 
 start_engine() {
@@ -279,37 +72,20 @@ start_engine() {
     [ "$FROM_WD" = 0 ] && stop_wd
     stop_mh
     stop_z2
-    set_conf ENGINE_MODE none 0
+    conf_set ENGINE_MODE none 0
     ENGINE_MODE=none
-    rotate_log "$MH_LOG" 262144
-    render_mh_cfg || return 1
-    echo "Checking Mihomo config..."
-    if ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
-        echo "[ERR] Mihomo config check failed:"
-        cat "$MH_LOG"
-        return 1
-    fi
+
     start_z2_core || return 1
-    VER=$("$MH_BIN" -v 2>/dev/null | head -n 1 | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)
-    echo "Starting Mihomo ${VER:-v1.19.34} + Zapret2..."
-    : > "$MH_LOG"
-    nohup "$MH_BIN" -d "$CFG_DIR" -f "$RUNTIME_CFG" >>"$MH_LOG" 2>&1 </dev/null &
-    _pid=$!
-    echo "$_pid" > "$MH_PID"
-    escape_cgroup "$_pid"
-    if wait_mh_up "$_pid"; then
-        sh "$FW" tether-start >/dev/null 2>&1 || true
-        set_conf ENGINE_MODE running 0
-        ENGINE_MODE=running
-        start_wd
-        echo "[OK] NetBypass RUNNING (MH=$_pid, Z2=$(cat "$Z2_PID" 2>/dev/null), $NET_TYPE: $ACTIVE_PRESET) | http://127.0.0.1:9090/ui"
-    else
-        echo "[ERR] Mihomo exited early:"
-        tail -n 20 "$MH_LOG"
+    if ! start_mh_core; then
         stop_z2
-        rm -f "$MH_PID"
         return 1
     fi
+
+    /system/bin/sh "$FW" tether-start >/dev/null 2>&1 || true
+    conf_set ENGINE_MODE running 0
+    ENGINE_MODE=running
+    start_wd
+    echo "[OK] NetBypass RUNNING (MH=$(cat "$MH_PID" 2>/dev/null), Z2=$(cat "$Z2_PID" 2>/dev/null), $NET_TYPE: $ACTIVE_PRESET) | http://127.0.0.1:9090/ui"
 }
 
 bench_prep() {
@@ -321,132 +97,25 @@ bench_prep() {
     echo "[OK] Benchmark environment ready (Z2=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2))"
 }
 
-preset_argv() {
-    group_filled=0
-    pending_new=0
-    tr -d '\r' < "$1" | sed -e 's/^[[:space:]]*#.*$//' -e '/^[[:space:]]*$/d' -e 's/"//g' | tr -s ' \t' '\n\n' | while IFS= read -r tok; do
-        [ -n "$tok" ] || continue
-        case "$tok" in
-            --wf-*|--dpi-desync*) continue ;;
-            --new) pending_new=$group_filled; continue ;;
-        esac
-        if [ "$pending_new" = 1 ]; then
-            echo "--new"
-            pending_new=0
+check_from_wd() {
+    for _a in "$@"; do
+        if [ "$_a" = "--from-wd" ] && [ "$ENGINE_MODE" != "running" ]; then
+            exit 0
         fi
-        echo "$tok"
-        group_filled=1
     done
-}
-
-b64_decode_file() {
-    _b64="$1"; _out="$2"
-    if [ -z "$_b64" ]; then
-        : > "$_out"
-        return 0
-    fi
-    if command -v base64 >/dev/null 2>&1; then
-        printf '%s' "$_b64" | base64 -d 2>/dev/null | tr -d '\r' > "$_out"
-    else
-        _bb=$(find_busybox || true)
-        [ -n "$_bb" ] || { rm -f "$_out"; echo "[ERR] base64 не найден"; return 1; }
-        printf '%s' "$_b64" | "$_bb" base64 -d 2>/dev/null | tr -d '\r' > "$_out"
-    fi
-}
-
-z2_prep_args() {
-    _pf="$1"; _af="$2"
-    _body="$_af.body.$$"
-    preset_argv "$_pf" > "$_body"
-    if [ ! -s "$_body" ]; then
-        rm -f "$_body"
-        return 1
-    fi
-    {
-        printf '%s\n' "--qnum=$QNUM" "--fwmark=$FWMARK" "--uid=$NFQWS_UID" "--lua-gc=60" "--ctrack-timeouts=60:300:60:60"
-        cat "$_body"
-    } > "$_af"
-    rm -f "$_body"
-    return 0
-}
-
-z2_exec() {
-    _af="$1"; shift
-    while IFS= read -r _line; do
-        [ -n "$_line" ] || continue
-        set -- "$@" "$_line"
-    done < "$_af"
-    (cd "$Z2_DIR" && "$Z2_BIN" "$@")
-}
-
-z2_dry_run() {
-    _pf="$1"; _af="$2"; _log="$3"
-    z2_prep_args "$_pf" "$_af" || return 2
-    z2_exec "$_af" --dry-run > "$_log" 2>&1
-}
-
-start_z2_core() {
-    [ -x "$Z2_BIN" ] || { echo "[ERR] nfqws2 binary missing"; return 1; }
-    resolve_preset
-    PRESET_PATH="$Z2_DIR/presets/$ACTIVE_PRESET"
-    [ -f "$PRESET_PATH" ] || { echo "[ERR] Preset not found: $ACTIVE_PRESET"; return 1; }
-
-    ARGFILE="$RUN_DIR/nfqws2.args"
-    if ! z2_dry_run "$PRESET_PATH" "$ARGFILE" "$RUN_DIR/dryrun.log"; then
-        _rc=$?
-        if [ "$_rc" = 2 ]; then
-            echo "[ERR] Empty preset: $ACTIVE_PRESET"
-        else
-            echo "[ERR] Dry-run failed for $ACTIVE_PRESET:"
-            tail -n 5 "$RUN_DIR/dryrun.log"
-        fi
-        return 1
-    fi
-
-    OUT_TARGET="/dev/null"
-    if [ "$LOG_ENABLED" = 1 ]; then
-        rotate_log "$Z2_LOG" 262144
-        OUT_TARGET="$Z2_LOG"
-    fi
-    rm -f "$Z2_PID"
-    z2_exec "$ARGFILE" --daemon --pidfile="$Z2_PID" >> "$OUT_TARGET" 2>&1
-
-    n=0
-    while [ "$n" -lt 30 ]; do
-        [ -f "$Z2_PID" ] && kill -0 "$(cat "$Z2_PID" 2>/dev/null)" 2>/dev/null && break
-        n=$((n + 1))
-        sleep 0.1 2>/dev/null || sleep 1
-    done
-    z2_running || { echo "[ERR] nfqws2 failed to start"; return 1; }
-    escape_cgroup "$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2)"
-
-    if ! sh "$FW" start; then
-        stop_z2
-        echo "[ERR] Firewall setup failed"
-        return 1
-    fi
-    return 0
 }
 
 case "$1" in
     start|mihomo|zapret2|hybrid)
         shift
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
-        for _a in "$@"; do
-            if [ "$_a" = "--from-wd" ]; then
-                [ "$ENGINE_MODE" != "running" ] && exit 0
-            fi
-        done
+        check_from_wd "$@"
         start_engine "$@"
         ;;
     reload-z2)
         shift
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
-        for _a in "$@"; do
-            if [ "$_a" = "--from-wd" ]; then
-                [ "$ENGINE_MODE" != "running" ] && exit 0
-            fi
-        done
+        check_from_wd "$@"
         reload_z2
         ;;
     bench-prep)
@@ -460,9 +129,8 @@ case "$1" in
     status)
         resolve_preset
         WD_STR="Off"
-        wd_running && WD_STR="On"
-        MOD_VER=$(sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null)
-        MOD_VER="${MOD_VER:-v2.2}"
+        alive_pid "$WD_PID" watchdog.sh && WD_STR="On"
+        MOD_VER=$(get_mod_ver)
         if mh_running || z2_running; then
             MHP=$(cat "$MH_PID" 2>/dev/null || pidof mihomo || echo "-")
             Z2P=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2 || echo "-")
@@ -564,48 +232,23 @@ case "$1" in
         fi
         ;;
     reload-sub)
-        if ! mh_running; then
-            echo "[ERR] Mihomo не запущен"
-            exit 1
-        fi
-        _cb=""
-        [ -x "$MODDIR/bin/curl" ] && _cb="$MODDIR/bin/curl" || { command -v curl >/dev/null 2>&1 && _cb="$(command -v curl)"; }
-        if [ -n "$_cb" ]; then
-            "$_cb" -fsS -X PUT "http://127.0.0.1:9090/providers/proxies/main-sub" >/dev/null 2>&1 && { echo "[OK] Узлы подписки обновлены"; exit 0; }
-        fi
-        _bb=$(find_busybox || true)
-        if [ -n "$_bb" ]; then
-            _resp=$( (printf 'PUT /providers/proxies/main-sub HTTP/1.1\r\nHost: 127.0.0.1:9090\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'; sleep 2) | "$_bb" nc 127.0.0.1 9090 2>/dev/null )
-            if printf '%s' "$_resp" | grep -qE 'HTTP/1\.[01] 20[04]'; then
-                echo "[OK] Узлы подписки обновлены"
-                exit 0
-            fi
-        fi
-        echo "[ERR] Не удалось обновить узлы (API 127.0.0.1:9090 недоступен)"
-        exit 1
+        mh_reload_sub
         ;;
     open-ui)
-        if ! mh_running; then
-            echo "[ERR] Сначала запустите NetBypass"
-            exit 1
-        fi
-        if am start --user 0 -a android.intent.action.VIEW -d "http://localhost:9090/ui/" >/dev/null 2>&1 \
-            || cmd activity start-activity --user 0 -a android.intent.action.VIEW -d "http://localhost:9090/ui/" >/dev/null 2>&1 \
-            || am start -a android.intent.action.VIEW -d "http://localhost:9090/ui/" >/dev/null 2>&1; then
-            echo "[OK] Открываю панель Zashboard: http://localhost:9090/ui/"
-        else
-            echo "[ERR] Не удалось открыть браузер. Откройте вручную: http://localhost:9090/ui/"
-            exit 1
-        fi
+        mh_open_ui
         ;;
     diag)
         DIAG_OUT="/sdcard/Download/netbypass_diag.txt"
-        MOD_VER=$(sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null)
+        MOD_VER=$(get_mod_ver)
         _diag_dump() {
-            echo "=== NetBypass KSU ${MOD_VER:-v2.2} Diagnostics ($(date)) ==="
+            echo "=== NetBypass KSU $MOD_VER Diagnostics ($(date)) ==="
             echo "Device: $(getprop ro.product.manufacturer) $(getprop ro.product.model) | Android $(getprop ro.build.version.release) | $(uname -r) ($(uname -m))"
-            echo "Status: $(sh "$0" status 2>&1)"
-            echo "Sub saved: $([ -s "$SUB_FILE" ] && echo YES || echo NO)"
+            echo "Status: $(/system/bin/sh "$0" status 2>&1)"
+            echo "DNS_PORT: $DNS_PORT | Sub saved: $([ -s "$SUB_FILE" ] && echo YES || echo NO)"
+            _mp=$(cat "$MH_PID" 2>/dev/null || pidof mihomo || true)
+            _zp=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2 || true)
+            [ -n "$_mp" ] && echo "Mihomo RSS: $(proc_rss_kb "$_mp") kB"
+            [ -n "$_zp" ] && echo "nfqws2 RSS: $(proc_rss_kb "$_zp") kB"
             echo "--- ip rule (5000/5100) ---"
             ip rule show 2>/dev/null | grep -E "5000:|5100:" || true
             ip -6 rule show 2>/dev/null | grep -E "5000:|5100:" || true
@@ -657,7 +300,7 @@ case "$1" in
         escape_cgroup "$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2)"
         ;;
     ui-state)
-        echo "STATUS=$(sh "$0" status 2>&1)"
+        echo "STATUS=$(/system/bin/sh "$0" status 2>&1)"
         _sub=""
         [ -f "$SUB_FILE" ] && _sub=$(tr -d '\r\n' < "$SUB_FILE" 2>/dev/null)
         echo "SUB=$_sub"
@@ -668,6 +311,11 @@ case "$1" in
         echo "WIFI_PRESET=$WIFI_PRESET"
         echo "MOBILE_PRESET=$MOBILE_PRESET"
         echo "WATCHDOG=$WATCHDOG"
+        echo "DNS_PORT=$DNS_PORT"
+        _mp=$(cat "$MH_PID" 2>/dev/null || pidof mihomo || true)
+        _zp=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2 || true)
+        echo "MH_RSS_KB=$(proc_rss_kb "$_mp")"
+        echo "Z2_RSS_KB=$(proc_rss_kb "$_zp")"
         if alive_pid "$TEST_PID"; then
             echo "TEST_STATE=RUNNING"
         else
@@ -684,7 +332,7 @@ case "$1" in
         NEW_P="$2"
         [ -n "$NEW_P" ] && [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
         acquire_lock || exit 1
-        set_conf ACTIVE_PRESET "$NEW_P" 1
+        conf_set ACTIVE_PRESET "$NEW_P" 1
         ;;
     preset-read)
         NEW_P="$2"
@@ -724,13 +372,13 @@ case "$1" in
         case "$NEW_P" in ""|*/*|*..*|.*) echo "Usage: $0 preset <name.txt>"; exit 1 ;; esac
         [ -f "$Z2_DIR/presets/$NEW_P" ] || { echo "[ERR] Preset not found: $NEW_P"; exit 1; }
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
-        set_conf ACTIVE_PRESET "$NEW_P" 1
+        conf_set ACTIVE_PRESET "$NEW_P" 1
         if [ "$AUTO_NET" = 1 ]; then
             if wifi_active; then
-                set_conf WIFI_PRESET "$NEW_P" 1
+                conf_set WIFI_PRESET "$NEW_P" 1
                 WIFI_PRESET="$NEW_P"
             else
-                set_conf MOBILE_PRESET "$NEW_P" 1
+                conf_set MOBILE_PRESET "$NEW_P" 1
                 MOBILE_PRESET="$NEW_P"
             fi
         fi
@@ -744,8 +392,8 @@ case "$1" in
         [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
         acquire_lock || exit 1
         case "$TARGET" in
-            wifi)   set_conf WIFI_PRESET "$NEW_P" 1 ;;
-            mobile) set_conf MOBILE_PRESET "$NEW_P" 1 ;;
+            wifi)   conf_set WIFI_PRESET "$NEW_P" 1 ;;
+            mobile) conf_set MOBILE_PRESET "$NEW_P" 1 ;;
         esac
         ;;
     netpreset)
@@ -754,8 +402,8 @@ case "$1" in
         [ -f "$Z2_DIR/presets/$NEW_P" ] || { echo "[ERR] Preset not found: $NEW_P"; exit 1; }
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         case "$TARGET" in
-            wifi)   set_conf WIFI_PRESET "$NEW_P" 1; WIFI_PRESET="$NEW_P"; echo "[OK] Wi-Fi preset: $NEW_P" ;;
-            mobile) set_conf MOBILE_PRESET "$NEW_P" 1; MOBILE_PRESET="$NEW_P"; echo "[OK] Mobile preset: $NEW_P" ;;
+            wifi)   conf_set WIFI_PRESET "$NEW_P" 1; WIFI_PRESET="$NEW_P"; echo "[OK] Wi-Fi preset: $NEW_P" ;;
+            mobile) conf_set MOBILE_PRESET "$NEW_P" 1; MOBILE_PRESET="$NEW_P"; echo "[OK] Mobile preset: $NEW_P" ;;
             *) echo "Usage: $0 netpreset {wifi|mobile} <name.txt>"; exit 1 ;;
         esac
         reload_z2
@@ -767,8 +415,8 @@ case "$1" in
         [ -f "$Z2_DIR/presets/$W_P" ] || { echo "[ERR] Wi-Fi preset not found: $W_P"; exit 1; }
         [ -f "$Z2_DIR/presets/$M_P" ] || { echo "[ERR] Mobile preset not found: $M_P"; exit 1; }
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
-        set_conf WIFI_PRESET "$W_P" 1
-        set_conf MOBILE_PRESET "$M_P" 1
+        conf_set WIFI_PRESET "$W_P" 1
+        conf_set MOBILE_PRESET "$M_P" 1
         WIFI_PRESET="$W_P"
         MOBILE_PRESET="$M_P"
         echo "[OK] Wi-Fi: $W_P | Mobile: $M_P"
@@ -778,7 +426,7 @@ case "$1" in
         case "$2" in
             0|1)
                 acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
-                set_conf AUTO_NET "$2" 0
+                conf_set AUTO_NET "$2" 0
                 AUTO_NET="$2"
                 echo "[OK] AUTO_NET=$2"
                 if [ "$2" = 1 ] && [ "$ENGINE_MODE" != "none" ]; then
@@ -794,7 +442,7 @@ case "$1" in
         case "$2" in
             0|1)
                 acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
-                set_conf WATCHDOG "$2" 0
+                conf_set WATCHDOG "$2" 0
                 WATCHDOG="$2"
                 echo "[OK] WATCHDOG=$2"
                 if [ "$2" = 0 ]; then
@@ -810,12 +458,12 @@ case "$1" in
         case "$2" in
             none)
                 acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
-                set_conf BOOT_MODE none 0
+                conf_set BOOT_MODE none 0
                 echo "[OK] Автозапуск: none"
                 ;;
             auto|mihomo|zapret2|hybrid)
                 acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
-                set_conf BOOT_MODE auto 0
+                conf_set BOOT_MODE auto 0
                 echo "[OK] Автозапуск: auto"
                 ;;
             *) echo "Usage: $0 boot {none|auto}"; exit 1 ;;
@@ -823,7 +471,7 @@ case "$1" in
         ;;
     test)
         shift
-        sh "$MODDIR/scripts/test_strategies.sh" "$@"
+        /system/bin/sh "$MODDIR/scripts/test_strategies.sh" "$@"
         ;;
     test-bg)
         shift
@@ -833,9 +481,9 @@ case "$1" in
         fi
         : > "$TEST_LOG"
         if command -v setsid >/dev/null 2>&1; then
-            setsid sh "$MODDIR/scripts/test_strategies.sh" "$@" >"$TEST_LOG" 2>&1 </dev/null &
+            setsid /system/bin/sh "$MODDIR/scripts/test_strategies.sh" "$@" >"$TEST_LOG" 2>&1 </dev/null &
         else
-            nohup sh "$MODDIR/scripts/test_strategies.sh" "$@" >"$TEST_LOG" 2>&1 </dev/null &
+            nohup /system/bin/sh "$MODDIR/scripts/test_strategies.sh" "$@" >"$TEST_LOG" 2>&1 </dev/null &
         fi
         _tpid=$!
         echo "$_tpid" > "$TEST_PID"
@@ -877,7 +525,7 @@ case "$1" in
         ;;
     update)
         shift
-        sh "$MODDIR/update.sh" "$@"
+        /system/bin/sh "$MODDIR/update.sh" "$@"
         ;;
     update-bg)
         shift
@@ -889,9 +537,9 @@ case "$1" in
         fi
         : > "$UPD_LOG"
         if command -v setsid >/dev/null 2>&1; then
-            setsid sh "$MODDIR/update.sh" "$@" >"$UPD_LOG" 2>&1 </dev/null &
+            setsid /system/bin/sh "$MODDIR/update.sh" "$@" >"$UPD_LOG" 2>&1 </dev/null &
         else
-            nohup sh "$MODDIR/update.sh" "$@" >"$UPD_LOG" 2>&1 </dev/null &
+            nohup /system/bin/sh "$MODDIR/update.sh" "$@" >"$UPD_LOG" 2>&1 </dev/null &
         fi
         _upid=$!
         echo "$_upid" > "$UPD_PID"

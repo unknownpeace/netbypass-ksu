@@ -1,0 +1,158 @@
+#!/system/bin/sh
+# NetBypass KSU — Mihomo engine management
+
+mh_running() {
+    alive_pid "$MH_PID" mihomo && return 0
+    pidof mihomo >/dev/null 2>&1
+}
+
+render_mh_cfg() {
+    [ -f "$TPL" ] || { echo "[ERR] Missing $TPL"; return 1; }
+    SUB_URL=""
+    [ -f "$SUB_FILE" ] && SUB_URL=$(tr -d '\r\n' < "$SUB_FILE" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    HAS_NODES=0
+    if [ -s "$NODES_FILE" ] && grep -qE '^[a-zA-Z0-9+.-]+://' "$NODES_FILE" 2>/dev/null; then
+        grep -E '^[a-zA-Z0-9+.-]+://' "$NODES_FILE" | tr -d '\r' > "$NODES_CFG"
+        [ -s "$NODES_CFG" ] && HAS_NODES=1
+    else
+        rm -f "$NODES_CFG"
+    fi
+    ESC_URL=$(printf '%s' "$SUB_URL" | sed 's/[&|\\]/\\&/g')
+    SUB_HOST=""
+    [ -n "$SUB_URL" ] && SUB_HOST=$(printf '%s' "$SUB_URL" | sed -nE 's|^https?://([^/:]*).*|\1|p')
+
+    _dns_port="${DNS_PORT:-10553}"
+    sed -e "s|__SUB_URL__|$ESC_URL|g" -e "s|__DNS_PORT__|$_dns_port|g" "$TPL" | awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" '
+    BEGIN { in_prov = 0; in_main = 0; skip_grp = 0 }
+    has_sub == 0 && has_nodes == 0 && $0 == "proxy-providers:" {
+        in_prov = 1; next
+    }
+    in_prov == 1 {
+        if ($0 ~ /^[^ ]/) { in_prov = 0 } else { next }
+    }
+    has_sub == 0 && has_nodes == 1 && $0 == "  main-sub:" {
+        in_main = 1
+        print "  custom-nodes:"
+        print "    type: file"
+        print "    path: ./custom_nodes.txt"
+        next
+    }
+    in_main == 1 {
+        if ($0 ~ /^[^ ]/) { in_main = 0 } else { next }
+    }
+    has_sub == 1 && has_nodes == 1 && $0 == "proxies:" {
+        print "  custom-nodes:"
+        print "    type: file"
+        print "    path: ./custom_nodes.txt"
+        print ""
+    }
+    has_sub == 0 && has_nodes == 0 && $0 ~ /^  - name: "(⚡ Auto-Best|🤖 Auto-AI|🧲 Auto-Torrent|🎮 Auto-Game)"$/ {
+        skip_grp = 1; next
+    }
+    skip_grp == 1 {
+        if ($0 ~ /^  - name:/ || $0 ~ /^[^ ]/) { skip_grp = 0 } else { next }
+    }
+    has_sub == 0 && has_nodes == 0 && $0 ~ /^      - "(⚡ Auto-Best|🤖 Auto-AI|🧲 Auto-Torrent|🎮 Auto-Game)"$/ {
+        next
+    }
+    has_sub == 0 && has_nodes == 0 && ($0 == "    use:" || $0 == "      - main-sub") {
+        next
+    }
+    $0 == "      - main-sub" {
+        if (has_sub == 1) print "      - main-sub"
+        if (has_nodes == 1) print "      - custom-nodes"
+        next
+    }
+    { print }
+    ' > "$RUNTIME_CFG" || return 1
+
+    if [ -n "$SUB_HOST" ]; then
+        case "$SUB_HOST" in
+            *[!0-9.]*) _sub_rule="  - DOMAIN,$SUB_HOST,DIRECT" ;;
+            *)         _sub_rule="  - IP-CIDR,$SUB_HOST/32,DIRECT,no-resolve" ;;
+        esac
+        if ! awk -v r="$_sub_rule" '{print} $0 == "  - RULE-SET,geosite-private,DIRECT" {print r}' "$RUNTIME_CFG" > "$RUNTIME_CFG.tmp.$$"; then
+            rm -f "$RUNTIME_CFG.tmp.$$"
+            return 1
+        fi
+        mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG"
+    fi
+}
+
+wait_mh_up() {
+    _mp="$1"
+    _w=0
+    while [ "$_w" -lt 10 ]; do
+        kill -0 "$_mp" 2>/dev/null || return 1
+        sleep 0.2 2>/dev/null || { sleep 1; break; }
+        _w=$((_w + 1))
+    done
+    kill -0 "$_mp" 2>/dev/null
+}
+
+start_mh_core() {
+    [ -x "$MH_BIN" ] || { echo "[ERR] mihomo binary missing"; return 1; }
+    rotate_log "$MH_LOG" 262144
+    render_mh_cfg || return 1
+    echo "Checking Mihomo config..."
+    if ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
+        echo "[ERR] Mihomo config check failed:"
+        cat "$MH_LOG"
+        return 1
+    fi
+    VER=$("$MH_BIN" -v 2>/dev/null | head -n 1 | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)
+    echo "Starting Mihomo ${VER:-v1.19.34} + Zapret2..."
+    : > "$MH_LOG"
+    GOGC="${MH_GOGC:-40}" GOMEMLIMIT="${MH_MEMLIMIT:-96MiB}" nohup "$MH_BIN" -d "$CFG_DIR" -f "$RUNTIME_CFG" >>"$MH_LOG" 2>&1 </dev/null &
+    _pid=$!
+    echo "$_pid" > "$MH_PID"
+    escape_cgroup "$_pid"
+    if wait_mh_up "$_pid"; then
+        return 0
+    fi
+    echo "[ERR] Mihomo exited early:"
+    tail -n 20 "$MH_LOG"
+    rm -f "$MH_PID"
+    return 1
+}
+
+stop_mh() {
+    /system/bin/sh "$FW" tether-stop >/dev/null 2>&1 || true
+    kill_proc "$MH_PID" mihomo
+}
+
+mh_reload_sub() {
+    if ! mh_running; then
+        echo "[ERR] Mihomo не запущен"
+        return 1
+    fi
+    _cb=$(find_curl || true)
+    if [ -n "$_cb" ]; then
+        "$_cb" -fsS -X PUT "http://127.0.0.1:9090/providers/proxies/main-sub" >/dev/null 2>&1 && { echo "[OK] Узлы подписки обновлены"; return 0; }
+    fi
+    _bb=$(find_busybox || true)
+    if [ -n "$_bb" ]; then
+        _resp=$( (printf 'PUT /providers/proxies/main-sub HTTP/1.1\r\nHost: 127.0.0.1:9090\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'; sleep 2) | "$_bb" nc 127.0.0.1 9090 2>/dev/null )
+        if printf '%s' "$_resp" | grep -qE 'HTTP/1\.[01] 20[04]'; then
+            echo "[OK] Узлы подписки обновлены"
+            return 0
+        fi
+    fi
+    echo "[ERR] Не удалось обновить узлы (API 127.0.0.1:9090 недоступен)"
+    return 1
+}
+
+mh_open_ui() {
+    if ! mh_running; then
+        echo "[ERR] Сначала запустите NetBypass"
+        return 1
+    fi
+    if am start --user 0 -a android.intent.action.VIEW -d "http://localhost:9090/ui/" >/dev/null 2>&1 \
+        || cmd activity start-activity --user 0 -a android.intent.action.VIEW -d "http://localhost:9090/ui/" >/dev/null 2>&1 \
+        || am start -a android.intent.action.VIEW -d "http://localhost:9090/ui/" >/dev/null 2>&1; then
+        echo "[OK] Открываю панель Zashboard: http://localhost:9090/ui/"
+        return 0
+    fi
+    echo "[ERR] Не удалось открыть браузер. Откройте вручную: http://localhost:9090/ui/"
+    return 1
+}

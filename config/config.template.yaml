@@ -7,7 +7,7 @@ external-controller: 127.0.0.1:9090
 external-ui: "./ui"
 secret: ""
 
-log-level: warning
+log-level: error
 ipv6: false
 unified-delay: true
 tcp-concurrent: true
@@ -19,7 +19,7 @@ routing-mark: 536870912
 
 profile:
   store-selected: true
-  store-fake-ip: false
+  store-fake-ip: true
 
 sniffer:
   enable: true
@@ -53,7 +53,7 @@ tun:
 
 dns:
   enable: true
-  listen: 0.0.0.0:1053
+  listen: 0.0.0.0:__DNS_PORT__
   ipv6: false
   enhanced-mode: fake-ip
   fake-ip-range: 198.18.0.1/16
@@ -65,8 +65,12 @@ dns:
     - 77.88.8.1
   proxy-server-nameserver:
     - https://common.dot.dns.yandex.net/dns-query#DIRECT
+    - tls://common.dot.dns.yandex.net:853#DIRECT
+    - 77.88.8.8#DIRECT
   direct-nameserver:
     - https://common.dot.dns.yandex.net/dns-query#DIRECT
+    - tls://common.dot.dns.yandex.net:853#DIRECT
+    - 77.88.8.8#DIRECT
   nameserver:
     - https://dns.google/dns-query#disable-qtype-65=true
     - https://cloudflare-dns.com/dns-query#disable-qtype-65=true
@@ -95,11 +99,24 @@ dns:
     - "rule-set:geosite-ru"
     - "rule-set:geosite-private"
   nameserver-policy:
-    "+.ru": https://common.dot.dns.yandex.net/dns-query#DIRECT
-    "+.su": https://common.dot.dns.yandex.net/dns-query#DIRECT
-    "+.xn--p1ai": https://common.dot.dns.yandex.net/dns-query#DIRECT
-    "rule-set:geosite-ru": https://common.dot.dns.yandex.net/dns-query#DIRECT
-    "rule-set:geosite-private": https://common.dot.dns.yandex.net/dns-query#DIRECT
+    "+.ru":
+      - https://common.dot.dns.yandex.net/dns-query#DIRECT
+      - tls://common.dot.dns.yandex.net:853#DIRECT
+      - 77.88.8.8#DIRECT
+    "+.su":
+      - https://common.dot.dns.yandex.net/dns-query#DIRECT
+      - tls://common.dot.dns.yandex.net:853#DIRECT
+      - 77.88.8.8#DIRECT
+    "+.xn--p1ai":
+      - https://common.dot.dns.yandex.net/dns-query#DIRECT
+      - tls://common.dot.dns.yandex.net:853#DIRECT
+      - 77.88.8.8#DIRECT
+    "rule-set:geosite-ru":
+      - https://common.dot.dns.yandex.net/dns-query#DIRECT
+      - tls://common.dot.dns.yandex.net:853#DIRECT
+      - 77.88.8.8#DIRECT
+    "rule-set:geosite-private":
+      - 77.88.8.8#DIRECT
     "+.rbxcdn.com": https://dns.google/dns-query#ecs=95.216.0.0/24&ecs-override=true
 
 proxy-providers:

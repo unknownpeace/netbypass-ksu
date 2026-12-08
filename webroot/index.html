@@ -233,7 +233,7 @@
   <header class="hdr">
     <div class="brand">
       <span class="brand-name">NetBypass KSU</span>
-      <span id="modVer" class="ver">v2.4</span>
+      <span id="modVer" class="ver">v2.7</span>
     </div>
     <div class="pills">
       <span id="netBadge" class="badge">...</span>
@@ -392,7 +392,7 @@
 
 <script>
 const MOD = "/data/adb/modules/netbypass_ksu";
-const ACT = `sh ${MOD}/action.sh`;
+const ACT = `/system/bin/sh ${MOD}/action.sh`;
 let busy = false;
 let testing = false;
 let curWd = 1;
@@ -548,11 +548,15 @@ async function refresh() {
     document.title = `NetBypass KSU ${verM[1]}`;
   }
 
+  const mhKb = parseInt(kv.MH_RSS_KB || "0", 10);
+  const z2Kb = parseInt(kv.Z2_RSS_KB || "0", 10);
+  const ramStr = (mhKb > 0 || z2Kb > 0) ? ` • RAM: ${((mhKb + z2Kb) / 1024).toFixed(1)} MB` : "";
+
   if (txt.startsWith("RUNNING")) {
     curMode = "running";
     badge.innerHTML = '<span class="dot"></span>АКТИВЕН';
     badge.className = "badge hyb";
-    document.getElementById("info").textContent = `Профиль: ${preStr}`;
+    document.getElementById("info").textContent = `Профиль: ${preStr}${ramStr}`;
   } else {
     curMode = "none";
     badge.innerHTML = '<span class="dot"></span>СТОП';
