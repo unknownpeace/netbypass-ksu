@@ -217,6 +217,16 @@ proxy-groups:
     use:
       - main-sub
 
+  - name: "💬 Дискорд"
+    type: select
+    proxies:
+      - "⚡ Auto-Best"
+      - "🌍 Мир"
+      - "⚡ Zapret2"
+      - "🎮 Auto-Game"
+    use:
+      - main-sub
+
   - name: "🎮 Игры"
     type: select
     proxies:
@@ -305,6 +315,12 @@ rule-providers:
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/discord.mrs
     interval: 259200
+  discord-voice:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: https://raw.githubusercontent.com/legiz-ru/mihomo-rule-sets/main/other/discord-voice-ip-list.mrs
+    interval: 86400
   roblox:
     type: http
     behavior: domain
@@ -344,7 +360,10 @@ rules:
   - RULE-SET,telegram-ip,🌍 Мир,no-resolve
   - RULE-SET,whatsapp,🌍 Мир
   - AND,((NETWORK,udp),(DST-PORT,443),(RULE-SET,discord)),REJECT-DROP
-  - RULE-SET,discord,🌍 Мир
+  - RULE-SET,discord,💬 Дискорд
+  - RULE-SET,discord-voice,💬 Дискорд,no-resolve
+  - AND,((NETWORK,udp),(DST-PORT,19294-19344)),💬 Дискорд
+  - AND,((NETWORK,udp),(DST-PORT,50000-50100)),💬 Дискорд
   - DOMAIN-SUFFIX,anilibria.top,🌍 Мир
   - DOMAIN-SUFFIX,aniliberty.top,🌍 Мир
   - RULE-SET,roblox,🎮 Игры
