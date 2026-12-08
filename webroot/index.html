@@ -233,7 +233,7 @@
   <header class="hdr">
     <div class="brand">
       <span class="brand-name">NetBypass KSU</span>
-      <span id="modVer" class="ver">v2.9</span>
+      <span id="modVer" class="ver">v2.10</span>
     </div>
     <div class="pills">
       <span id="netBadge" class="badge">...</span>
@@ -320,10 +320,12 @@
       </div>
       <div class="sub" style="margin-bottom:5px;">Что проверять при подборе:</div>
       <div class="chips">
+        <label class="chip on"><input type="checkbox" class="tcat" value="yt" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />YouTube + GGC</label>
+        <label class="chip on"><input type="checkbox" class="tcat" value="dc" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />Discord</label>
         <label class="chip on"><input type="checkbox" class="tcat" value="cf" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />Cloudflare</label>
         <label class="chip on"><input type="checkbox" class="tcat" value="he" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />Hetzner</label>
-        <label class="chip on"><input type="checkbox" class="tcat" value="aws" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />AWS / GC</label>
-        <label class="chip on"><input type="checkbox" class="tcat" value="do" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />DO / OVH</label>
+        <label class="chip"><input type="checkbox" class="tcat" value="aws" onchange="this.parentElement.classList.toggle('on',this.checked)" />AWS / GC</label>
+        <label class="chip"><input type="checkbox" class="tcat" value="do" onchange="this.parentElement.classList.toggle('on',this.checked)" />DO / OVH</label>
         <label class="chip"><input type="checkbox" class="tcat" value="cdn" onchange="this.parentElement.classList.toggle('on',this.checked)" />Fastly / Akamai</label>
         <label class="chip"><input type="checkbox" class="tcat" value="other" onchange="this.parentElement.classList.toggle('on',this.checked)" />Oracle / Vultr</label>
       </div>

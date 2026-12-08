@@ -20,7 +20,7 @@ fi
 
 MODE="quick"
 AUTO_APPLY=0
-CATS="cf,he,aws,do"
+CATS="yt,dc,cf,he"
 CUSTOM_DOMAINS=""
 TIMEOUT_SEC=3
 

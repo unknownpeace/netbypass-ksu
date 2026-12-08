@@ -180,7 +180,11 @@ update_presets() {
             }
         }' "$TMP/suite.v2.json" > "$TMP/test_domains.conf"
         if grep -q '|https://' "$TMP/test_domains.conf" 2>/dev/null; then
-            mv -f "$TMP/test_domains.conf" "$CFG_DIR/test_domains.conf"
+            {
+                grep -E '^(#|yt\||dc\|)' "$CFG_DIR/test_domains.conf" 2>/dev/null || true
+                grep -v '^#' "$TMP/test_domains.conf"
+            } > "$TMP/test_domains.merged"
+            mv -f "$TMP/test_domains.merged" "$CFG_DIR/test_domains.conf"
             chmod 0644 "$CFG_DIR/test_domains.conf" 2>/dev/null || true
             echo "[OK] Updated test domains list from hyperion-cs/dpi-checkers."
         fi
