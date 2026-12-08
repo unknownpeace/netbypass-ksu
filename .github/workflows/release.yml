@@ -16,7 +16,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Fetch official cores, Zashboard & zapret2 presets
         run: |
           mkdir -p build/bin build/config/ui build/zapret2
@@ -46,7 +46,18 @@ jobs:
           cp "$(find /tmp/curl -name curl -type f | head -n1)" build/bin/curl
           chmod +x build/bin/curl
 
-          curl -fsSL "https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz" -o /tmp/presets.tar.gz
+          OK_P=0
+          for u in \
+            "https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz" \
+            "https://git2.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz" \
+            "https://git3.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz" \
+            "https://git4.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz"; do
+            if curl -fsSL --connect-timeout 8 --max-time 60 "$u" -o /tmp/presets.tar.gz; then
+              OK_P=1
+              break
+            fi
+          done
+          [ "$OK_P" = 1 ] || { echo "Failed to download presets from all mirrors"; exit 1; }
           mkdir -p /tmp/p && tar -xzf /tmp/presets.tar.gz -C /tmp/p
           P_ROOT=$(dirname "$(find /tmp/p -type d -name presets | head -n1)")
           cp -r "$P_ROOT"/{presets,lua,lists,bin} build/zapret2/

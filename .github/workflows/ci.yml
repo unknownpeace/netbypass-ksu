@@ -1,0 +1,60 @@
+name: NetBypass KSU CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check shell scripts syntax & LF line endings
+        run: |
+          set -e
+          for f in action.sh service.sh customize.sh uninstall.sh update.sh scripts/*.sh; do
+            [ -f "$f" ] || continue
+            if grep -q $'\r' "$f"; then
+              echo "::error file=$f::CRLF line ending detected"
+              exit 1
+            fi
+            sh -n "$f"
+          done
+          echo "All shell scripts passed sh -n and LF checks."
+
+      - name: Check WebUI inline JavaScript syntax
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: |
+          node -e '
+            const fs = require("fs");
+            const html = fs.readFileSync("webroot/index.html", "utf8");
+            const m = html.match(/<script>([\s\S]*?)<\/script>/);
+            if (!m) throw new Error("No <script> block found in webroot/index.html");
+            fs.writeFileSync("/tmp/webui.js", m[1]);
+          '
+          node --check /tmp/webui.js
+          echo "WebUI JavaScript syntax OK."
+
+      - name: Validate config.template.yaml with Mihomo
+        run: |
+          set -e
+          MH_TAG=$(curl -fsSL https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
+          curl -fsSL "https://github.com/MetaCubeX/mihomo/releases/download/${MH_TAG}/mihomo-linux-amd64-compatible-${MH_TAG}.gz" | gzip -dc > /tmp/mihomo
+          chmod +x /tmp/mihomo
+          mkdir -p /tmp/mh_cfg
+          sed -e 's|__SUB_URL__||g' -e 's|__DNS_PORT__|10553|g' config/config.template.yaml | awk '
+            BEGIN { in_prov=0; skip_grp=0 }
+            $0 == "proxy-providers:" { in_prov=1; next }
+            in_prov==1 { if ($0 ~ /^[^ ]/) in_prov=0; else next }
+            $0 ~ /^  - name: "(⚡ Auto-Best|🤖 Auto-AI|🧲 Auto-Torrent|🎮 Auto-Game)"$/ { skip_grp=1; next }
+            skip_grp==1 { if ($0 ~ /^  - name:/ || $0 ~ /^[^ ]/) skip_grp=0; else next }
+            $0 ~ /^      - "(⚡ Auto-Best|🤖 Auto-AI|🧲 Auto-Torrent|🎮 Auto-Game)"$/ { next }
+            ($0 == "    use:" || $0 == "      - main-sub") { next }
+            { print }
+          ' > /tmp/mh_cfg/config.yaml
+          /tmp/mihomo -t -d /tmp/mh_cfg -f /tmp/mh_cfg/config.yaml
