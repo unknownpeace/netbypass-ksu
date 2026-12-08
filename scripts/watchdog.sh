@@ -5,19 +5,73 @@ CONF="$MODDIR/config/zapret2.conf"
 ACT="$MODDIR/action.sh"
 . "$MODDIR/scripts/common.sh"
 LOG="$RUN_DIR/watchdog.log"
+FIFO="$RUN_DIR/wd.fifo"
 
 echo "$$" > "$WD_PID"
 _SLP=""
-trap '[ -n "$_SLP" ] && kill "$_SLP" 2>/dev/null || true; IFS= read -r _wp < "$WD_PID" 2>/dev/null; [ "$_wp" = "$$" ] && rm -f "$WD_PID"; exit 0' EXIT INT TERM
+_MON_PID=""
+
+cleanup_wd() {
+    [ -n "$_SLP" ] && kill "$_SLP" 2>/dev/null || true
+    [ -n "$_MON_PID" ] && kill "$_MON_PID" 2>/dev/null || true
+    exec 3<&- 2>/dev/null || true
+    rm -f "$FIFO" 2>/dev/null || true
+    IFS= read -r _wp < "$WD_PID" 2>/dev/null || _wp=""
+    [ "$_wp" = "$$" ] && rm -f "$WD_PID"
+    exit 0
+}
+trap 'cleanup_wd' EXIT INT TERM
+
+_BB=$(find_busybox || true)
+HAS_MON=0
+if command -v ip >/dev/null 2>&1; then
+    rm -f "$FIFO"
+    if mkfifo "$FIFO" 2>/dev/null || { [ -n "$_BB" ] && "$_BB" mkfifo "$FIFO" 2>/dev/null; }; then
+        ip monitor link rule > "$FIFO" 2>/dev/null &
+        _MON_PID=$!
+        sleep 0.2 2>/dev/null || sleep 1
+        if kill -0 "$_MON_PID" 2>/dev/null; then
+            exec 3<>"$FIFO"
+            HAS_MON=1
+        else
+            rm -f "$FIFO"
+            _MON_PID=""
+        fi
+    fi
+fi
 
 wifi_active && LAST="wifi" || LAST="mobile"
 _ROT_CNT=0
+_LAST_EV_TS=0
 
 while true; do
-    sleep 60 &
-    _SLP=$!
-    wait "$_SLP" 2>/dev/null || true
-    _SLP=""
+    _EV=""
+    _GOT_EV=0
+    if [ "$HAS_MON" = 1 ]; then
+        if IFS= read -r -t 120 _EV <&3; then
+            _GOT_EV=1
+            # Coalesce burst of netlink events during interface switch
+            _NOW=$(date +%s 2>/dev/null || echo 0)
+            if [ $((_NOW - _LAST_EV_TS)) -lt 2 ]; then
+                continue
+            fi
+            sleep 2 &
+            _SLP=$!
+            wait "$_SLP" 2>/dev/null || true
+            _SLP=""
+            _LAST_EV_TS=$(date +%s 2>/dev/null || echo 0)
+        fi
+        if [ -n "$_MON_PID" ] && ! kill -0 "$_MON_PID" 2>/dev/null; then
+            ip monitor link rule > "$FIFO" 2>/dev/null &
+            _MON_PID=$!
+        fi
+    else
+        sleep 60 &
+        _SLP=$!
+        wait "$_SLP" 2>/dev/null || true
+        _SLP=""
+    fi
+
     [ -f "$WD_PID" ] || exit 0
     IFS= read -r _wp < "$WD_PID" 2>/dev/null || exit 0
     [ "$_wp" = "$$" ] || exit 0
@@ -31,12 +85,14 @@ while true; do
     [ "$WATCHDOG" != 1 ] && [ "$AUTO_NET" != 1 ] && exit 0
     [ "$ENGINE_MODE" = "none" ] && continue
 
-    _ROT_CNT=$((_ROT_CNT + 1))
-    if [ "$_ROT_CNT" -ge 10 ]; then
-        _ROT_CNT=0
-        rotate_log "$LOG" 204800
-        rotate_log "$MH_LOG" 262144
-        rotate_log "$Z2_LOG" 262144
+    if [ "$_GOT_EV" = 0 ]; then
+        _ROT_CNT=$((_ROT_CNT + 1))
+        if [ "$_ROT_CNT" -ge 5 ]; then
+            _ROT_CNT=0
+            rotate_log "$LOG" 204800
+            rotate_log "$MH_LOG" 262144
+            rotate_log "$Z2_LOG" 262144
+        fi
     fi
 
     if [ "$AUTO_NET" = 1 ]; then
@@ -49,6 +105,7 @@ while true; do
                 OUT="$Z2_LOG"
             fi
             /system/bin/sh "$ACT" reload-z2 --from-wd >> "$OUT" 2>&1
+            continue
         fi
     fi
 
