@@ -41,9 +41,11 @@ jobs:
           echo "WebUI JavaScript syntax OK."
 
       - name: Validate config.template.yaml with Mihomo
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          MH_TAG=$(curl -fsSL https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
+          MH_TAG=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
           curl -fsSL "https://github.com/MetaCubeX/mihomo/releases/download/${MH_TAG}/mihomo-linux-amd64-compatible-${MH_TAG}.gz" | gzip -dc > /tmp/mihomo
           chmod +x /tmp/mihomo
           mkdir -p /tmp/mh_cfg
