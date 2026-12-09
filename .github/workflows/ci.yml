@@ -25,19 +25,23 @@ jobs:
           done
           echo "All shell scripts passed sh -n and LF checks."
 
-      - name: Check WebUI inline JavaScript syntax
+      - name: Check WebUI JavaScript syntax
         uses: actions/setup-node@v7
         with:
           node-version: '24'
       - run: |
-          node -e '
-            const fs = require("fs");
-            const html = fs.readFileSync("webroot/index.html", "utf8");
-            const m = html.match(/<script>([\s\S]*?)<\/script>/);
-            if (!m) throw new Error("No <script> block found in webroot/index.html");
-            fs.writeFileSync("/tmp/webui.js", m[1]);
-          '
-          node --check /tmp/webui.js
+          if [ -f webroot/app.js ]; then
+            node --check webroot/app.js
+          else
+            node -e '
+              const fs = require("fs");
+              const html = fs.readFileSync("webroot/index.html", "utf8");
+              const m = html.match(/<script>([\s\S]*?)<\/script>/);
+              if (!m) throw new Error("No <script> block found in webroot/index.html");
+              fs.writeFileSync("/tmp/webui.js", m[1]);
+            '
+            node --check /tmp/webui.js
+          fi
           echo "WebUI JavaScript syntax OK."
 
       - name: Validate config.template.yaml with Mihomo
