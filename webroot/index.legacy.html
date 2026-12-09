@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>NetBypass KSU</title>
+<style>
+  :root {
+    --bg: #07080a;
+    --card: #0e1014;
+    --card2: #15181e;
+    --hair: rgba(255,255,255,0.08);
+    --spec: rgba(255,255,255,0.12);
+    --hybrid: #8b5cf6;
+    --ok: #2ee59d;
+    --warn: #f5a524;
+    --err: #f85149;
+    --txt: #f3f4f6;
+    --sub: #8b949e;
+    --input: #090b0f;
+    --log: #08090c;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f1f4f8;
+      --card: #ffffff;
+      --card2: #eef2f6;
+      --hair: rgba(15,23,42,0.10);
+      --spec: rgba(255,255,255,0.8);
+      --hybrid: #7c3aed;
+      --ok: #16a34a;
+      --warn: #b45309;
+      --err: #dc2626;
+      --txt: #0f172a;
+      --sub: #64748b;
+      --input: #f8fafc;
+      --log: #f8fafc;
+    }
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    padding: calc(14px + env(safe-area-inset-top)) 12px calc(18px + env(safe-area-inset-bottom));
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(90% 34% at 50% 0%, rgba(46,229,157,0.08) 0%, rgba(139,92,246,0.06) 45%, transparent 100%);
+    background-repeat: no-repeat;
+    color: var(--txt);
+  }
+  @media (prefers-color-scheme: light) {
+    body { background-image: none; }
+  }
+
+  /* Header */
+  .hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 2px 12px; }
+  .brand { display: flex; align-items: baseline; gap: 6px; }
+  .brand-name { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+  .ver { font-size: 11px; color: var(--sub); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .pills { display: inline-flex; align-items: center; gap: 6px; }
+  .badge {
+    font-size: 11px; padding: 4px 10px; border-radius: 99px; font-weight: 700;
+    background: var(--card2); color: var(--sub); letter-spacing: 0.2px; white-space: nowrap;
+    box-shadow: 0 0 0 1px var(--hair); display: inline-flex; align-items: center; gap: 5px;
+  }
+  .badge .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .badge.hyb { background: rgba(139,92,246,.20); color: #c4b5fd; box-shadow: 0 0 0 1px rgba(139,92,246,.45), 0 0 12px -2px rgba(139,92,246,.4); }
+  .badge.off { background: rgba(248,81,73,.14); color: var(--err); box-shadow: 0 0 0 1px rgba(248,81,73,.35); }
+  .badge.wifi { background: rgba(59,130,246,.14); color: #60a5fa; box-shadow: 0 0 0 1px rgba(59,130,246,.32); }
+  .badge.mob { background: rgba(245,165,36,.14); color: var(--warn); box-shadow: 0 0 0 1px rgba(245,165,36,.35); }
+  @media (prefers-color-scheme: light) { .badge.hyb { color: #6d28d9; } .badge.wifi { color: #1d4ed8; } }
+
+  /* Bento Cards */
+  .card {
+    background: var(--card); border-radius: 16px; padding: 13px; margin-bottom: 10px;
+    box-shadow: 0 0 0 1px var(--hair);
+  }
+  .card.hero {
+    box-shadow: 0 0 0 1px var(--hair), inset 0 1px 0 var(--spec);
+  }
+  .sec-lbl { font-size: 11px; font-weight: 600; color: var(--sub); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+  .sub { font-size: 12px; color: var(--sub); margin-bottom: 8px; line-height: 1.4; }
+
+  .msg { font-size: 12px; padding: 9px 11px; border-radius: 10px; margin-top: 9px; background: rgba(59,130,246,.11); box-shadow: 0 0 0 1px rgba(59,130,246,.28); color: var(--txt); display: none; line-height: 1.35; }
+  .msg.err { background: rgba(248,81,73,.12); box-shadow: 0 0 0 1px rgba(248,81,73,.35); color: var(--err); }
+  .msg.ok { background: rgba(46,229,157,.11); box-shadow: 0 0 0 1px rgba(46,229,157,.32); color: var(--ok); }
+  .msg.work { background: rgba(139,92,246,.14); box-shadow: 0 0 0 1px rgba(139,92,246,.4); color: var(--txt); display: flex; align-items: center; gap: 8px; }
+  .msg.work::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #a78bfa; flex: 0 0 auto; animation: pulseOrb 1s ease-in-out infinite; }
+  @keyframes pulseOrb { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.75); } }
+
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  /* Tactile Keycap Buttons */
+  button {
+    flex: 1; min-width: 72px; min-height: 40px; padding: 8px 10px; border: 0; border-radius: 11px;
+    background: linear-gradient(180deg, #1b1f28 0%, #13161d 100%);
+    box-shadow: 0 0 0 1px var(--hair), inset 0 1px 0 var(--spec), 0 2px 4px rgba(0,0,0,0.35);
+    color: var(--txt); font-weight: 600; font-size: 12.5px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    user-select: none; touch-action: manipulation;
+    transition: transform 90ms cubic-bezier(0.2,0,0,1), opacity 140ms ease, box-shadow 140ms ease;
+  }
+  @media (prefers-color-scheme: light) {
+    button { background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%); box-shadow: 0 0 0 1px var(--hair), 0 1px 2px rgba(15,23,42,0.06); }
+  }
+  button:active:not(:disabled) { transform: translateY(1.5px) scale(0.985); }
+  button.sm { flex: 0 0 auto; min-width: 40px; padding: 8px 12px; }
+  button.xs { flex: 0 0 auto; min-width: 0; min-height: 28px; padding: 4px 10px; font-size: 11px; border-radius: 8px; }
+  button.slim { min-height: 36px; font-size: 12px; border-radius: 10px; }
+  button.primary { background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%); color: #fff; box-shadow: 0 0 0 1px rgba(59,130,246,.5), inset 0 1px 0 rgba(255,255,255,.22); }
+  button.hybrid { background: linear-gradient(180deg, #8b5cf6 0%, #6d28d9 100%); color: #fff; box-shadow: 0 0 0 1px rgba(139,92,246,.55), inset 0 1px 0 rgba(255,255,255,.22); }
+  button.danger { background: rgba(248,81,73,.12); color: var(--err); box-shadow: 0 0 0 1px rgba(248,81,73,.32); }
+  button.active {
+    background: linear-gradient(180deg, rgba(46,229,157,.18) 0%, rgba(46,229,157,.07) 100%);
+    color: var(--ok);
+    box-shadow: 0 0 0 1px rgba(46,229,157,.45), inset 0 1px 0 rgba(46,229,157,.25), 0 0 14px -4px rgba(46,229,157,.35);
+  }
+  button.hybrid.active {
+    background: linear-gradient(180deg, #8b5cf6 0%, #6d28d9 100%); color: #fff;
+    box-shadow: 0 0 0 1.5px var(--ok), 0 0 16px -2px rgba(46,229,157,.5);
+  }
+  button.danger.active { background: rgba(46,229,157,.12); color: var(--ok); box-shadow: 0 0 0 1px rgba(46,229,157,.4); }
+  button:disabled { opacity: 0.42; cursor: not-allowed; }
+  button svg.ico { width: 15px; height: 15px; flex: 0 0 auto; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; opacity: 0.92; }
+
+  button.loading {
+    opacity: 1 !important; color: #fff !important;
+    box-shadow: 0 0 0 1px rgba(167,139,250,.8), 0 0 16px -3px rgba(139,92,246,.55) !important;
+    background: linear-gradient(110deg, #3b82f6 0%, #8b5cf6 35%, #2ee59d 65%, #3b82f6 100%) !important;
+    background-size: 250% 100% !important;
+    animation: btnShimmer 1.25s linear infinite !important;
+  }
+  @keyframes btnShimmer { 0% { background-position: 100% 50%; } 100% { background-position: -100% 50%; } }
+
+  /* Bento Toggle Switch Cards */
+  .tog-card {
+    background: var(--card); border-radius: 15px; padding: 12px; box-shadow: 0 0 0 1px var(--hair);
+    display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    cursor: pointer; user-select: none; touch-action: manipulation;
+    transition: transform 90ms ease, box-shadow 140ms ease;
+  }
+  .tog-card:active { transform: translateY(1px) scale(0.985); }
+  .tog-card.disabled { opacity: 0.45; pointer-events: none; }
+  .tog-top { display: flex; align-items: center; justify-content: space-between; }
+  .tog-ico { width: 18px; height: 18px; stroke: var(--sub); fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .tog-card.on .tog-ico { stroke: var(--ok); }
+  .sw-track {
+    width: 38px; height: 22px; border-radius: 99px; background: var(--card2);
+    box-shadow: inset 0 1px 2px rgba(0,0,0,0.45), 0 0 0 1px var(--hair);
+    padding: 2px; display: flex; align-items: center; transition: background-color 160ms ease;
+  }
+  .sw-knob {
+    width: 18px; height: 18px; border-radius: 50%; background: #9ca3af;
+    transform: translateX(0); transition: transform 160ms cubic-bezier(0.2,0,0,1), background-color 160ms ease;
+  }
+  .tog-card.on .sw-track { background: rgba(46,229,157,.28); box-shadow: 0 0 0 1px rgba(46,229,157,.45); }
+  .tog-card.on .sw-knob { transform: translateX(16px); background: var(--ok); }
+  .tog-lbl { font-size: 12.5px; font-weight: 600; color: var(--txt); }
+
+  /* Segmented Boot Control */
+  .seg-track {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 3px; padding: 3px;
+    border-radius: 12px; background: var(--input);
+    box-shadow: inset 0 1px 3px rgba(0,0,0,0.55), 0 0 0 1px var(--hair);
+  }
+  .seg-btn {
+    min-height: 32px; min-width: 0; padding: 5px 4px; font-size: 11.5px; font-weight: 600;
+    border-radius: 9px; background: transparent; box-shadow: none; color: var(--sub);
+  }
+  .seg-btn.active {
+    background: var(--card2); color: var(--txt);
+    box-shadow: 0 0 0 1px var(--hair), inset 0 1px 0 var(--spec);
+  }
+
+  /* Inputs & Accordions */
+  select, input[type="text"], textarea {
+    width: 100%; padding: 9px 10px; border-radius: 10px; background: var(--input); color: var(--txt);
+    border: 0; box-shadow: 0 0 0 1px var(--hair); margin-bottom: 8px; font-size: 12.5px; outline: none;
+  }
+  input[type="text"]:focus, textarea:focus, select:focus { box-shadow: 0 0 0 1.5px var(--hybrid); }
+  .input-row { display: flex; gap: 6px; align-items: stretch; margin-bottom: 8px; }
+  .input-row input[type="text"] { margin-bottom: 0; flex: 1; min-width: 0; }
+
+  details summary {
+    cursor: pointer; font-size: 13px; color: var(--txt); font-weight: 600; user-select: none;
+    list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  details summary::-webkit-details-marker { display: none; }
+  .sum-l { display: inline-flex; align-items: center; gap: 8px; }
+  .sum-chev { width: 15px; height: 15px; stroke: var(--sub); fill: none; stroke-width: 2; transition: transform 150ms ease; }
+  details[open] > summary .sum-chev { transform: rotate(180deg); }
+  details[open] > summary { margin-bottom: 10px; }
+
+  /* Chips & Top-3 */
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px;
+    box-shadow: 0 0 0 1px var(--hair); border-radius: 99px; font-size: 11px; font-weight: 600;
+    background: var(--input); color: var(--sub); cursor: pointer; user-select: none;
+    transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  }
+  .chip input { display: none; }
+  .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--sub); opacity: 0.4; }
+  .chip:has(input:checked), .chip.on {
+    background: rgba(139,92,246,.18); color: var(--txt);
+    box-shadow: 0 0 0 1px rgba(139,92,246,.5);
+  }
+  .chip:has(input:checked)::before, .chip.on::before { background: var(--ok); opacity: 1; }
+
+  .top3-wrap { display: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--hair); }
+  .top3-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .top3-head .sub { margin: 0; }
+  .top3-list { display: flex; flex-direction: column; gap: 8px; }
+  .top3-card { display: flex; flex-direction: column; gap: 4px; }
+  .top3-btn { justify-content: flex-start; text-align: left; padding: 9px 11px; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .top3-det { padding: 0 4px; }
+  .top3-det summary { font-size: 11px; color: var(--sub); font-weight: 500; justify-content: flex-start; }
+  .top3-det[open] summary { margin-bottom: 6px; }
+  .top3-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .top3-tag { font-size: 10px; padding: 2px 7px; border-radius: 99px; box-shadow: 0 0 0 1px var(--hair); background: var(--input); color: var(--sub); }
+  .top3-tag.ok { box-shadow: 0 0 0 1px rgba(46,229,157,.45); color: var(--ok); background: rgba(46,229,157,.08); }
+  .top3-tag.fail { box-shadow: 0 0 0 1px rgba(248,81,73,.4); color: var(--err); background: rgba(248,81,73,.07); }
+
+  pre {
+    background: var(--log); box-shadow: 0 0 0 1px var(--hair); border-radius: 10px; padding: 10px;
+    font-family: ui-monospace, monospace; font-size: 11px; max-height: 220px; overflow: auto;
+    white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; color: var(--txt);
+  }
+</style>
+</head>
+<body>
+
+  <header class="hdr">
+    <div class="brand">
+      <span class="brand-name">NetBypass KSU</span>
+      <span id="modVer" class="ver">v2.11</span>
+    </div>
+    <div class="pills">
+      <span id="netBadge" class="badge">...</span>
+      <span id="badge" class="badge"><span class="dot"></span>...</span>
+    </div>
+  </header>
+
+  <!-- Hero Control Card -->
+  <section class="card hero">
+    <div id="info" class="sub">Загрузка статуса...</div>
+    <div class="grid2" style="margin-bottom:8px;">
+      <button id="btn_start" class="hybrid" onclick="runAct('start', 45000, this)"><svg class="ico" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>Запустить</button>
+      <button id="btn_stop" class="danger" onclick="runAct('stop', 45000, this)"><svg class="ico" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Стоп</button>
+    </div>
+    <div class="row">
+      <button id="openUiBtn" class="slim" onclick="openUI(this)"><svg class="ico" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>Панель Zashboard</button>
+      <button id="reloadSubBtn" class="slim" onclick="reloadSub(this)"><svg class="ico" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>Обновить узлы</button>
+    </div>
+    <div id="msg" class="msg"></div>
+  </section>
+
+  <!-- Bento Toggle Card -->
+  <section style="margin-bottom:10px;">
+    <div id="wdCard" class="tog-card" onclick="toggleWd()">
+      <div class="tog-top">
+        <svg class="tog-ico" viewBox="0 0 24 24"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+        <div class="sw-track"><div class="sw-knob"></div></div>
+      </div>
+      <div id="wdLbl" class="tog-lbl">Авто-рестарт: ...</div>
+    </div>
+  </section>
+
+  <!-- Segmented Boot Control -->
+  <section class="card">
+    <div class="sec-lbl">Автозапуск при старте</div>
+    <div class="seg-track">
+      <button id="boot_none" class="seg-btn" onclick="runAct('boot none', 45000, this)">Выкл</button>
+      <button id="boot_auto" class="seg-btn" onclick="runAct('boot auto', 45000, this)">Вкл</button>
+    </div>
+  </section>
+
+  <!-- Subscription Card -->
+  <section class="card">
+    <div class="sec-lbl">Подписка Mihomo</div>
+    <div class="input-row">
+      <input id="subUrl" type="text" placeholder="https://... ссылка подписки" />
+      <button class="sm" onclick="clearSub()" title="Очистить">×</button>
+    </div>
+    <div class="row">
+      <button class="primary slim" onclick="saveSub(this)"><svg class="ico" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>Сохранить и применить</button>
+    </div>
+    <details id="nodesDetails" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--hair);" ontoggle="if(this.open) loadNodesToEditor()">
+      <summary>
+        <span class="sum-l" style="font-size:12px;color:var(--sub);">Свои ноды <span id="nodesCntBadge" class="ver"></span></span>
+        <svg class="sum-chev" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+      </summary>
+      <textarea id="customNodesBody" rows="4" placeholder="vless://...&#10;hy2://...&#10;trojan://...&#10;ss://..." style="font-family:ui-monospace,monospace;font-size:11px;resize:vertical;"></textarea>
+      <div class="row">
+        <button type="button" class="slim primary" onclick="saveCustomNodes(this)"><svg class="ico" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>Сохранить ноды</button>
+        <button type="button" class="slim" onclick="clearCustomNodes(this)"><svg class="ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>Удалить все</button>
+      </div>
+    </details>
+  </section>
+
+  <!-- Strategy Benchmark & Editor -->
+  <section class="card">
+    <details id="z2Details">
+      <summary>
+        <span class="sum-l"><svg class="ico" style="width:16px;height:16px;stroke:var(--sub);fill:none;stroke-width:2;" viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>Подбор стратегий и редактор</span>
+        <svg class="sum-chev" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+      </summary>
+      <div class="grid2" style="margin-bottom:6px;">
+        <div>
+          <div class="sub" style="margin-bottom:3px;font-size:11px;">Wi-Fi профиль:</div>
+          <select id="wifiPreset" style="margin-bottom:0;"></select>
+        </div>
+        <div>
+          <div class="sub" style="margin-bottom:3px;font-size:11px;">LTE/5G профиль:</div>
+          <select id="mobPreset" style="margin-bottom:0;"></select>
+        </div>
+      </div>
+      <div class="row" style="margin-bottom:10px;">
+        <button class="primary slim" onclick="applyNetPresets(this)">Сохранить профили</button>
+      </div>
+      <div class="sub" style="margin-bottom:5px;">Что проверять при подборе:</div>
+      <div class="chips">
+        <label class="chip on"><input type="checkbox" class="tcat" value="yt" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />YouTube + GGC</label>
+        <label class="chip on"><input type="checkbox" class="tcat" value="dc" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />Discord</label>
+        <label class="chip on"><input type="checkbox" class="tcat" value="cf" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />Cloudflare</label>
+        <label class="chip on"><input type="checkbox" class="tcat" value="he" checked onchange="this.parentElement.classList.toggle('on',this.checked)" />Hetzner</label>
+        <label class="chip"><input type="checkbox" class="tcat" value="aws" onchange="this.parentElement.classList.toggle('on',this.checked)" />AWS / GC</label>
+        <label class="chip"><input type="checkbox" class="tcat" value="do" onchange="this.parentElement.classList.toggle('on',this.checked)" />DO / OVH</label>
+        <label class="chip"><input type="checkbox" class="tcat" value="cdn" onchange="this.parentElement.classList.toggle('on',this.checked)" />Fastly / Akamai</label>
+        <label class="chip"><input type="checkbox" class="tcat" value="other" onchange="this.parentElement.classList.toggle('on',this.checked)" />Oracle / Vultr</label>
+      </div>
+      <div class="row" style="margin-bottom:8px;">
+        <input id="customDom" type="text" placeholder="Свои домены (pixiv.net)" style="flex:1.6;min-width:130px;margin-bottom:0;" />
+        <select id="testTimeout" style="flex:1;min-width:105px;margin-bottom:0;">
+          <option value="3">Таймаут: 3с</option>
+          <option value="5">Таймаут: 5с (LTE)</option>
+        </select>
+      </div>
+      <div class="row">
+        <button class="slim" onclick="startBgTest('quick', this)">Быстрый</button>
+        <button class="slim hybrid" onclick="startBgTest('all', this)">Полный</button>
+        <button class="slim danger" id="stopTestBtn" disabled onclick="stopBgTest()">Стоп</button>
+      </div>
+
+      <details id="customPreDetails" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--hair);">
+        <summary>
+          <span class="sum-l" style="font-size:12px;color:var(--sub);">Своя стратегия (ручной редактор)</span>
+          <svg class="sum-chev" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+        </summary>
+        <div class="input-row">
+          <input id="customPreName" type="text" value="custom.txt" placeholder="custom.txt" />
+          <button type="button" class="sm slim" onclick="loadPresetToEditor()">Взять активный</button>
+        </div>
+        <textarea id="customPreBody" rows="6" placeholder="--filter-tcp=80,443&#10;--hostlist=lists/youtube.txt&#10;--lua-desync=hostfakesplit:host=www.google.com:repeats=4:tcp_ts=-600000" style="font-family:ui-monospace,monospace;font-size:11px;resize:vertical;"></textarea>
+        <div class="row">
+          <button type="button" class="slim" onclick="saveCustomPreset(false, this)">Проверить и сохранить</button>
+          <button type="button" class="slim primary" onclick="saveCustomPreset(true, this)">Сохранить и применить</button>
+        </div>
+      </details>
+    </details>
+    <div id="top3Wrap" class="top3-wrap">
+      <div class="top3-head">
+        <span id="top3Title" class="sub">Топ-3 стратегии (нажмите для применения):</span>
+        <button type="button" class="xs" onclick="copyTop3()">Копировать</button>
+      </div>
+      <div id="top3List" class="top3-list"></div>
+    </div>
+  </section>
+
+  <!-- Updates Accordion -->
+  <section class="card">
+    <details>
+      <summary>
+        <span class="sum-l"><svg class="ico" style="width:16px;height:16px;stroke:var(--sub);fill:none;stroke-width:2;" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Обновления (Модуль, Mihomo, Zapret2, Zashboard)</span>
+        <svg class="sum-chev" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+      </summary>
+      <div class="row" style="margin-bottom:8px;">
+        <button class="slim" onclick="startBgUpdate('--check', this)"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>Проверить</button>
+        <button class="slim" onclick="startBgUpdate('--module', this)"><svg class="ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Скрипты (~50 KB)</button>
+      </div>
+      <div class="row">
+        <button class="slim primary" onclick="startBgUpdate('', this)"><svg class="ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Обновить всё</button>
+      </div>
+    </details>
+  </section>
+
+  <!-- Log & Diagnostics -->
+  <section class="card">
+    <div class="row" style="margin-bottom:8px;align-items:center;">
+      <span class="sec-lbl" style="margin:0;flex:1;">Журнал и диагностика</span>
+      <button class="xs" onclick="runAct('diag', 45000, this)"><svg class="ico" style="width:12px;height:12px;" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>Диагностика</button>
+    </div>
+    <pre id="out">Готово к работе.</pre>
+  </section>
+
+<script>
+const MOD = "/data/adb/modules/netbypass_ksu";
+const ACT = `/system/bin/sh ${MOD}/action.sh`;
+let busy = false;
+let testing = false;
+let curWd = 1;
+let curMode = "none";
+let pollTimer = null;
+
+function haptic() { try { navigator.vibrate?.(8); } catch (_) {} }
+function escSh(s) { return String(s).replace(/'/g, "'\\''"); }
+
+function setBusy(state, allowStopTest = false) {
+  busy = state;
+  document.querySelectorAll("button").forEach(b => {
+    if (b.id === "stopTestBtn") b.disabled = !(testing || allowStopTest);
+    else b.disabled = state;
+  });
+  const wdEl = document.getElementById("wdCard");
+  if (wdEl) wdEl.classList.toggle("disabled", state);
+  if (!state) updateMihomoButtons();
+}
+
+function updateMihomoButtons() {
+  const mhOn = (curMode === "running");
+  const openBtn = document.getElementById("openUiBtn");
+  const relBtn = document.getElementById("reloadSubBtn");
+  if (openBtn) openBtn.disabled = busy || !mhOn;
+  if (relBtn) relBtn.disabled = busy || !mhOn;
+}
+
+function setOut(text) {
+  const out = document.getElementById("out");
+  const atBottom = (out.scrollHeight - out.clientHeight - out.scrollTop) < 32;
+  out.textContent = text;
+  if (atBottom) out.scrollTop = out.scrollHeight;
+}
+
+function showMsg(text, type = "") {
+  const el = document.getElementById("msg");
+  if (!text) {
+    el.style.display = "none";
+    el.textContent = "";
+    el.className = "msg";
+    return;
+  }
+  el.textContent = text;
+  el.className = "msg" + (type ? " " + type : "");
+  el.style.display = type === "work" ? "flex" : "block";
+}
+
+function getActionLabel(arg) {
+  if (arg === "start") return "Запускаю NetBypass (Mihomo + Zapret2)...";
+  if (arg === "stop") return "Глушу двигатели и сворачиваю антенны...";
+  if (arg === "reload-sub") return "Запрашиваю свежие координаты серверов...";
+  if (arg === "open-ui") return "Открываю мостик управления Zashboard...";
+  if (arg === "diag") return "Сканирую телеметрию и логи систем...";
+  if (arg.startsWith("sub ")) return "Прокладываю маршрут новой подписки...";
+  if (arg.startsWith("preset-save")) return "Проверяю стратегию через --dry-run...";
+  if (arg.startsWith("preset") || arg.startsWith("netpreset")) return "Перекалибрую стратегию обхода DPI...";
+  if (arg.startsWith("watchdog ") || arg === "boot auto" || arg === "boot none") return "Переключаю тумблеры бортового компьютера...";
+  return `Выполняется: ${arg}...`;
+}
+
+let cbSeq = 0;
+function ksuExec(cmd, timeoutMs = 30000) {
+  return new Promise((resolve) => {
+    if (typeof ksu !== "object" || ksu === null || typeof ksu.exec !== "function") {
+      resolve({ errno: 1, stdout: "", stderr: "API WebUI (KernelSU / APatch / MMRL) недоступно." });
+      return;
+    }
+    const cb = "cb_" + (++cbSeq);
+    let done = false;
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      delete window[cb];
+      resolve({ errno: 124, stdout: "", stderr: `[ERR] Таймаут (${Math.round(timeoutMs / 1000)}с)` });
+    }, timeoutMs);
+    window[cb] = (errno, stdout, stderr) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      delete window[cb];
+      resolve({ errno: Number(errno ?? 1), stdout: stdout || "", stderr: stderr || "" });
+    };
+    try { ksu.exec(cmd, "{}", cb); }
+    catch (e) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      delete window[cb];
+      resolve({ errno: 1, stdout: "", stderr: String(e && e.message ? e.message : e) });
+    }
+  });
+}
+
+function fillSelect(id, list, selected) {
+  const sel = document.getElementById(id);
+  const hash = list.join("\n");
+  if (sel.dataset.hash !== hash) {
+    sel.innerHTML = "";
+    list.forEach(name => {
+      const opt = document.createElement("option");
+      opt.value = name;
+      opt.textContent = name;
+      sel.appendChild(opt);
+    });
+    sel.dataset.hash = hash;
+  }
+  if (selected && sel.value !== selected) sel.value = selected;
+}
+
+async function refresh() {
+  const st = await ksuExec(`${ACT} ui-state`);
+  if (st.errno !== 0 && !st.stdout) {
+    document.getElementById("badge").innerHTML = '<span class="dot"></span>ОШИБКА';
+    document.getElementById("badge").className = "badge off";
+    document.getElementById("info").textContent = st.stderr || "Ошибка чтения статуса";
+    return;
+  }
+  const raw = st.stdout || "";
+  const preSplit = raw.split("\n===PRESETS===\n");
+  const headLines = (preSplit[0] || "").split("\n");
+  const kv = {};
+  headLines.forEach(l => {
+    const idx = l.indexOf("=");
+    if (idx > 0) kv[l.slice(0, idx)] = l.slice(idx + 1).trim();
+  });
+  const afterPre = preSplit[1] || "";
+  let prePart = "", testLog = "";
+  if (afterPre.startsWith("===TESTLOG===\n")) {
+    testLog = afterPre.slice("===TESTLOG===\n".length).trim();
+  } else {
+    const restSplit = afterPre.split("\n===TESTLOG===\n");
+    prePart = restSplit[0] || "";
+    testLog = (restSplit[1] || "").trim();
+  }
+  const items = prePart.split("\n").map(s => s.trim()).filter(Boolean).sort();
+
+  const txt = kv.STATUS || "";
+  const badge = document.getElementById("badge");
+  const netM = txt.match(/Net:\s*([^|]+)/);
+  const preM = txt.match(/Preset:\s*([^|]+)/);
+  const verM = txt.match(/Ver:\s*(\S+)/);
+  const netStr = netM ? netM[1].trim() : "";
+  const preStr = preM ? preM[1].trim() : "";
+  const netBadge = document.getElementById("netBadge");
+  if (netBadge) {
+    if (netStr === "Wi-Fi") { netBadge.textContent = "Wi-Fi"; netBadge.className = "badge wifi"; }
+    else if (netStr === "Mobile") { netBadge.textContent = "LTE"; netBadge.className = "badge mob"; }
+    else { netBadge.textContent = netStr || "Ручной"; netBadge.className = "badge"; }
+  }
+  if (verM) {
+    document.getElementById("modVer").textContent = verM[1];
+    document.title = `NetBypass KSU ${verM[1]}`;
+  }
+
+  const mhKb = parseInt(kv.MH_RSS_KB || "0", 10);
+  const z2Kb = parseInt(kv.Z2_RSS_KB || "0", 10);
+  const ramStr = (mhKb > 0 || z2Kb > 0) ? ` • RAM: ${((mhKb + z2Kb) / 1024).toFixed(1)} MB` : "";
+
+  if (txt.startsWith("RUNNING")) {
+    curMode = "running";
+    badge.innerHTML = '<span class="dot"></span>АКТИВЕН';
+    badge.className = "badge hyb";
+    document.getElementById("info").textContent = `Профиль: ${preStr}${ramStr}`;
+  } else {
+    curMode = "none";
+    badge.innerHTML = '<span class="dot"></span>СТОП';
+    badge.className = "badge off";
+    document.getElementById("info").textContent = `Остановлен • Профиль: ${preStr}`;
+  }
+
+  document.getElementById("btn_start").classList.toggle("active", curMode === "running");
+  document.getElementById("btn_stop").classList.toggle("active", curMode === "none");
+  const stopTestBtn = document.getElementById("stopTestBtn");
+  if (stopTestBtn) stopTestBtn.disabled = !testing;
+  updateMihomoButtons();
+
+  const bootM = txt.match(/Boot:\s*(\S+)/);
+  const bMode = bootM ? bootM[1] : "none";
+  document.getElementById("boot_none").classList.toggle("active", bMode === "none");
+  document.getElementById("boot_auto").classList.toggle("active", bMode !== "none");
+
+  const u = kv.SUB || "";
+  const nCnt = parseInt(kv.NODES_CNT || "0", 10);
+  const nBadge = document.getElementById("nodesCntBadge");
+  if (nBadge) nBadge.textContent = nCnt ? `(${nCnt})` : "";
+  const subInput = document.getElementById("subUrl");
+  if (document.activeElement !== subInput && !subInput.dataset.dirty) subInput.value = u;
+
+  curWd = kv.WATCHDOG !== undefined ? parseInt(kv.WATCHDOG, 10) : 1;
+
+  document.getElementById("wdCard").classList.toggle("on", !!curWd);
+  document.getElementById("wdLbl").textContent = `Авто-рестарт: ${curWd ? "Вкл" : "Выкл"}`;
+
+  fillSelect("wifiPreset", items, kv.WIFI_PRESET || "");
+  fillSelect("mobPreset", items, kv.MOBILE_PRESET || "");
+
+  if (kv.TEST_STATE === "RUNNING") {
+    renderTop3("");
+    if (!testing) {
+      testing = true;
+      const det = document.getElementById("z2Details");
+      if (det) det.open = true;
+      setBusy(true, true);
+      setOut(testLog || "Тест выполняется...");
+      scheduleTestPoll();
+    }
+  } else {
+    renderTop3(testLog, preStr);
+  }
+}
+
+function clearSub() {
+  haptic();
+  const subInput = document.getElementById("subUrl");
+  subInput.value = "";
+  subInput.dataset.dirty = "1";
+  subInput.focus();
+}
+
+async function runAct(arg, timeoutMs = 45000, btnEl = null) {
+  if (busy) return false;
+  haptic();
+  const activeBtn = btnEl || (document.activeElement && document.activeElement.tagName === "BUTTON" ? document.activeElement : null);
+  setBusy(true);
+  if (activeBtn) activeBtn.classList.add("loading");
+  const statusTxt = getActionLabel(arg);
+  showMsg(statusTxt, "work");
+  setOut(statusTxt);
+  let ok = false;
+  try {
+    const res = await ksuExec(`${ACT} ${arg}`, timeoutMs);
+    ok = (res.errno === 0);
+    const outTxt = (res.stdout + "\n" + res.stderr).trim() || "Готово.";
+    setOut(outTxt);
+    const lines = outTxt.split("\n").filter(Boolean);
+    const summary = (arg === "diag" && lines[0]) ? lines[0] : (lines[lines.length - 1] || outTxt);
+    showMsg(summary, ok ? "ok" : "err");
+    await refresh();
+  } finally {
+    if (activeBtn) activeBtn.classList.remove("loading");
+    setBusy(testing, testing);
+  }
+  return ok;
+}
+
+async function toggleWd() { await runAct(`watchdog ${curWd ? 0 : 1}`); }
+async function openUI(btnEl) { await runAct("open-ui", 45000, btnEl); }
+async function reloadSub(btnEl) { await runAct("reload-sub", 45000, btnEl); }
+
+let updTimer = null;
+async function startBgUpdate(flag, btnEl = null) {
+  if (busy || testing) return;
+  haptic();
+  if (updTimer) { clearTimeout(updTimer); updTimer = null; }
+  const activeBtn = btnEl || (document.activeElement && document.activeElement.tagName === "BUTTON" ? document.activeElement : null);
+  setBusy(true);
+  if (activeBtn) activeBtn.classList.add("loading");
+  const statusTxt = flag === "--check" ? "Сканирую орбиту на наличие обновлений..." : "Устанавливаю связь с орбитой: качаю обновления...";
+  showMsg(statusTxt, "work");
+  setOut(statusTxt);
+  const res = await ksuExec(`${ACT} update-bg ${flag}`.trim(), 15000);
+  if (res.errno !== 0) {
+    if (activeBtn) activeBtn.classList.remove("loading");
+    setBusy(false);
+    setOut((res.stdout + "\n" + res.stderr).trim() || "Ошибка запуска");
+    showMsg("Не удалось запустить обновление.", "err");
+    return;
+  }
+  const pollUpd = async () => {
+    const st = await ksuExec(`${ACT} update-status`, 10000);
+    if (st.errno !== 0 && !st.stdout) {
+      updTimer = null;
+      if (activeBtn) activeBtn.classList.remove("loading");
+      await refresh();
+      setBusy(testing, testing);
+      showMsg(st.stderr || "Ошибка чтения статуса обновления.", "err");
+      return;
+    }
+    const lines = (st.stdout || "").split("\n");
+    const state = (lines[0] || "").trim();
+    const body = lines.slice(1).join("\n").trim();
+    if (body) setOut(body);
+    if (state === "RUNNING") {
+      updTimer = setTimeout(pollUpd, 1200);
+    } else {
+      updTimer = null;
+      if (activeBtn) activeBtn.classList.remove("loading");
+      await refresh();
+      setBusy(testing, testing);
+      const hasErr = /\[ERR\]/.test(body);
+      showMsg(hasErr ? "Обновление завершилось с ошибкой (см. журнал)." : (flag === "--check" ? "Проверка обновлений завершена." : "Обновление завершено."), hasErr ? "err" : "ok");
+    }
+  };
+  updTimer = setTimeout(pollUpd, 800);
+}
+
+async function saveSub(btnEl) {
+  if (busy) return;
+  const subInput = document.getElementById("subUrl");
+  const u = subInput.value.trim();
+  if (!u) {
+    const ok = await runAct("sub-clear", 60000, btnEl);
+    if (ok) delete subInput.dataset.dirty;
+    return;
+  }
+  if (!/^https?:\/\//i.test(u)) {
+    showMsg("Ссылка должна начинаться с http:// или https://", "err");
+    return;
+  }
+  const ok = await runAct(`sub '${escSh(u)}'`, 60000, btnEl);
+  if (ok) delete subInput.dataset.dirty;
+}
+
+let nodesLoaded = false;
+async function loadNodesToEditor() {
+  if (nodesLoaded) return;
+  const res = await ksuExec(`${ACT} nodes-read`);
+  if (res.errno === 0) {
+    document.getElementById("customNodesBody").value = (res.stdout || "").trim();
+    nodesLoaded = true;
+  }
+}
+
+async function saveCustomNodes(btnEl) {
+  if (busy) return;
+  const raw = document.getElementById("customNodesBody").value.trim();
+  const lines = raw ? raw.split("\n").map(s => s.trim()).filter(s => s && !s.startsWith("#")) : [];
+  const validRe = /^(vless|vmess|trojan|ss|ssr|hy2|hysteria2?|tuic|socks5|http|wireguard):\/\/\S+/i;
+  const bad = lines.find(l => !validRe.test(l));
+  if (bad) {
+    showMsg(`Некорректная ссылка ноды: ${bad.slice(0, 48)}`, "err");
+    return;
+  }
+  const clean = lines.join("\n");
+  const b64 = clean ? btoa(unescape(encodeURIComponent(clean + "\n"))) : "";
+  const ok = await runAct(`nodes-save '${b64}'`, 60000, btnEl);
+  if (ok) nodesLoaded = true;
+}
+
+async function clearCustomNodes(btnEl) {
+  if (busy) return;
+  const ok = await runAct("nodes-save ''", 60000, btnEl);
+  if (ok) {
+    document.getElementById("customNodesBody").value = "";
+    nodesLoaded = true;
+  }
+}
+
+async function applyNetPresets(btnEl) {
+  if (busy) return;
+  const w = document.getElementById("wifiPreset").value;
+  const m = document.getElementById("mobPreset").value;
+  if (!w || !m) { showMsg("Нет доступных профилей Zapret2.", "err"); return; }
+  await runAct(`netpreset-both '${escSh(w)}' '${escSh(m)}'`, 45000, btnEl);
+}
+
+let pollErrs = 0;
+function scheduleTestPoll() {
+  if (pollTimer) clearTimeout(pollTimer);
+  pollTimer = setTimeout(async () => {
+    if (!testing) return;
+    const st = await ksuExec(`${ACT} test-status`);
+    if (!testing) return;
+    if (st.errno !== 0 && !st.stdout) {
+      pollErrs++;
+      if (pollErrs < 4) { scheduleTestPoll(); return; }
+      testing = false; pollTimer = null; pollErrs = 0;
+      setBusy(false);
+      showMsg("Не удалось получить статус подбора.", "err");
+      return;
+    }
+    pollErrs = 0;
+    const lines = (st.stdout || "").split("\n");
+    const state = (lines[0] || "").trim();
+    const body = lines.slice(1).join("\n");
+    setOut(body || "Подбор стратегий...");
+    if (state === "RUNNING") {
+      const pm = body.match(/\[(\d+\/\d+)\]\s+\[/g);
+      if (pm && pm.length) {
+        const lastP = pm[pm.length - 1].replace(/[\[\]\s]/g, "");
+        showMsg(`Идёт подбор стратегий: ${lastP}...`, "work");
+      }
+      scheduleTestPoll();
+    } else {
+      testing = false; pollTimer = null;
+      setBusy(false);
+      const hasErr = /\[ERR\]|\[WARN\] No tested preset/.test(body);
+      showMsg(hasErr ? "Подбор завершился с ошибкой или без рабочего пресета." : "Подбор стратегий завершён.", hasErr ? "err" : "ok");
+      await refresh();
+    }
+  }, 1500);
+}
+
+async function startBgTest(mode, btnEl) {
+  if (busy || testing) return;
+  haptic();
+  const cats = Array.from(document.querySelectorAll(".tcat:checked")).map(c => c.value).join(",");
+  const raw = document.getElementById("customDom").value.trim();
+  const doms = raw.split(/[\s,;]+/).map(s => s.replace(/^https?:\/\//i, "").split("/")[0].split(":")[0].replace(/[^a-zA-Z0-9.-]/g, "")).filter(Boolean).join(" ");
+  if (!cats && !doms) {
+    showMsg("Выберите хотя бы одну категорию или введите свой домен.", "err");
+    return;
+  }
+  testing = true; pollErrs = 0;
+  setBusy(true, true);
+  if (btnEl) btnEl.classList.add("loading");
+  renderTop3("");
+  let args = mode === "all" ? "--all --auto" : "--quick --auto";
+  const tSec = document.getElementById("testTimeout")?.value || "3";
+  args += ` --targets=${cats || "none"} --timeout=${tSec}`;
+  if (doms) args += ` --domains '${escSh(doms)}'`;
+  const res = await ksuExec(`${ACT} test-bg ${args}`);
+  if (btnEl) btnEl.classList.remove("loading");
+  setOut((res.stdout + "\n" + res.stderr).trim() || "Запуск теста...");
+  if (res.errno !== 0) {
+    testing = false; setBusy(false);
+    showMsg("Не удалось запустить подбор.", "err");
+    await refresh();
+    return;
+  }
+  showMsg("Сканирую DPI и тестирую стратегии...", "work");
+  scheduleTestPoll();
+}
+
+async function stopBgTest() {
+  haptic();
+  testing = false;
+  if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+  setBusy(true);
+  try {
+    const res = await ksuExec(`${ACT} test-stop`);
+    setOut(document.getElementById("out").textContent + "\n" + (res.stdout + "\n" + res.stderr).trim());
+    showMsg(res.errno === 0 ? "Подбор остановлен — сформирован Топ-3 по проверенным стратегиям." : "Ошибка остановки подбора.", res.errno === 0 ? "" : "err");
+    await refresh();
+  } finally {
+    setBusy(testing, testing);
+  }
+}
+
+let lastTop3Text = "";
+function parseTop3(logText) {
+  if (!logText) return [];
+  const marker = "=== Top 3 ===";
+  const idx = logText.lastIndexOf(marker);
+  if (idx === -1) return [];
+  const lines = logText.slice(idx + marker.length).split("\n").slice(1);
+  const res = [];
+  for (const line of lines) {
+    const m = line.match(/^\s*\[(\d+)\/(\d+)\s*\|\s*(\d+)ms\]\s+(.+?)\s*$/);
+    if (!m) { if (line.trim() === "") continue; break; }
+    const score = parseInt(m[1], 10), max = parseInt(m[2], 10), ms = parseInt(m[3], 10), name = m[4];
+    if (score > 0) res.push({ score, max, ms, name });
+    if (res.length >= 3) break;
+  }
+  return res;
+}
+
+function parsePresetDetails(logText) {
+  const map = {};
+  if (!logText) return map;
+  for (const line of logText.split("\n")) {
+    const m = line.match(/^\[\d+\/\d+\]\s+\[\d+\/\d+\s*\|\s*\d+ms\]\s+(.+?)\s*\|\s*(.+?)\s*$/);
+    if (m) map[m[2].trim()] = m[1].trim().split(/\s+/);
+  }
+  return map;
+}
+
+function renderTop3(logText, activePreset = "") {
+  const wrap = document.getElementById("top3Wrap");
+  const list = document.getElementById("top3List");
+  if (!wrap || !list) return;
+  const items = parseTop3(logText);
+  const detailsMap = parsePresetDetails(logText);
+  list.innerHTML = "";
+  if (!items.length) { lastTop3Text = ""; wrap.style.display = "none"; return; }
+  const tTitle = document.getElementById("top3Title");
+  if (tTitle) tTitle.textContent = `Топ-${items.length} (нажмите для применения):`;
+  const copyLines = [`=== Top ${items.length} ===`];
+  items.forEach((it, i) => {
+    const sec = (it.ms / 1000).toFixed(1) + "s";
+    const label = `#${i + 1}: ${it.name} (${it.score}/${it.max} • ${sec})`;
+    copyLines.push(label);
+    const card = document.createElement("div");
+    card.className = "top3-card";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "top3-btn" + (it.name === activePreset ? " active" : "");
+    btn.textContent = label;
+    btn.disabled = busy;
+    btn.onclick = () => applyQuickPreset(it.name, btn);
+    card.appendChild(btn);
+    const tokens = detailsMap[it.name];
+    if (tokens && tokens.length) {
+      const det = document.createElement("details");
+      det.className = "top3-det";
+      const sum = document.createElement("summary");
+      sum.textContent = "Показать детали";
+      det.appendChild(sum);
+      const tags = document.createElement("div");
+      tags.className = "top3-tags";
+      tokens.forEach(tok => {
+        const eq = tok.lastIndexOf("=");
+        if (eq === -1) return;
+        const span = document.createElement("span");
+        const st = tok.slice(eq + 1);
+        span.className = "top3-tag " + (st === "OK" ? "ok" : "fail");
+        span.textContent = `${tok.slice(0, eq)}: ${st}`;
+        tags.appendChild(span);
+      });
+      det.appendChild(tags);
+      card.appendChild(det);
+    }
+    list.appendChild(card);
+  });
+  lastTop3Text = copyLines.join("\n");
+  wrap.style.display = "block";
+}
+
+async function applyQuickPreset(name, btnEl) {
+  if (busy || !name) return;
+  await runAct(`preset '${escSh(name)}'`, 45000, btnEl);
+}
+
+async function loadPresetToEditor() {
+  if (busy) return;
+  haptic();
+  const selName = document.getElementById("wifiPreset").value || document.getElementById("mobPreset").value || "general ALT.txt";
+  const res = await ksuExec(`${ACT} preset-read '${escSh(selName)}'`);
+  if (res.errno !== 0) {
+    showMsg((res.stdout + "\n" + res.stderr).trim() || "Не удалось загрузить пресет.", "err");
+    return;
+  }
+  document.getElementById("customPreBody").value = res.stdout;
+  showMsg(`Загружен за основу: ${selName}. Сохраните под своим именем.`, "");
+}
+
+async function saveCustomPreset(applyNow, btnEl) {
+  if (busy) return;
+  let name = document.getElementById("customPreName").value.trim() || "custom.txt";
+  if (!name.endsWith(".txt")) name += ".txt";
+  const body = document.getElementById("customPreBody").value.trim();
+  if (!body) { showMsg("Введите аргументы стратегии в текстовое поле.", "err"); return; }
+  const b64 = btoa(unescape(encodeURIComponent(body + "\n")));
+  const ok = await runAct(`preset-save '${escSh(name)}' '${b64}'`, 45000, btnEl);
+  if (ok && applyNow) await runAct(`preset '${escSh(name)}'`, 45000, btnEl);
+}
+
+async function copyText(text) {
+  if (!text) return false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return true; }
+  } catch (_) {}
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.setAttribute("readonly", "");
+  ta.style.cssText = "position:fixed;top:-9999px;opacity:0;";
+  document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand("copy"); } catch (_) {}
+  document.body.removeChild(ta);
+  return ok;
+}
+
+async function copyTop3() {
+  haptic();
+  const txt = lastTop3Text || document.getElementById("out").textContent || "";
+  const ok = await copyText(txt);
+  showMsg(ok ? "Скопировано в буфер обмена." : "Не удалось скопировать.", ok ? "ok" : "err");
+}
+
+window.addEventListener("pagehide", () => {
+  if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+  if (updTimer) { clearTimeout(updTimer); updTimer = null; }
+});
+document.getElementById("subUrl").addEventListener("input", function() { this.dataset.dirty = "1"; });
+refresh();
+</script>
+</body>
+</html>

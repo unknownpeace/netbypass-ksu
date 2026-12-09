@@ -104,15 +104,16 @@ wifi_active() {
     _found_wlan=0
     for _wi in /sys/class/net/wlan*; do
         [ -d "$_wi" ] || continue
-        case "${_wi##*/}" in
-            wlan0) ;;
-            *) continue ;;
+        _if="${_wi##*/}"
+        case "$_if" in
+            wlan1|wlan2|wlan[3-9]*) continue ;;
         esac
         _found_wlan=1
         IFS= read -r _op < "$_wi/operstate" 2>/dev/null || _op=""
         IFS= read -r _ca < "$_wi/carrier" 2>/dev/null || _ca=""
         [ "$_op" = "up" ] && [ "$_ca" = "1" ] && return 0
     done
+    [ "$_found_wlan" = 1 ] && ip route get 1.1.1.1 2>/dev/null | grep -qE 'dev wlan[0-9]+' && return 0
     [ "$_found_wlan" = 1 ] && return 1
     ip route get 1.1.1.1 2>/dev/null | grep -qE 'dev wlan[0-9]+' && return 0
     return 1
@@ -127,6 +128,7 @@ has_tether_iface() {
 
 acquire_lock() {
     mkdir -p "$RUN_DIR"
+    chmod 0700 "$RUN_DIR" 2>/dev/null || true
     _i=0
     _empty=0
     while ! mkdir "$LOCK_DIR" 2>/dev/null; do
@@ -134,13 +136,13 @@ acquire_lock() {
         if [ -n "$_lpid" ]; then
             _empty=0
             if ! kill -0 "$_lpid" 2>/dev/null; then
-                rm -rf "$LOCK_DIR" 2>/dev/null
+                mv "$LOCK_DIR" "$LOCK_DIR.stale.$$" 2>/dev/null && rm -rf "$LOCK_DIR.stale.$$" 2>/dev/null || true
                 continue
             fi
         else
             _empty=$((_empty + 1))
             if [ "$_empty" -ge 6 ]; then
-                rm -rf "$LOCK_DIR" 2>/dev/null
+                mv "$LOCK_DIR" "$LOCK_DIR.stale.$$" 2>/dev/null && rm -rf "$LOCK_DIR.stale.$$" 2>/dev/null || true
                 _empty=0
                 continue
             fi
@@ -162,7 +164,7 @@ release_lock() {
 }
 
 conf_set() {
-    _key="$1"; _val="$2"; _quoted="${3:-0}"
+    _key="$1"; _val=$(printf '%s' "$2" | tr -d '\r\n'); _quoted="${3:-0}"
     _cf="${CONF:-$MODDIR/config/zapret2.conf}"
     if [ "$_quoted" = 1 ]; then
         _esc=$(printf '%s' "$_val" | sed 's/\\/\\\\/g; s/"/\\"/g; s/\$/\\$/g; s/`/\\`/g')
@@ -185,13 +187,23 @@ b64_decode_file() {
         : > "$_out"
         return 0
     fi
+    _raw="$_out.raw.$$"
     if command -v base64 >/dev/null 2>&1; then
-        printf '%s' "$_b64" | base64 -d 2>/dev/null | tr -d '\r' > "$_out"
+        if ! printf '%s' "$_b64" | base64 -d > "$_raw" 2>/dev/null; then
+            rm -f "$_raw"
+            return 1
+        fi
     else
         _bb=$(find_busybox || true)
         [ -n "$_bb" ] || { rm -f "$_out"; echo "[ERR] base64 не найден"; return 1; }
-        printf '%s' "$_b64" | "$_bb" base64 -d 2>/dev/null | tr -d '\r' > "$_out"
+        if ! printf '%s' "$_b64" | "$_bb" base64 -d > "$_raw" 2>/dev/null; then
+            rm -f "$_raw"
+            return 1
+        fi
     fi
+    tr -d '\r' < "$_raw" > "$_out"
+    rm -f "$_raw"
+    return 0
 }
 
 proc_rss_kb() {

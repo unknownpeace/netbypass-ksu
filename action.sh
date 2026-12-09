@@ -72,8 +72,6 @@ start_engine() {
     [ "$FROM_WD" = 0 ] && stop_wd
     stop_mh
     stop_z2
-    conf_set ENGINE_MODE none 0
-    ENGINE_MODE=none
 
     start_z2_core || return 1
     if ! start_mh_core; then
@@ -105,6 +103,20 @@ check_from_wd() {
     done
 }
 
+print_status() {
+    resolve_preset
+    WD_STR="Off"
+    alive_pid "$WD_PID" watchdog.sh && WD_STR="On"
+    MOD_VER=$(get_mod_ver)
+    if mh_running || z2_running; then
+        MHP=$(cat "$MH_PID" 2>/dev/null || pidof mihomo || echo "-")
+        Z2P=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2 || echo "-")
+        echo "RUNNING (MH=$MHP Z2=$Z2P) | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | WD: $WD_STR | Ver: $MOD_VER"
+    else
+        echo "STOPPED | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | WD: $WD_STR | Ver: $MOD_VER"
+    fi
+}
+
 case "$1" in
     start|mihomo|zapret2|hybrid)
         shift
@@ -118,6 +130,18 @@ case "$1" in
         check_from_wd "$@"
         reload_z2
         ;;
+    fwmark-sync)
+        shift
+        acquire_lock || exit 1
+        check_from_wd "$@"
+        /system/bin/sh "$FW" fwmark-sync
+        ;;
+    tether-ensure)
+        shift
+        acquire_lock || exit 1
+        check_from_wd "$@"
+        /system/bin/sh "$FW" tether-ensure
+        ;;
     bench-prep)
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         bench_prep
@@ -127,17 +151,7 @@ case "$1" in
         stop_all
         ;;
     status)
-        resolve_preset
-        WD_STR="Off"
-        alive_pid "$WD_PID" watchdog.sh && WD_STR="On"
-        MOD_VER=$(get_mod_ver)
-        if mh_running || z2_running; then
-            MHP=$(cat "$MH_PID" 2>/dev/null || pidof mihomo || echo "-")
-            Z2P=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2 || echo "-")
-            echo "RUNNING (MH=$MHP Z2=$Z2P) | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | WD: $WD_STR | Ver: $MOD_VER"
-        else
-            echo "STOPPED | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | WD: $WD_STR | Ver: $MOD_VER"
-        fi
+        print_status
         ;;
     sub-clear)
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
@@ -155,11 +169,13 @@ case "$1" in
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         NEW_URL=$(printf '%s' "$2" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
         case "$NEW_URL" in
+            *[\"\'\\[:space:]]*) echo "[ERR] URL contains invalid characters"; exit 1 ;;
             http://*|https://*) ;;
             *) echo "[ERR] URL must start with http:// or https://"; exit 1 ;;
         esac
         OLD_URL=$(cat "$SUB_FILE" 2>/dev/null)
         printf '%s\n' "$NEW_URL" > "$SUB_FILE"
+        chmod 0600 "$SUB_FILE" 2>/dev/null || true
         if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
             echo "[ERR] Config validation failed, reverting subscription!"
             if [ -n "$OLD_URL" ]; then
@@ -213,6 +229,7 @@ case "$1" in
         [ -f "$NODES_FILE" ] && cp -f "$NODES_FILE" "$OLD_N" || : > "$OLD_N"
         if [ -s "$TMP_N.clean" ]; then
             mv -f "$TMP_N.clean" "$NODES_FILE"
+            chmod 0600 "$NODES_FILE" 2>/dev/null || true
         else
             rm -f "$TMP_N.clean" "$NODES_FILE"
         fi
@@ -243,7 +260,7 @@ case "$1" in
         _diag_dump() {
             echo "=== NetBypass KSU $MOD_VER Diagnostics ($(date)) ==="
             echo "Device: $(getprop ro.product.manufacturer) $(getprop ro.product.model) | Android $(getprop ro.build.version.release) | $(uname -r) ($(uname -m))"
-            echo "Status: $(/system/bin/sh "$0" status 2>&1)"
+            echo "Status: $(print_status)"
             echo "DNS_PORT: $DNS_PORT | Sub saved: $([ -s "$SUB_FILE" ] && echo YES || echo NO)"
             _mp=$(cat "$MH_PID" 2>/dev/null || pidof mihomo || true)
             _zp=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2 || true)
@@ -257,7 +274,7 @@ case "$1" in
             echo "--- nat MH_TETHER_DNS ---"
             iptables -w 2 -t nat -S MH_TETHER_DNS 2>/dev/null || true
             echo "--- mihomo.log (last 15) ---"
-            tail -n 15 "$MH_LOG" 2>/dev/null || true
+            tail -n 15 "$MH_LOG" 2>/dev/null | sed -E 's|(https?://[^/[:space:]]+/)[^[:space:]]+|\1[REDACTED]|g' || true
             echo "--- zapret2.log (last 15) ---"
             tail -n 15 "$Z2_LOG" 2>/dev/null || true
             echo "--- watchdog.log (last 10) ---"
@@ -266,9 +283,20 @@ case "$1" in
         if ! _diag_dump > "$DIAG_OUT" 2>&1; then
             DIAG_OUT="$RUN_DIR/diag.txt"
             _diag_dump > "$DIAG_OUT" 2>&1 || true
+            chmod 0600 "$DIAG_OUT" 2>/dev/null || true
         fi
         echo "[OK] Отчёт сохранён: $DIAG_OUT"
         cat "$DIAG_OUT"
+        ;;
+    logs-tail)
+        echo "=== mihomo.log ==="
+        tail -n 25 "$MH_LOG" 2>/dev/null | sed -E 's|(https?://[^/[:space:]]+/)[^[:space:]]+|\1[REDACTED]|g' || true
+        echo "=== zapret2.log ==="
+        tail -n 25 "$Z2_LOG" 2>/dev/null || true
+        echo "=== watchdog.log ==="
+        tail -n 25 "$RUN_DIR/watchdog.log" 2>/dev/null || true
+        echo "=== service.log ==="
+        tail -n 15 "$RUN_DIR/service.log" 2>/dev/null || true
         ;;
     preset-bench)
         NEW_P="$2"
@@ -300,7 +328,7 @@ case "$1" in
         escape_cgroup "$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2)"
         ;;
     ui-state)
-        echo "STATUS=$(/system/bin/sh "$0" status 2>&1)"
+        echo "STATUS=$(print_status)"
         _sub=""
         [ -f "$SUB_FILE" ] && _sub=$(tr -d '\r\n' < "$SUB_FILE" 2>/dev/null)
         echo "SUB=$_sub"
@@ -330,7 +358,8 @@ case "$1" in
         ;;
     preset-quiet)
         NEW_P="$2"
-        [ -n "$NEW_P" ] && [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
+        case "$NEW_P" in ""|*/*|*..*|.*) exit 1 ;; esac
+        [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
         acquire_lock || exit 1
         conf_set ACTIVE_PRESET "$NEW_P" 1
         ;;
@@ -346,6 +375,7 @@ case "$1" in
         case "$NEW_P" in ""|*/*|*..*|.*) echo "[ERR] Некорректное имя файла"; exit 1 ;; esac
         case "$NEW_P" in *.txt) ;; *) NEW_P="${NEW_P}.txt" ;; esac
         [ -n "$B64" ] || { echo "[ERR] Пустой текст стратегии"; exit 1; }
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         TMP_P="$RUN_DIR/custom_pre.tmp.$$"
         b64_decode_file "$B64" "$TMP_P" || exit 1
         [ -s "$TMP_P" ] || { rm -f "$TMP_P"; echo "[ERR] Ошибка декодирования или пустой файл"; exit 1; }
@@ -394,6 +424,7 @@ case "$1" in
         case "$TARGET" in
             wifi)   conf_set WIFI_PRESET "$NEW_P" 1 ;;
             mobile) conf_set MOBILE_PRESET "$NEW_P" 1 ;;
+            *) exit 1 ;;
         esac
         ;;
     netpreset)
@@ -491,25 +522,31 @@ case "$1" in
         echo "[OK] Test started in background (PID $_tpid)"
         ;;
     test-stop)
-        for _wp in $(ps -ef 2>/dev/null | awk '(/busybox wget/ || /curl -sS/) && !/awk/ {print $2}'); do kill -9 "$_wp" 2>/dev/null; done
-        rm -f "$RUN_DIR"/wget.tmp.* "$RUN_DIR"/wbody.* "$RUN_DIR"/chk_*.* 2>/dev/null
         if [ -f "$TEST_PID" ]; then
             IFS= read -r _tp < "$TEST_PID" 2>/dev/null
             _was_alive=0
             if [ -n "$_tp" ] && kill -0 "$_tp" 2>/dev/null; then
                 _was_alive=1
-                kill -TERM "$_tp" 2>/dev/null
+                for _cp in $(ps -ef 2>/dev/null | awk -v p="$_tp" '$3 == p && !/awk/ {print $2}'); do
+                    kill -TERM "$_cp" 2>/dev/null || true
+                done
+                kill -TERM "$_tp" 2>/dev/null || true
                 _w=0
-                while [ "$_w" -lt 30 ]; do
+                while [ "$_w" -lt 80 ]; do
                     kill -0 "$_tp" 2>/dev/null || break
                     _w=$((_w + 1))
                     sleep 0.5 2>/dev/null || sleep 1
                 done
-                kill -9 "$_tp" 2>/dev/null
-                for _wp in $(ps -ef 2>/dev/null | awk '(/busybox wget/ || /curl -sS/) && !/awk/ {print $2}'); do kill -9 "$_wp" 2>/dev/null; done
+                if kill -0 "$_tp" 2>/dev/null; then
+                    kill -9 -"$_tp" 2>/dev/null || true
+                    kill -9 "$_tp" 2>/dev/null || true
+                fi
             fi
-            rm -f "$TEST_PID"
+            rm -f "$TEST_PID" "$RUN_DIR"/wget.tmp.* "$RUN_DIR"/wbody.* "$RUN_DIR"/chk_*.* 2>/dev/null
             [ "$_was_alive" = 1 ] && echo "[OK] Test stopped (PID $_tp)" >> "$TEST_LOG"
+            if [ "$ENGINE_MODE" = "running" ] && ! mh_running; then
+                acquire_lock && start_engine >/dev/null 2>&1 || true
+            fi
             echo "[OK] Test stopped"
         else
             echo "[OK] No active test"

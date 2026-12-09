@@ -10,9 +10,16 @@ render_mh_cfg() {
     [ -f "$TPL" ] || { echo "[ERR] Missing $TPL"; return 1; }
     SUB_URL=""
     [ -f "$SUB_FILE" ] && SUB_URL=$(tr -d '\r\n' < "$SUB_FILE" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    case "$SUB_URL" in
+        *[\"\'\\[:space:]]*)
+            echo "[ERR] Invalid characters in subscription URL"
+            return 1
+            ;;
+    esac
     HAS_NODES=0
     if [ -s "$NODES_FILE" ] && grep -qE '^[a-zA-Z0-9+.-]+://' "$NODES_FILE" 2>/dev/null; then
         grep -E '^[a-zA-Z0-9+.-]+://' "$NODES_FILE" | tr -d '\r' > "$NODES_CFG"
+        chmod 0600 "$NODES_CFG" 2>/dev/null || true
         [ -s "$NODES_CFG" ] && HAS_NODES=1
     else
         rm -f "$NODES_CFG"
@@ -20,6 +27,9 @@ render_mh_cfg() {
     ESC_URL=$(printf '%s' "$SUB_URL" | sed 's/[&|\\]/\\&/g')
     SUB_HOST=""
     [ -n "$SUB_URL" ] && SUB_HOST=$(printf '%s' "$SUB_URL" | sed -nE 's|^https?://([^/:]*).*|\1|p')
+    case "$SUB_HOST" in
+        *[!A-Za-z0-9.-]*) SUB_HOST="" ;;
+    esac
 
     _dns_port="${DNS_PORT:-10553}"
     sed -e "s|__SUB_URL__|$ESC_URL|g" -e "s|__DNS_PORT__|$_dns_port|g" "$TPL" | awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" '
@@ -71,12 +81,13 @@ render_mh_cfg() {
             *[!0-9.]*) _sub_rule="  - DOMAIN,$SUB_HOST,DIRECT" ;;
             *)         _sub_rule="  - IP-CIDR,$SUB_HOST/32,DIRECT,no-resolve" ;;
         esac
-        if ! awk -v r="$_sub_rule" '{print} $0 == "  - RULE-SET,geosite-private,DIRECT" {print r}' "$RUNTIME_CFG" > "$RUNTIME_CFG.tmp.$$"; then
+        if ! _SUB_RULE="$_sub_rule" awk '{print} $0 == "  - RULE-SET,geosite-private,DIRECT" {print ENVIRON["_SUB_RULE"]}' "$RUNTIME_CFG" > "$RUNTIME_CFG.tmp.$$"; then
             rm -f "$RUNTIME_CFG.tmp.$$"
             return 1
         fi
         mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG"
     fi
+    chmod 0600 "$RUNTIME_CFG" 2>/dev/null || true
 }
 
 wait_mh_up() {
@@ -103,7 +114,17 @@ start_mh_core() {
     VER=$("$MH_BIN" -v 2>/dev/null | head -n 1 | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)
     echo "Starting Mihomo ${VER:-v1.19.34} + Zapret2..."
     : > "$MH_LOG"
-    GOGC="${MH_GOGC:-40}" GOMEMLIMIT="${MH_MEMLIMIT:-96MiB}" nohup "$MH_BIN" -d "$CFG_DIR" -f "$RUNTIME_CFG" >>"$MH_LOG" 2>&1 </dev/null &
+    chmod 0600 "$MH_LOG" 2>/dev/null || true
+    _def_mem="96MiB"
+    if [ -r /proc/meminfo ]; then
+        _mt_kb=$(awk '/^MemTotal:/{print $2; exit}' /proc/meminfo 2>/dev/null || echo 0)
+        if [ "${_mt_kb:-0}" -ge 7500000 ]; then
+            _def_mem="144MiB"
+        elif [ "${_mt_kb:-0}" -ge 3800000 ]; then
+            _def_mem="112MiB"
+        fi
+    fi
+    GOGC="${MH_GOGC:-65}" GOMEMLIMIT="${MH_MEMLIMIT:-$_def_mem}" nohup "$MH_BIN" -d "$CFG_DIR" -f "$RUNTIME_CFG" >>"$MH_LOG" 2>&1 </dev/null &
     _pid=$!
     echo "$_pid" > "$MH_PID"
     escape_cgroup "$_pid"

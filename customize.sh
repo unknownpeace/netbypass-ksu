@@ -25,9 +25,12 @@ chmod 0755 "$MODPATH/bin/mihomo" "$MODPATH/bin/nfqws2" "$MODPATH/bin/curl" "$MOD
 chmod 0755 "$MODPATH/scripts"/*.sh
 
 mkdir -p /data/adb/netbypass_ksu
+chmod 0700 /data/adb/netbypass_ksu 2>/dev/null || true
+chmod 0600 /data/adb/netbypass_ksu/sub.url /data/adb/netbypass_ksu/nodes.txt 2>/dev/null || true
 rm -f /data/adb/netbypass_ksu/config.hybrid.yaml
-if [ -f /data/adb/modules/netbypass_ksu/config/zapret2.conf ]; then
+if [ -s /data/adb/modules/netbypass_ksu/config/zapret2.conf ]; then
     ui_print "- Preserving & migrating existing zapret2.conf"
+    _tmp_conf="$MODPATH/config/zapret2.conf.mig.$$"
     sed -e 's/^BOOT_MODE=mihomo$/BOOT_MODE=auto/' \
         -e 's/^BOOT_MODE=zapret2$/BOOT_MODE=auto/' \
         -e 's/^BOOT_MODE=hybrid$/BOOT_MODE=auto/' \
@@ -35,8 +38,14 @@ if [ -f /data/adb/modules/netbypass_ksu/config/zapret2.conf ]; then
         -e 's/^ENGINE_MODE=zapret2$/ENGINE_MODE=running/' \
         -e 's/^ENGINE_MODE=hybrid$/ENGINE_MODE=running/' \
         -e '/^Z2_DOH=/d' \
-        /data/adb/modules/netbypass_ksu/config/zapret2.conf > "$MODPATH/config/zapret2.conf"
-    chmod 0644 "$MODPATH/config/zapret2.conf"
+        /data/adb/modules/netbypass_ksu/config/zapret2.conf > "$_tmp_conf"
+    if [ -s "$_tmp_conf" ] && /system/bin/sh -n "$_tmp_conf" >/dev/null 2>&1; then
+        mv -f "$_tmp_conf" "$MODPATH/config/zapret2.conf"
+        chmod 0644 "$MODPATH/config/zapret2.conf"
+    else
+        rm -f "$_tmp_conf"
+        ui_print "! [WARN] Old zapret2.conf invalid, using default"
+    fi
 fi
 if [ -d /data/adb/modules/netbypass_ksu/zapret2/presets ]; then
     for pf in /data/adb/modules/netbypass_ksu/zapret2/presets/*.txt; do

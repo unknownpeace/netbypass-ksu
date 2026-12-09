@@ -41,8 +41,15 @@ if command -v ip >/dev/null 2>&1; then
 fi
 
 wifi_active && LAST="wifi" || LAST="mobile"
-_ROT_CNT=0
+_wd_ts() {
+    if [ -n "${SECONDS:-}" ]; then
+        echo "$SECONDS"
+    else
+        date +%s 2>/dev/null || echo 0
+    fi
+}
 _LAST_EV_TS=0
+_LAST_ROT_TS=$(_wd_ts)
 
 while true; do
     _EV=""
@@ -51,7 +58,7 @@ while true; do
         if IFS= read -r -t 120 _EV <&3; then
             _GOT_EV=1
             # Coalesce burst of netlink events during interface switch
-            _NOW=$(date +%s 2>/dev/null || echo 0)
+            _NOW=$(_wd_ts)
             if [ $((_NOW - _LAST_EV_TS)) -lt 2 ]; then
                 continue
             fi
@@ -59,7 +66,8 @@ while true; do
             _SLP=$!
             wait "$_SLP" 2>/dev/null || true
             _SLP=""
-            _LAST_EV_TS=$(date +%s 2>/dev/null || echo 0)
+            while IFS= read -r -t 0.05 _EV <&3 2>/dev/null; do :; done
+            _LAST_EV_TS=$(_wd_ts)
         fi
         if [ -n "$_MON_PID" ] && ! kill -0 "$_MON_PID" 2>/dev/null; then
             ip monitor link rule > "$FIFO" 2>/dev/null &
@@ -85,14 +93,12 @@ while true; do
     [ "$WATCHDOG" != 1 ] && [ "$AUTO_NET" != 1 ] && exit 0
     [ "$ENGINE_MODE" = "none" ] && continue
 
-    if [ "$_GOT_EV" = 0 ]; then
-        _ROT_CNT=$((_ROT_CNT + 1))
-        if [ "$_ROT_CNT" -ge 5 ]; then
-            _ROT_CNT=0
-            rotate_log "$LOG" 204800
-            rotate_log "$MH_LOG" 262144
-            rotate_log "$Z2_LOG" 262144
-        fi
+    _NOW=$(_wd_ts)
+    if [ $((_NOW - _LAST_ROT_TS)) -ge 600 ]; then
+        _LAST_ROT_TS="$_NOW"
+        rotate_log "$LOG" 204800
+        rotate_log "$MH_LOG" 262144
+        rotate_log "$Z2_LOG" 262144
     fi
 
     if [ "$AUTO_NET" = 1 ]; then
@@ -119,10 +125,10 @@ while true; do
         else
             if ! ip rule show 2>/dev/null | grep "5000:" | grep -vq "\[detached\]"; then
                 if ip route show table all 2>/dev/null | awk '/^default / && $0 !~ /dev (MetaTun|tun|dummy)/ {f=1; exit} END{exit !f}'; then
-                    /system/bin/sh "$MODDIR/scripts/firewall.sh" fwmark-sync >/dev/null 2>&1 || true
+                    /system/bin/sh "$ACT" fwmark-sync --from-wd >/dev/null 2>&1 || true
                 fi
             fi
-            has_tether_iface && /system/bin/sh "$MODDIR/scripts/firewall.sh" tether-ensure >/dev/null 2>&1 || true
+            has_tether_iface && /system/bin/sh "$ACT" tether-ensure --from-wd >/dev/null 2>&1 || true
         fi
     fi
 done

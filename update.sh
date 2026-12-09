@@ -26,7 +26,27 @@ case "$(uname -m)" in
 esac
 
 . "$MODDIR/scripts/common.sh"
+rm -rf "$TMP"
+mkdir -p "$TMP"
+PREV_MODE="none"
+PREV_STOPPED=0
+_upd_cleanup() {
+    rm -rf "$TMP"
+    rm -f "$RUN_DIR/update.pid"
+}
+trap '_upd_cleanup' EXIT
+trap 'if [ "$PREV_STOPPED" = 1 ] && [ "$PREV_MODE" != "none" ]; then /system/bin/sh "$MODDIR/action.sh" start >/dev/null 2>&1 || true; fi; exit 1' INT TERM
 BB=$(find_busybox) || { echo "[ERR] BusyBox not found"; exit 1; }
+
+safe_tar_check() {
+    "$BB" tar -tzf "$1" 2>/dev/null | grep -qE '(^/|^\.\./|/\.\./)' && return 1
+    return 0
+}
+
+safe_unzip_check() {
+    "$BB" unzip -Z1 "$1" 2>/dev/null | grep -qE '(^/|^\.\./|/\.\./)' && return 1
+    return 0
+}
 
 dl() {
     _cb=""
@@ -66,10 +86,6 @@ done
 
 rm -rf "$TMP"
 mkdir -p "$TMP"
-trap 'rm -rf "$TMP"; rm -f "$RUN_DIR/update.pid"' EXIT
-trap 'exit 1' INT TERM
-PREV_MODE="none"
-PREV_STOPPED=0
 ENGINE_MODE=none
 [ -f "$CFG_DIR/zapret2.conf" ] && . "$CFG_DIR/zapret2.conf"
 case "$ENGINE_MODE" in
@@ -269,7 +285,12 @@ update_module() {
         return 0
     fi
     [ -n "$SCRIPTS_URL" ] || { echo "[ERR] scriptsUrl missing in update.json"; return 1; }
+    case "$SCRIPTS_URL" in
+        https://github.com/unknownpeace/netbypass-ksu/releases/download/*) ;;
+        *) echo "[ERR] Untrusted scriptsUrl: $SCRIPTS_URL"; return 1 ;;
+    esac
     dl "$SCRIPTS_URL" "$TMP/scripts.tar.gz" || { echo "[ERR] Module scripts download failed"; return 1; }
+    safe_tar_check "$TMP/scripts.tar.gz" || { echo "[ERR] Unsafe paths in scripts archive"; return 1; }
     mkdir -p "$TMP/mod_ext"
     "$BB" tar -xzf "$TMP/scripts.tar.gz" -C "$TMP/mod_ext" || { echo "[ERR] Module scripts unpack failed"; return 1; }
     [ -s "$TMP/mod_ext/module.prop" ] && [ -s "$TMP/mod_ext/action.sh" ] && [ -s "$TMP/mod_ext/scripts/common.sh" ] || {
@@ -280,20 +301,27 @@ update_module() {
         [ -f "$_sf" ] || continue
         /system/bin/sh -n "$_sf" >/dev/null 2>&1 || { echo "[ERR] Syntax check failed: ${_sf##*/}"; return 1; }
     done
-    [ "$PREV_MODE" != "none" ] && [ "$PREV_STOPPED" != 1 ] && /system/bin/sh "$MODDIR/action.sh" stop >/dev/null && PREV_STOPPED=1
+    if [ "$PREV_MODE" != "none" ] && [ "$PREV_STOPPED" != 1 ]; then
+        /system/bin/sh "$MODDIR/action.sh" stop >/dev/null || { echo "[ERR] Failed to stop running engine before update"; return 1; }
+        PREV_STOPPED=1
+    fi
     for _f in module.prop action.sh service.sh customize.sh uninstall.sh update.sh; do
-        [ -f "$TMP/mod_ext/$_f" ] && cp -f "$TMP/mod_ext/$_f" "$MODDIR/$_f"
+        if [ -f "$TMP/mod_ext/$_f" ]; then
+            cp -f "$TMP/mod_ext/$_f" "$MODDIR/$_f" || { echo "[ERR] Failed to copy $_f"; return 1; }
+        fi
     done
     if [ -d "$TMP/mod_ext/scripts" ]; then
         mkdir -p "$MODDIR/scripts"
-        cp -rf "$TMP/mod_ext/scripts/." "$MODDIR/scripts/"
+        cp -rf "$TMP/mod_ext/scripts/." "$MODDIR/scripts/" || { echo "[ERR] Failed to copy scripts/"; return 1; }
     fi
     if [ -d "$TMP/mod_ext/webroot" ]; then
         mkdir -p "$MODDIR/webroot"
-        cp -rf "$TMP/mod_ext/webroot/." "$MODDIR/webroot/"
+        cp -rf "$TMP/mod_ext/webroot/." "$MODDIR/webroot/" || { echo "[ERR] Failed to copy webroot/"; return 1; }
     fi
     for _cf in config.template.yaml test_domains.conf; do
-        [ -f "$TMP/mod_ext/config/$_cf" ] && cp -f "$TMP/mod_ext/config/$_cf" "$CFG_DIR/$_cf"
+        if [ -f "$TMP/mod_ext/config/$_cf" ]; then
+            cp -f "$TMP/mod_ext/config/$_cf" "$CFG_DIR/$_cf" || { echo "[ERR] Failed to copy $_cf"; return 1; }
+        fi
     done
     chmod 0644 "$MODDIR/module.prop" "$CFG_DIR/config.template.yaml" "$CFG_DIR/test_domains.conf" 2>/dev/null || true
     chmod -R 0644 "$MODDIR/webroot" 2>/dev/null || true

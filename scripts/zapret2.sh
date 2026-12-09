@@ -21,21 +21,52 @@ resolve_preset() {
 }
 
 preset_argv() {
-    group_filled=0
-    pending_new=0
-    tr -d '\r' < "$1" | sed -e 's/^[[:space:]]*#.*$//' -e '/^[[:space:]]*$/d' -e 's/"//g' | tr -s ' \t' '\n\n' | while IFS= read -r tok; do
-        [ -n "$tok" ] || continue
-        case "$tok" in
-            --wf-*|--dpi-desync*) continue ;;
-            --new) pending_new=$group_filled; continue ;;
-        esac
-        if [ "$pending_new" = 1 ]; then
-            echo "--new"
-            pending_new=0
-        fi
-        echo "$tok"
-        group_filled=1
-    done
+    tr -d '\r' < "$1" | awk '
+    BEGIN { group_filled = 0; pending_new = 0 }
+    {
+        line = $0
+        n = length(line)
+        i = 1
+        while (i <= n) {
+            c = substr(line, i, 1)
+            if (c == " " || c == "\t") { i++; continue }
+            if (c == "#") break
+            tok = ""
+            q = ""
+            while (i <= n) {
+                c = substr(line, i, 1)
+                if (q != "") {
+                    if (c == q) {
+                        q = ""
+                    } else if (c == "\\" && q == "\"" && i < n) {
+                        i++
+                        tok = tok substr(line, i, 1)
+                    } else {
+                        tok = tok c
+                    }
+                } else {
+                    if (c == " " || c == "\t" || c == "#") break
+                    if (c == "\"" || c == "\047") {
+                        q = c
+                    } else {
+                        tok = tok c
+                    }
+                }
+                i++
+            }
+            if (tok == "" || tok ~ /^--wf-/ || tok ~ /^--dpi-desync/) continue
+            if (tok == "--new") {
+                pending_new = group_filled
+                continue
+            }
+            if (pending_new == 1) {
+                print "--new"
+                pending_new = 0
+            }
+            print tok
+            group_filled = 1
+        }
+    }'
 }
 
 z2_prep_args() {
@@ -121,6 +152,21 @@ reload_z2() {
     if ! z2_running && [ "$ENGINE_MODE" != "running" ]; then
         return 0
     fi
+    resolve_preset
+    PRESET_PATH="$Z2_DIR/presets/$ACTIVE_PRESET"
+    [ -f "$PRESET_PATH" ] || { echo "[ERR] Preset not found: $ACTIVE_PRESET"; return 1; }
+    if ! z2_dry_run "$PRESET_PATH" "$RUN_DIR/nfqws2.args.next" "$RUN_DIR/dryrun.log"; then
+        _rc=$?
+        rm -f "$RUN_DIR/nfqws2.args.next"
+        if [ "$_rc" = 2 ]; then
+            echo "[ERR] Empty preset: $ACTIVE_PRESET"
+        else
+            echo "[ERR] Dry-run failed for $ACTIVE_PRESET:"
+            tail -n 5 "$RUN_DIR/dryrun.log"
+        fi
+        return 1
+    fi
+    rm -f "$RUN_DIR/nfqws2.args.next"
     kill_proc "$Z2_PID" nfqws2
     if ! start_z2_core; then
         stop_z2

@@ -82,6 +82,23 @@ ipv6_guard_start() {
     ip6tables $IPT_WAIT -C OUTPUT -j MH_BLOCK6 2>/dev/null || ip6tables $IPT_WAIT -I OUTPUT -j MH_BLOCK6 2>/dev/null || true
 }
 
+dns_guard_stop() {
+    ipt_drop_chain "iptables $IPT_WAIT" INPUT MH_DNS_GUARD
+}
+
+dns_guard_start() {
+    iptables $IPT_WAIT -N MH_DNS_GUARD 2>/dev/null || true
+    iptables $IPT_WAIT -F MH_DNS_GUARD 2>/dev/null || true
+    iptables $IPT_WAIT -A MH_DNS_GUARD -i lo -j RETURN 2>/dev/null || true
+    for iface in ap+ swlan+ softap+ wlan1 wlan2 rndis+ ncm+ usb+ eth+ bt-pan; do
+        iptables $IPT_WAIT -A MH_DNS_GUARD -i "$iface" -p udp --dport "$DNS_PORT" -j RETURN 2>/dev/null || true
+        iptables $IPT_WAIT -A MH_DNS_GUARD -i "$iface" -p tcp --dport "$DNS_PORT" -j RETURN 2>/dev/null || true
+    done
+    iptables $IPT_WAIT -A MH_DNS_GUARD -p udp --dport "$DNS_PORT" -j DROP 2>/dev/null || true
+    iptables $IPT_WAIT -A MH_DNS_GUARD -p tcp --dport "$DNS_PORT" -j DROP 2>/dev/null || true
+    iptables $IPT_WAIT -C INPUT -j MH_DNS_GUARD 2>/dev/null || iptables $IPT_WAIT -I INPUT -j MH_DNS_GUARD 2>/dev/null || true
+}
+
 tether_stop() {
     ip_rule_del_pref 5100
     ipt_drop_chain "iptables $IPT_WAIT" FORWARD MH_TETHER
@@ -307,12 +324,14 @@ case "$1" in
         fi
         ipt_apply_one iptables 4 || exit 1
         ipt_apply_one ip6tables 6 || true
+        dns_guard_start
         fwmark_sync
         ;;
     stop)
         ip_rule_del_pref 5000
         while ip -6 rule del pref 5000 2>/dev/null; do :; done
         tether_stop
+        dns_guard_stop
         ipt_clear_one iptables
         ipt_clear_one ip6tables
         if command -v settings >/dev/null 2>&1; then
