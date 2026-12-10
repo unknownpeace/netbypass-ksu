@@ -13,8 +13,6 @@ FWMARK=0x40000000
 MH_MARK=0x20000000
 TCP_PORTS="80,443"
 UDP_PORTS="443"
-BYPASS_PRIVATE=1
-BYPASS_VPN=1
 DNS_PORT=10553
 [ -f "$CONF" ] && . "$CONF"
 
@@ -84,18 +82,14 @@ ipv6_guard_start() {
 ipt_bypass_rules() {
     _t="$1"; _chain="$2"; _if_flag="$3"; _ip_flag="$4"; _fam="$5"
     $_t -A "$_chain" "$_if_flag" lo -j RETURN || return 1
-    if [ "$BYPASS_VPN" = 1 ]; then
-        for _iface in tun+ MetaTun dummy+; do
-            $_t -A "$_chain" "$_if_flag" "$_iface" -j RETURN || return 1
-        done
-    fi
-    if [ "$BYPASS_PRIVATE" = 1 ]; then
-        _priv="$NETS4"
-        [ "$_fam" = 6 ] && _priv="$NETS6"
-        for _n in $_priv; do
-            $_t -A "$_chain" "$_ip_flag" "$_n" -j RETURN || return 1
-        done
-    fi
+    for _iface in tun+ MetaTun dummy+; do
+        $_t -A "$_chain" "$_if_flag" "$_iface" -j RETURN || return 1
+    done
+    _priv="$NETS4"
+    [ "$_fam" = 6 ] && _priv="$NETS6"
+    for _n in $_priv; do
+        $_t -A "$_chain" "$_ip_flag" "$_n" -j RETURN || return 1
+    done
     $_t -A "$_chain" -m mark --mark "$FWMARK/$FWMARK" -j RETURN || return 1
     $_t -A "$_chain" -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN || return 1
     return 0

@@ -17,7 +17,7 @@ MOD_UPD_URL="https://github.com/unknownpeace/netbypass-ksu/releases/latest/downl
 ZASH_VER_FILE="$CFG_DIR/ui/.version"
 TEST_DOM_URL="https://raw.githubusercontent.com/hyperion-cs/dpi-checkers/main/ru/tcp-16-20/suite.v2.json"
 PRESET_URLS="https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git2.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git3.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git4.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz"
-GH_MIRRORS="https://gh-proxy.com/"
+GH_MIRRORS="https://gh-proxy.com/ https://ghfast.top/"
 
 case "$(uname -m)" in
     aarch64|arm64) MH_ARCH="arm64-v8"; Z2_ARCH="android-arm64"; CURL_ARCH="aarch64" ;;
@@ -52,15 +52,15 @@ dl() {
     _cb=""
     [ -x "$CURL_BIN" ] && _cb="$CURL_BIN" || { command -v curl >/dev/null 2>&1 && _cb="$(command -v curl)"; }
     if [ -n "$_cb" ]; then
-        "$_cb" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -fsSL --connect-timeout 6 --max-time 90 -o "$2" "$1" 2>/dev/null && return 0
         "$_cb" -fsSL --connect-timeout 6 --max-time 90 -o "$2" "$1" 2>/dev/null && return 0
+        "$_cb" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -fsSL --connect-timeout 6 --max-time 90 -o "$2" "$1" 2>/dev/null && return 0
     fi
     "$BB" timeout -k 2 90 "$BB" wget -q -T 10 -O "$2" "$1" >/dev/null 2>&1 && return 0
     case "$1" in
         https://github.com/*|https://api.github.com/*|https://raw.githubusercontent.com/*)
             for m in $GH_MIRRORS; do
                 if [ -n "$_cb" ]; then
-                    "$_cb" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -fsSL --connect-timeout 6 --max-time 90 -o "$2" "${m}$1" 2>/dev/null && return 0
+                    "$_cb" -fsSL --connect-timeout 6 --max-time 90 -o "$2" "${m}$1" 2>/dev/null && return 0
                 fi
                 "$BB" timeout -k 2 90 "$BB" wget -q -T 10 -O "$2" "${m}$1" >/dev/null 2>&1 && return 0
             done
@@ -80,7 +80,6 @@ for arg in "$@"; do
         --zapret2) MODE="zapret2" ;;
         --presets) MODE="presets" ;;
         --zashboard) MODE="zashboard" ;;
-        --curl) MODE="curl" ;;
     esac
 done
 
@@ -89,7 +88,7 @@ mkdir -p "$TMP"
 ENGINE_MODE=none
 [ -f "$CFG_DIR/zapret2.conf" ] && . "$CFG_DIR/zapret2.conf"
 case "$ENGINE_MODE" in
-    running|mihomo|zapret2|hybrid) PREV_MODE="$ENGINE_MODE" ;;
+    running) PREV_MODE="$ENGINE_MODE" ;;
     *)
         pidof mihomo >/dev/null 2>&1 && PREV_MODE="running"
         pidof nfqws2 >/dev/null 2>&1 && PREV_MODE="running"
@@ -241,32 +240,6 @@ update_zashboard() {
         echo "[ERR] Failed to replace Zashboard ui dir"
         return 1
     fi
-}
-
-update_curl() {
-    CUR=$("$CURL_BIN" -V 2>/dev/null | head -n 1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)
-    echo "curl current: ${CUR:-unknown}"
-    dl "$CURL_API" "$TMP/curl.json" || { echo "[ERR] curl GitHub API failed"; return 1; }
-    TAG=$(sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' "$TMP/curl.json" | head -n 1)
-    [ -n "$TAG" ] || { echo "[ERR] Cannot parse curl tag"; return 1; }
-    echo "curl latest: $TAG"
-    [ "$MODE" = "check" ] && return 0
-    _ver="${TAG%%-*}"
-    if [ "$CUR" = "$_ver" ] && [ "$FORCE" -ne 1 ]; then
-        echo "[OK] curl up to date ($CUR)."
-        return 0
-    fi
-    TXZ_URL="https://github.com/stunnel/static-curl/releases/download/${TAG}/curl-linux-${CURL_ARCH}-musl-${TAG}.tar.xz"
-    dl "$TXZ_URL" "$TMP/curl.tar.xz" || { echo "[ERR] curl download failed"; return 1; }
-    mkdir -p "$TMP/curl_ext"
-    "$BB" unxz -dc "$TMP/curl.tar.xz" | "$BB" tar -xf - -C "$TMP/curl_ext" || { echo "[ERR] curl unpack failed"; return 1; }
-    NEW_C=$("$BB" find "$TMP/curl_ext" -name curl -type f | head -n 1)
-    [ -f "$NEW_C" ] || { echo "[ERR] curl binary not found in archive"; return 1; }
-    chmod 0755 "$NEW_C" && "$NEW_C" -V >/dev/null 2>&1 || return 1
-    cp -f "$CURL_BIN" "$CURL_BIN.bak" 2>/dev/null
-    mv -f "$NEW_C" "$CURL_BIN" && chmod 0755 "$CURL_BIN"
-    rm -f "$CURL_BIN.bak" 2>/dev/null || true
-    echo "[OK] Updated curl to $TAG"
 }
 
 update_module() {

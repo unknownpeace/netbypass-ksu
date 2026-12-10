@@ -1,0 +1,5 @@
+config/ui/
+bin/
+zapret2/
+*.tmp
+*.log

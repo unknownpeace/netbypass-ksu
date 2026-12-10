@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>NetBypass Intelligence UI</title>
+  <title>NetBypass KSU</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -71,25 +71,8 @@
         <div class="stat-tile"><div class="stat-lbl">Активный профиль</div><div id="ovProfile" class="stat-val">—</div></div>
         <div class="stat-tile"><div class="stat-lbl">Текущая стратегия</div><div id="ovPreset" class="stat-val">—</div></div>
         <div class="stat-tile"><div class="stat-lbl">DNS порт / Режим</div><div id="ovDns" class="stat-val">—</div></div>
-      </div>
-      <div class="stat-tile mt-8">
-        <div class="stat-lbl">Последняя успешная проверка</div>
-        <div id="ovLastCheck" class="stat-val">Недоступно</div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-head">
-        <h2 class="card-title">Состояние системы</h2>
-      </div>
-      <div class="grid-3">
         <div class="stat-tile"><div class="stat-lbl">RAM (MH + Z2)</div><div id="hlRam" class="stat-val">Недоступно</div></div>
-        <div class="stat-tile"><div class="stat-lbl">CPU / Нагрузка</div><div id="hlCpu" class="stat-val">Недоступно</div></div>
-        <div class="stat-tile"><div class="stat-lbl">Время работы</div><div id="hlUp" class="stat-val">Недоступно</div></div>
-      </div>
-      <div class="grid-2 mt-8">
-        <div class="stat-tile"><div class="stat-lbl">Последняя проверка</div><div id="hlCheck" class="stat-val">Недоступно</div></div>
-        <div class="stat-tile"><div class="stat-lbl">Последние ошибки</div><div id="hlErrs" class="stat-val">0</div></div>
+        <div class="stat-tile"><div class="stat-lbl">Последняя проверка</div><div id="ovLastCheck" class="stat-val">Недоступно</div></div>
       </div>
     </div>
 
@@ -248,32 +231,13 @@
         <div id="top3List"></div>
       </div>
     </div>
-
-    <div class="card">
-      <div class="card-head">
-        <h2 class="card-title">Редактор стратегий</h2>
-        <button id="loadPresetBtn" type="button" class="btn btn-ghost btn-sm" style="min-height:36px">Взять активный</button>
-      </div>
-      <div class="field">
-        <label class="field-lbl" for="customPreName">Имя файла стратегии</label>
-        <input id="customPreName" type="text" class="input" value="custom.txt" placeholder="custom.txt">
-      </div>
-      <div class="field">
-        <label class="field-lbl" for="customPreBody">Аргументы nfqws2</label>
-        <textarea id="customPreBody" class="textarea" placeholder="--filter-tcp=443 --lua-desync=..."></textarea>
-      </div>
-      <div class="grid-2">
-        <button id="savePresetBtn" type="button" class="btn" data-mutating="1">Проверить и сохр.</button>
-        <button id="saveApplyPresetBtn" type="button" class="btn btn-primary" data-mutating="1">Сохр. и применить</button>
-      </div>
-    </div>
   </section>
 
-  <!-- TAB 3: MONITOR -->
-  <section id="tab-monitor" class="tab-panel" role="tabpanel" aria-labelledby="nav-monitor">
+  <!-- TAB 3: DIAGNOSTICS -->
+  <section id="tab-diagnostics" class="tab-panel" role="tabpanel" aria-labelledby="nav-diagnostics">
     <div class="card">
       <div class="card-head">
-        <h2 class="card-title">Телеметрия и службы</h2>
+        <h2 class="card-title">Телеметрия и диагностика</h2>
         <button id="monRefreshBtn" type="button" class="btn btn-ghost btn-sm" style="min-height:36px">Обновить</button>
       </div>
       <div class="grid-2">
@@ -282,40 +246,12 @@
         <div class="stat-tile"><div class="stat-lbl">Mihomo API (9090)</div><div id="monApi" class="stat-val">Недоступно</div></div>
         <div class="stat-tile"><div class="stat-lbl">Активные соединения</div><div id="monConns" class="stat-val">Недоступно</div></div>
       </div>
-    </div>
-
-    <div class="card">
-      <div class="card-head">
-        <h2 class="card-title">Лента событий (Timeline)</h2>
-        <button id="clearTlBtn" type="button" class="btn btn-ghost btn-sm" style="min-height:36px">Очистить</button>
-      </div>
-      <div id="timelineList" class="timeline">
-        <div class="empty-state">События появятся после операций или обновления состояния.</div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-head">
-        <h2 class="card-title">Системные логи (реальные)</h2>
-        <button id="fetchLogsBtn" type="button" class="btn btn-sm" style="min-height:36px">Загрузить логи</button>
-      </div>
-      <pre id="logsBox" class="log-box">Нажмите «Загрузить логи» для чтения последних записей mihomo.log, zapret2.log, watchdog.log и service.log.</pre>
-    </div>
-  </section>
-
-  <!-- TAB 4: DIAGNOSTICS -->
-  <section id="tab-diagnostics" class="tab-panel" role="tabpanel" aria-labelledby="nav-diagnostics">
-    <div class="card">
-      <div class="card-head">
-        <h2 class="card-title">Комплексная диагностика</h2>
-      </div>
-      <p class="muted-note" style="margin-top:0">Проверка Mihomo, Zapret2, TUN, DNS, маршрутов `ip rule`, `iptables`, процессов и логов.</p>
-      <div class="grid-2">
+      <div class="grid-2 mt-10">
         <button id="runDiagBtn" type="button" class="btn btn-primary" data-mutating="1">Полная диагностика</button>
         <button id="exportDiagBtn" type="button" class="btn">Копировать отчёт</button>
       </div>
       <div id="diagSummary" class="mt-10">
-        <div class="empty-state">Запустите диагностику для формирования структурированного отчёта.</div>
+        <div class="empty-state">Запустите диагностику для проверки Mihomo, Zapret2, ip rule и iptables.</div>
       </div>
     </div>
 
@@ -326,29 +262,13 @@
       </div>
       <pre id="out" class="log-box" aria-live="polite">Ожидание команды...</pre>
     </div>
-  </section>
-
-  <!-- TAB 5: AI CENTER -->
-  <section id="tab-ai" class="tab-panel" role="tabpanel" aria-labelledby="nav-ai">
-    <div class="card">
-      <div class="card-head">
-        <h2 class="card-title">AI Center (Локальный анализ)</h2>
-        <button id="aiAnalyzeBtn" type="button" class="btn btn-primary btn-sm" style="min-height:36px">Анализировать</button>
-      </div>
-      <p class="muted-note" style="margin-top:0">
-        Локальный детерминированный анализатор без облачных API. Логи, IP и токены не покидают устройство.
-      </p>
-      <div id="aiFindings">
-        <div class="empty-state">Нажмите «Анализировать» для проверки журналов, конфигурации и результатов тестов.</div>
-      </div>
-    </div>
 
     <div class="card">
       <div class="card-head">
-        <h2 class="card-title">Сравнение До / После и История</h2>
+        <h2 class="card-title">Системные логи</h2>
+        <button id="fetchLogsBtn" type="button" class="btn btn-sm" style="min-height:36px">Загрузить логи</button>
       </div>
-      <div id="aiCompare" class="muted-note">Снимки состояния создаются автоматически до и после изменений.</div>
-      <div id="aiHistory" class="timeline mt-8"></div>
+      <pre id="logsBox" class="log-box">Нажмите «Загрузить логи» для чтения последних записей mihomo.log, zapret2.log, watchdog.log и service.log.</pre>
     </div>
   </section>
 </div>
@@ -362,17 +282,9 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>
     <span>Network</span>
   </button>
-  <button id="nav-monitor" type="button" class="nav-btn" role="tab" aria-selected="false" data-tab="monitor">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-    <span>Monitor</span>
-  </button>
   <button id="nav-diagnostics" type="button" class="nav-btn" role="tab" aria-selected="false" data-tab="diagnostics">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     <span>Diagnostics</span>
-  </button>
-  <button id="nav-ai" type="button" class="nav-btn" role="tab" aria-selected="false" data-tab="ai">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z"/><path d="M6 10v1a6 6 0 0 0 12 0v-1"/><path d="M12 17v5"/></svg>
-    <span>AI Center</span>
   </button>
 </nav>
 

@@ -25,7 +25,7 @@ done
 BOOT_MODE=none
 [ -f "$CONF" ] && . "$CONF"
 case "$BOOT_MODE" in
-    auto|mihomo|zapret2|hybrid)
+    auto)
         if ! /system/bin/sh "$MODDIR/action.sh" start >"$RUN_DIR/service.log" 2>&1; then
             sleep 5
             /system/bin/sh "$MODDIR/action.sh" start >>"$RUN_DIR/service.log" 2>&1 || true

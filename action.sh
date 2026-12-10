@@ -122,7 +122,7 @@ print_status() {
 }
 
 case "$1" in
-    start|mihomo|zapret2|hybrid)
+    start)
         shift
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         check_from_wd "$@"
@@ -412,40 +412,6 @@ case "$1" in
         acquire_lock || exit 1
         conf_set ACTIVE_PRESET "$NEW_P" 1
         ;;
-    preset-read)
-        NEW_P="$2"
-        case "$NEW_P" in ""|*/*|*..*|.*) echo "[ERR] Invalid preset name"; exit 1 ;; esac
-        [ -f "$Z2_DIR/presets/$NEW_P" ] || { echo "[ERR] Preset not found: $NEW_P"; exit 1; }
-        tr -d '\r' < "$Z2_DIR/presets/$NEW_P"
-        ;;
-    preset-save)
-        NEW_P=$(printf '%s' "$2" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
-        B64="$3"
-        case "$NEW_P" in ""|*/*|*..*|.*) echo "[ERR] Некорректное имя файла"; exit 1 ;; esac
-        case "$NEW_P" in *.txt) ;; *) NEW_P="${NEW_P}.txt" ;; esac
-        [ -n "$B64" ] || { echo "[ERR] Пустой текст стратегии"; exit 1; }
-        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
-        TMP_P="$RUN_DIR/custom_pre.tmp.$$"
-        b64_decode_file "$B64" "$TMP_P" || exit 1
-        [ -s "$TMP_P" ] || { rm -f "$TMP_P"; echo "[ERR] Ошибка декодирования или пустой файл"; exit 1; }
-        ARGFILE="$RUN_DIR/custom_dry.args.$$"
-        DRYLOG="$RUN_DIR/custom_dry.log.$$"
-        if ! z2_dry_run "$TMP_P" "$ARGFILE" "$DRYLOG"; then
-            _rc=$?
-            if [ "$_rc" = 2 ]; then
-                echo "[ERR] В стратегии нет рабочих аргументов (--filter-*, --lua-desync=...)"
-            else
-                echo "[ERR] Проверка nfqws2 --dry-run не пройдена:"
-                tail -n 8 "$DRYLOG"
-            fi
-            rm -f "$TMP_P" "$ARGFILE" "$DRYLOG"
-            exit 1
-        fi
-        rm -f "$ARGFILE" "$DRYLOG"
-        mv -f "$TMP_P" "$Z2_DIR/presets/$NEW_P"
-        chmod 644 "$Z2_DIR/presets/$NEW_P" 2>/dev/null || true
-        echo "[OK] Стратегия проверена и сохранена: $NEW_P"
-        ;;
     preset)
         NEW_P="$2"
         case "$NEW_P" in ""|*/*|*..*|.*) echo "Usage: $0 preset <name.txt>"; exit 1 ;; esac
@@ -541,7 +507,7 @@ case "$1" in
                 conf_set BOOT_MODE none 0
                 echo "[OK] Автозапуск: none"
                 ;;
-            auto|mihomo|zapret2|hybrid)
+            auto)
                 acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
                 conf_set BOOT_MODE auto 0
                 echo "[OK] Автозапуск: auto"
