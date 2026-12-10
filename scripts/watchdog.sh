@@ -128,7 +128,6 @@ while true; do
                     /system/bin/sh "$ACT" fwmark-sync --from-wd >/dev/null 2>&1 || true
                 fi
             fi
-            has_tether_iface && /system/bin/sh "$ACT" tether-ensure --from-wd >/dev/null 2>&1 || true
         fi
     fi
 done

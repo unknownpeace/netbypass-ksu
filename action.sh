@@ -27,6 +27,11 @@ QNUM=200
 FWMARK=0x40000000
 NFQWS_UID=0:0
 DNS_PORT=10553
+LOCAL_PROXY_ENABLED=0
+LOCAL_PROXY_ADDR="127.0.0.1:1080"
+LOCAL_PROXY_PKG=""
+LOCAL_PROXY_USER=""
+LOCAL_PROXY_PASS=""
 LOG_ENABLED=1
 [ -f "$CONF" ] && . "$CONF"
 
@@ -79,7 +84,6 @@ start_engine() {
         return 1
     fi
 
-    /system/bin/sh "$FW" tether-start >/dev/null 2>&1 || true
     conf_set ENGINE_MODE running 0
     ENGINE_MODE=running
     start_wd
@@ -135,12 +139,6 @@ case "$1" in
         acquire_lock || exit 1
         check_from_wd "$@"
         /system/bin/sh "$FW" fwmark-sync
-        ;;
-    tether-ensure)
-        shift
-        acquire_lock || exit 1
-        check_from_wd "$@"
-        /system/bin/sh "$FW" tether-ensure
         ;;
     bench-prep)
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
@@ -248,6 +246,54 @@ case "$1" in
             start_engine
         fi
         ;;
+    local-proxy)
+        _lp_en="$2"
+        _lp_addr="${3:-$LOCAL_PROXY_ADDR}"
+        _lp_pkg="${4:-}"
+        _lp_user="${5:-}"
+        _lp_pass="${6:-}"
+        case "$_lp_en" in
+            0|1) ;;
+            *) echo "Usage: $0 local-proxy {0|1} [host:port] [pkg1,pkg2] [user] [pass]"; exit 1 ;;
+        esac
+        _lp_addr=$(printf '%s' "$_lp_addr" | tr -d '\r\n[:space:]')
+        [ -n "$_lp_addr" ] || _lp_addr="127.0.0.1:1080"
+        case "$_lp_addr" in
+            *:*)
+                _lp_h="${_lp_addr%:*}"
+                _lp_p="${_lp_addr##*:}"
+                case "$_lp_p" in
+                    ''|*[!0-9]*) echo "[ERR] Некорректный порт: $_lp_p"; exit 1 ;;
+                esac
+                [ -n "$_lp_h" ] || { echo "[ERR] Некорректный адрес: $_lp_addr"; exit 1; }
+                ;;
+            *)
+                echo "[ERR] Адрес должен быть в формате host:port"
+                exit 1
+                ;;
+        esac
+        _lp_pkg=$(printf '%s' "$_lp_pkg" | tr -d '\r\n[:space:]')
+        case "$_lp_pkg" in
+            *[!A-Za-z0-9._,]*) echo "[ERR] Некорректное имя пакета: $_lp_pkg"; exit 1 ;;
+        esac
+        _lp_user=$(printf '%s' "$_lp_user" | tr -d '\r\n')
+        _lp_pass=$(printf '%s' "$_lp_pass" | tr -d '\r\n')
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        conf_set LOCAL_PROXY_ENABLED "$_lp_en" 0
+        conf_set LOCAL_PROXY_ADDR "$_lp_addr" 1
+        conf_set LOCAL_PROXY_PKG "$_lp_pkg" 1
+        conf_set LOCAL_PROXY_USER "$_lp_user" 1
+        conf_set LOCAL_PROXY_PASS "$_lp_pass" 1
+        LOCAL_PROXY_ENABLED="$_lp_en"
+        LOCAL_PROXY_ADDR="$_lp_addr"
+        LOCAL_PROXY_PKG="$_lp_pkg"
+        LOCAL_PROXY_USER="$_lp_user"
+        LOCAL_PROXY_PASS="$_lp_pass"
+        echo "[OK] Local proxy: $([ "$_lp_en" = 1 ] && echo "ON ($_lp_addr)" || echo "OFF")${_lp_pkg:+ | exclude: $_lp_pkg}"
+        if [ "$ENGINE_MODE" = "running" ] || mh_running; then
+            start_engine
+        fi
+        ;;
     reload-sub)
         mh_reload_sub
         ;;
@@ -266,13 +312,11 @@ case "$1" in
             _zp=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2 || true)
             [ -n "$_mp" ] && echo "Mihomo RSS: $(proc_rss_kb "$_mp") kB"
             [ -n "$_zp" ] && echo "nfqws2 RSS: $(proc_rss_kb "$_zp") kB"
-            echo "--- ip rule (5000/5100) ---"
-            ip rule show 2>/dev/null | grep -E "5000:|5100:" || true
-            ip -6 rule show 2>/dev/null | grep -E "5000:|5100:" || true
+            echo "--- ip rule (5000) ---"
+            ip rule show 2>/dev/null | grep -E "5000:" || true
+            ip -6 rule show 2>/dev/null | grep -E "5000:" || true
             echo "--- mangle ZAPRET2_POST ---"
             iptables -w 2 -t mangle -L ZAPRET2_POST -v -n 2>/dev/null || true
-            echo "--- nat MH_TETHER_DNS ---"
-            iptables -w 2 -t nat -S MH_TETHER_DNS 2>/dev/null || true
             echo "--- mihomo.log (last 15) ---"
             tail -n 15 "$MH_LOG" 2>/dev/null | sed -E 's|(https?://[^/[:space:]]+/)[^[:space:]]+|\1[REDACTED]|g' || true
             echo "--- zapret2.log (last 15) ---"
@@ -340,6 +384,11 @@ case "$1" in
         echo "MOBILE_PRESET=$MOBILE_PRESET"
         echo "WATCHDOG=$WATCHDOG"
         echo "DNS_PORT=$DNS_PORT"
+        echo "LOCAL_PROXY_ENABLED=$LOCAL_PROXY_ENABLED"
+        echo "LOCAL_PROXY_ADDR=$LOCAL_PROXY_ADDR"
+        echo "LOCAL_PROXY_PKG=$LOCAL_PROXY_PKG"
+        echo "LOCAL_PROXY_USER=$LOCAL_PROXY_USER"
+        echo "LOCAL_PROXY_PASS=$LOCAL_PROXY_PASS"
         _mp=$(cat "$MH_PID" 2>/dev/null || pidof mihomo || true)
         _zp=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2 || true)
         echo "MH_RSS_KB=$(proc_rss_kb "$_mp")"
@@ -602,7 +651,7 @@ case "$1" in
         fi
         ;;
     *)
-        echo "Usage: $0 {start|stop|toggle|status|reload-z2|bench-prep|sub|preset|netpreset|autonet|watchdog|boot|test|update}"
+        echo "Usage: $0 {start|stop|toggle|status|reload-z2|bench-prep|sub|local-proxy|preset|netpreset|autonet|watchdog|boot|test|update}"
         exit 1
         ;;
 esac

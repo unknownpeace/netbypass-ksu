@@ -31,8 +31,20 @@ render_mh_cfg() {
         *[!A-Za-z0-9.-]*) SUB_HOST="" ;;
     esac
 
+    _lp_en="${LOCAL_PROXY_ENABLED:-0}"
+    _lp_addr="${LOCAL_PROXY_ADDR:-127.0.0.1:1080}"
+    _lp_host="${_lp_addr%:*}"
+    _lp_port="${_lp_addr##*:}"
+    case "$_lp_port" in
+        ''|*[!0-9]*) _lp_en=0 ;;
+    esac
+    [ -n "$_lp_host" ] || _lp_en=0
+    _lp_pkgs=$(printf '%s' "${LOCAL_PROXY_PKG:-}" | tr ',' ' ')
+    _lp_user="${LOCAL_PROXY_USER:-}"
+    _lp_pass="${LOCAL_PROXY_PASS:-}"
+
     _dns_port="${DNS_PORT:-10553}"
-    sed -e "s|__SUB_URL__|$ESC_URL|g" -e "s|__DNS_PORT__|$_dns_port|g" "$TPL" | awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" '
+    sed -e "s|__SUB_URL__|$ESC_URL|g" -e "s|__DNS_PORT__|$_dns_port|g" "$TPL" | LP_USER="$_lp_user" LP_PASS="$_lp_pass" awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" -v lp_en="$_lp_en" -v lp_host="$_lp_host" -v lp_port="$_lp_port" -v lp_pkgs="$_lp_pkgs" '
     BEGIN { in_prov = 0; in_main = 0; skip_grp = 0 }
     has_sub == 0 && has_nodes == 0 && $0 == "proxy-providers:" {
         in_prov = 1; next
@@ -45,6 +57,11 @@ render_mh_cfg() {
         print "  custom-nodes:"
         print "    type: file"
         print "    path: ./custom_nodes.txt"
+        if (lp_en == 1) {
+            print "    override:"
+            print "      udp: true"
+            print "      dialer-proxy: \"🔗 Мост\""
+        }
         next
     }
     in_main == 1 {
@@ -54,7 +71,68 @@ render_mh_cfg() {
         print "  custom-nodes:"
         print "    type: file"
         print "    path: ./custom_nodes.txt"
+        if (lp_en == 1) {
+            print "    override:"
+            print "      udp: true"
+            print "      dialer-proxy: \"🔗 Мост\""
+        }
         print ""
+    }
+    has_sub == 1 && lp_en == 1 && $0 == "      udp: true" {
+        print $0
+        print "      dialer-proxy: \"🔗 Мост\""
+        next
+    }
+    lp_en == 1 && lp_pkgs != "" && $0 == "    - tcp://any:53" {
+        print $0
+        print "  exclude-package:"
+        n = split(lp_pkgs, arr, " ")
+        for (i = 1; i <= n; i++) {
+            if (arr[i] != "") print "    - " arr[i]
+        }
+        next
+    }
+    lp_en == 1 && index($0, "#disable-qtype-65=true") > 0 {
+        gsub(/#disable-qtype-65=true/, "#🔗 Мост\&disable-qtype-65=true")
+        print
+        next
+    }
+    has_sub == 1 && lp_en == 1 && $0 == "    interval: 21600" {
+        print $0
+        print "    proxy: \"🔗 Мост\""
+        next
+    }
+    lp_en == 1 && $0 == "    format: mrs" {
+        print $0
+        print "    proxy: \"🔗 Мост\""
+        next
+    }
+    lp_en == 1 && $0 == "proxies:" {
+        print $0
+        print "  - name: \"🔗 Local-Proxy\""
+        print "    type: socks5"
+        print "    server: " lp_host
+        print "    port: " lp_port
+        if (ENVIRON["LP_USER"] != "") {
+            u = ENVIRON["LP_USER"]; gsub(/\\/, "\\\\", u); gsub(/"/, "\\\"", u)
+            print "    username: \"" u "\""
+        }
+        if (ENVIRON["LP_PASS"] != "") {
+            pw = ENVIRON["LP_PASS"]; gsub(/\\/, "\\\\", pw); gsub(/"/, "\\\"", pw)
+            print "    password: \"" pw "\""
+        }
+        print "    udp: true"
+        next
+    }
+    lp_en == 1 && $0 == "proxy-groups:" {
+        print $0
+        print "  - name: \"🔗 Мост\""
+        print "    type: select"
+        print "    proxies:"
+        print "      - \"🔗 Local-Proxy\""
+        print "      - DIRECT"
+        print ""
+        next
     }
     has_sub == 0 && has_nodes == 0 && $0 ~ /^  - name: "(⚡ Auto-Best|🤖 Auto-AI|🧲 Auto-Torrent|🎮 Auto-Game)"$/ {
         skip_grp = 1; next
@@ -138,7 +216,6 @@ start_mh_core() {
 }
 
 stop_mh() {
-    /system/bin/sh "$FW" tether-stop >/dev/null 2>&1 || true
     kill_proc "$MH_PID" mihomo
 }
 

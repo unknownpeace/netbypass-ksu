@@ -21,6 +21,11 @@ const state = {
   mhPid: "-",
   z2Pid: "-",
   subUrl: "",
+  localProxyEnabled: 0,
+  localProxyAddr: "127.0.0.1:1080",
+  localProxyPkg: "",
+  localProxyUser: "",
+  localProxyPass: "",
   nodesCnt: 0,
   modVer: "...",
   testLog: "",
@@ -295,6 +300,11 @@ async function refresh() {
   state.z2RssKb = parseInt(kv.Z2_RSS_KB || "0", 10);
   state.dnsPort = kv.DNS_PORT || "10553";
   state.subUrl = kv.SUB || "";
+  state.localProxyEnabled = parseInt(kv.LOCAL_PROXY_ENABLED || "0", 10) ? 1 : 0;
+  state.localProxyAddr = kv.LOCAL_PROXY_ADDR || "127.0.0.1:1080";
+  state.localProxyPkg = kv.LOCAL_PROXY_PKG || "";
+  state.localProxyUser = kv.LOCAL_PROXY_USER || "";
+  state.localProxyPass = kv.LOCAL_PROXY_PASS || "";
   state.nodesCnt = parseInt(kv.NODES_CNT || "0", 10);
   state.curWd = kv.WATCHDOG !== undefined ? parseInt(kv.WATCHDOG, 10) : 1;
   state.curAutoNet = kv.AUTO_NET !== undefined ? parseInt(kv.AUTO_NET, 10) : 1;
@@ -337,6 +347,27 @@ async function refresh() {
   const subInput = $("subUrl");
   if (subInput && document.activeElement !== subInput && !subInput.dataset.dirty) {
     subInput.value = state.subUrl;
+  }
+  const lpCard = $("lpCard");
+  if (lpCard && !lpCard.dataset.dirty) {
+    lpCard.setAttribute("aria-checked", state.localProxyEnabled ? "true" : "false");
+    $("lpLbl").textContent = state.localProxyEnabled ? `Включён (${state.localProxyAddr})` : "Выключен (прямой выход нод)";
+  }
+  const lpAddrEl = $("lpAddr");
+  if (lpAddrEl && document.activeElement !== lpAddrEl && !lpAddrEl.dataset.dirty) {
+    lpAddrEl.value = state.localProxyAddr;
+  }
+  const lpPkgEl = $("lpPkg");
+  if (lpPkgEl && document.activeElement !== lpPkgEl && !lpPkgEl.dataset.dirty) {
+    lpPkgEl.value = state.localProxyPkg;
+  }
+  const lpUserEl = $("lpUser");
+  if (lpUserEl && document.activeElement !== lpUserEl && !lpUserEl.dataset.dirty) {
+    lpUserEl.value = state.localProxyUser;
+  }
+  const lpPassEl = $("lpPass");
+  if (lpPassEl && document.activeElement !== lpPassEl && !lpPassEl.dataset.dirty) {
+    lpPassEl.value = state.localProxyPass;
   }
 
   fillSelect("wifiPreset", items, state.wifiPreset);
@@ -938,6 +969,45 @@ function initBindings() {
     s.dataset.dirty = "1";
     s.focus();
   });
+  const lpCard = $("lpCard");
+  const toggleLp = () => {
+    const next = lpCard.getAttribute("aria-checked") === "true" ? 0 : 1;
+    lpCard.setAttribute("aria-checked", next ? "true" : "false");
+    lpCard.dataset.dirty = "1";
+    $("lpLbl").textContent = next ? `Включён (${$("lpAddr").value.trim() || "127.0.0.1:1080"})` : "Выключен (прямой выход нод)";
+  };
+  lpCard.addEventListener("click", toggleLp);
+  lpCard.addEventListener("keydown", (e) => {
+    if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleLp(); }
+  });
+  $("lpAddr").addEventListener("input", (e) => { e.target.dataset.dirty = "1"; });
+  $("lpPkg").addEventListener("input", (e) => { e.target.dataset.dirty = "1"; });
+  $("lpUser").addEventListener("input", (e) => { e.target.dataset.dirty = "1"; });
+  $("lpPass").addEventListener("input", (e) => { e.target.dataset.dirty = "1"; });
+  $("saveLpBtn").addEventListener("click", async (e) => {
+    const en = lpCard.getAttribute("aria-checked") === "true" ? 1 : 0;
+    const addr = ($("lpAddr").value.trim() || "127.0.0.1:1080");
+    const pkg = $("lpPkg").value.trim();
+    const user = $("lpUser").value.trim();
+    const pass = $("lpPass").value;
+    if (!/^[^\s:]+:\d+$/.test(addr)) {
+      showMsg("Адрес должен быть в формате host:port", "err");
+      return;
+    }
+    if (pkg && /[^A-Za-z0-9._,]/.test(pkg)) {
+      showMsg("Некорректные символы в списке пакетов", "err");
+      return;
+    }
+    const ok = await runAct(`local-proxy ${en} '${escSh(addr)}' '${escSh(pkg)}' '${escSh(user)}' '${escSh(pass)}'`, 60000, e.currentTarget, "restarting");
+    if (ok) {
+      delete lpCard.dataset.dirty;
+      delete $("lpAddr").dataset.dirty;
+      delete $("lpPkg").dataset.dirty;
+      delete $("lpUser").dataset.dirty;
+      delete $("lpPass").dataset.dirty;
+    }
+  });
+
   $("saveSubBtn").addEventListener("click", async (e) => {
     const s = $("subUrl");
     const u = s.value.trim();

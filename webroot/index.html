@@ -161,6 +161,40 @@
 
     <div class="card">
       <div class="card-head">
+        <h2 class="card-title">Локальный прокси (Мост)</h2>
+      </div>
+      <div id="lpCard" class="switch-card" role="switch" tabindex="0" aria-checked="false" aria-label="Выход через локальный SOCKS5-прокси">
+        <div>
+          <div style="font-weight:600;font-size:13px">Включить Мост (SOCKS5)</div>
+          <div id="lpLbl" class="muted-note">Выключен (прямой выход нод)</div>
+        </div>
+        <div class="switch-track"><div class="switch-thumb"></div></div>
+      </div>
+      <div class="grid-2 mt-10">
+        <div class="field">
+          <label class="field-lbl" for="lpAddr">Адрес (host:port)</label>
+          <input id="lpAddr" type="text" class="input" placeholder="127.0.0.1:1080" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label class="field-lbl" for="lpPkg">Исключить из TUN (пакеты)</label>
+          <input id="lpPkg" type="text" class="input" placeholder="net.qwdtt.client" autocomplete="off" spellcheck="false">
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label class="field-lbl" for="lpUser">Логин (опц.)</label>
+          <input id="lpUser" type="text" class="input" placeholder="user" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label class="field-lbl" for="lpPass">Пароль (опц.)</label>
+          <input id="lpPass" type="password" class="input" placeholder="••••••" autocomplete="off" spellcheck="false">
+        </div>
+      </div>
+      <button id="saveLpBtn" type="button" class="btn btn-primary btn-block" data-mutating="1">Применить мост</button>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
         <h2 class="card-title">Пользовательские узлы <span id="nodesCntBadge"></span></h2>
         <button id="loadNodesBtn" type="button" class="btn btn-ghost btn-sm" style="min-height:36px">Загрузить</button>
       </div>
