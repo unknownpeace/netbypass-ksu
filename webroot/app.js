@@ -7,46 +7,44 @@ const state = {
   busy: false,
   testing: false,
   phase: "idle",
-  curMode: "none",
-  curWd: 1,
-  curAutoNet: 1,
-  bootMode: "none",
-  netType: "—",
-  activePreset: "—",
+  running: false,
+  wd: 1,
+  autoNet: 1,
+  boot: "none",
+  net: "—",
+  preset: "—",
   wifiPreset: "",
   mobPreset: "",
   dnsPort: "10553",
-  mhRssKb: 0,
-  z2RssKb: 0,
+  mhRss: 0,
+  z2Rss: 0,
   mhPid: "-",
   z2Pid: "-",
   subUrl: "",
-  localProxyEnabled: 0,
-  localProxyAddr: "127.0.0.1:1080",
-  localProxyPkg: "",
-  localProxyUser: "",
-  localProxyPass: "",
+  lpOn: 0,
+  lpAddr: "127.0.0.1:1080",
+  lpPkg: "",
+  lpUser: "",
+  lpPass: "",
   nodesCnt: 0,
-  modVer: "...",
   testLog: "",
   diagText: "",
-  lastCheckTime: null,
-  activeTab: "overview",
-  nodesLoaded: false
+  tab: "overview",
+  consoleMode: "out"
 };
 
 let cbSeq = 0;
 let pollTimer = null;
 let updTimer = null;
+let toastTimer = null;
 let pollErrs = 0;
-let lastOutText = "";
+let lastOut = "";
 let lastTop3Hash = "";
 let lastTop3Text = "";
-let lastMsgKey = "";
 
 const $ = (id) => document.getElementById(id);
-const haptic = () => { try { navigator.vibrate?.(8); } catch (_) {} };
 const escSh = (s) => String(s).replace(/'/g, "'\\''");
+const vib = () => { try { navigator.vibrate?.(8); } catch (_) {} };
 
 function toBase64(str) {
   const bytes = new TextEncoder().encode(str);
@@ -57,83 +55,10 @@ function toBase64(str) {
   return btoa(bin);
 }
 
-function nowTime() {
-  return new Date().toLocaleTimeString("ru-RU", { hour12: false });
-}
-
-function setOut(text) {
-  const t = String(text || "");
-  if (t === lastOutText) return;
-  lastOutText = t;
-  const out = $("out");
-  if (!out) return;
-  const atBottom = (out.scrollHeight - out.clientHeight - out.scrollTop) < 32;
-  out.textContent = t;
-  if (atBottom) out.scrollTop = out.scrollHeight;
-}
-
-function showMsg(text, type = "") {
-  const key = `${type}|${text}`;
-  if (key === lastMsgKey) return;
-  lastMsgKey = key;
-  const el = $("msg");
-  if (!el) return;
-  if (!text) {
-    el.className = "banner";
-    el.textContent = "";
-    return;
-  }
-  el.textContent = text;
-  el.className = "banner show" + (type ? ` ${type}` : "");
-}
-
-function setBusy(isBusy, allowStopTest = false) {
-  state.busy = isBusy;
-  document.querySelectorAll('[data-mutating="1"]').forEach((b) => {
-    b.disabled = isBusy;
-  });
-  const stopTestBtn = $("stopTestBtn");
-  if (stopTestBtn) stopTestBtn.disabled = !(state.testing || allowStopTest);
-  [$("wdCard"), $("autoNetCard")].forEach((el) => {
-    if (el) el.setAttribute("aria-disabled", isBusy ? "true" : "false");
-  });
-  if (!isBusy) updateMihomoButtons();
-}
-
-function updateMihomoButtons() {
-  const mhOn = state.curMode === "running";
-  if ($("openUiBtn")) $("openUiBtn").disabled = state.busy || !mhOn;
-  if ($("reloadSubBtn")) $("reloadSubBtn").disabled = state.busy || !mhOn;
-}
-
-function renderEngineBadge() {
-  const badge = $("stateBadge");
-  const txt = $("stateText");
-  if (!badge || !txt) return;
-  let cls = "state-unknown";
-  let label = "Неизвестно";
-
-  if (state.phase === "starting") { cls = "state-starting"; label = "Запуск"; }
-  else if (state.phase === "stopping") { cls = "state-stopping"; label = "Остановка"; }
-  else if (state.phase === "restarting") { cls = "state-restarting"; label = "Перезапуск"; }
-  else if (state.phase === "error") { cls = "state-error"; label = "Ошибка"; }
-  else if (state.curMode === "running") {
-    const hasWarn = !state.curWd || (!state.subUrl && state.nodesCnt === 0);
-    cls = hasWarn ? "state-warning" : "state-online";
-    label = hasWarn ? "Внимание" : "Активен";
-  } else if (state.curMode === "none") {
-    cls = "state-offline";
-    label = "Остановлен";
-  }
-
-  badge.className = `state-pill ${cls}`;
-  txt.textContent = label;
-}
-
 function ksuExec(cmd, timeoutMs = 30000) {
   return new Promise((resolve) => {
     if (typeof ksu !== "object" || ksu === null || typeof ksu.exec !== "function") {
-      resolve({ errno: 1, stdout: "", stderr: "API WebUI (KernelSU / APatch / MMRL) недоступно." });
+      resolve({ errno: 1, stdout: "", stderr: "WebUI API (KernelSU / APatch / MMRL) недоступно." });
       return;
     }
     const cb = "cb_" + (++cbSeq);
@@ -151,15 +76,93 @@ function ksuExec(cmd, timeoutMs = 30000) {
       delete window[cb];
       resolve({ errno: Number(errno ?? 1), stdout: stdout || "", stderr: stderr || "" });
     };
-    try { ksu.exec(cmd, "{}", cb); }
-    catch (e) {
+    try {
+      ksu.exec(cmd, "{}", cb);
+    } catch (e) {
       if (done) return;
       done = true;
       clearTimeout(timer);
       delete window[cb];
-      resolve({ errno: 1, stdout: "", stderr: String(e && e.message ? e.message : e) });
+      resolve({ errno: 1, stdout: "", stderr: String(e?.message || e) });
     }
   });
+}
+
+function showToast(text, type = "") {
+  const el = $("toast");
+  const txt = $("toastText");
+  if (!el || !txt) return;
+  if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+  if (!text) {
+    el.className = "toast";
+    txt.textContent = "";
+    return;
+  }
+  txt.textContent = text;
+  el.className = "toast show" + (type ? ` ${type}` : "");
+  if (type === "ok") {
+    toastTimer = setTimeout(() => { el.className = "toast"; }, 3800);
+  }
+}
+
+function setOut(text) {
+  const val = String(text || "");
+  if (val === lastOut) return;
+  lastOut = val;
+  const box = $("out");
+  if (!box) return;
+  const nearEnd = (box.scrollHeight - box.clientHeight - box.scrollTop) < 32;
+  box.textContent = val;
+  if (nearEnd) box.scrollTop = box.scrollHeight;
+}
+
+function setBusy(busy, allowStopTest = false) {
+  state.busy = busy;
+  document.querySelectorAll('[data-mutating="1"]').forEach((el) => {
+    el.disabled = busy;
+  });
+  const stopBtn = $("stopTestBtn");
+  if (stopBtn) stopBtn.disabled = !(state.testing || allowStopTest);
+  [$("wdCard"), $("autoNetCard"), $("lpCard")].forEach((el) => {
+    if (el) el.setAttribute("aria-disabled", busy ? "true" : "false");
+  });
+  if (!busy) syncActionButtons();
+}
+
+function syncActionButtons() {
+  const primary = $("btn_primary");
+  if (primary) {
+    primary.textContent = state.running ? "Остановить" : "Запустить";
+    primary.className = state.running ? "btn btn-danger btn-lg" : "btn btn-primary btn-lg";
+  }
+  if ($("btn_restart")) $("btn_restart").disabled = state.busy;
+  if ($("openUiBtn")) $("openUiBtn").disabled = state.busy || !state.running;
+  if ($("reloadSubBtn")) $("reloadSubBtn").disabled = state.busy || !state.running;
+}
+
+function renderStatusBadge() {
+  const badge = $("stateBadge");
+  const txt = $("stateText");
+  if (!badge || !txt) return;
+
+  let cls = "status-unknown";
+  let label = "Неизвестно";
+
+  if (state.phase === "starting") { cls = "status-work"; label = "Запуск..."; }
+  else if (state.phase === "stopping") { cls = "status-work"; label = "Остановка..."; }
+  else if (state.phase === "restarting") { cls = "status-work"; label = "Применение..."; }
+  else if (state.phase === "error") { cls = "status-error"; label = "Ошибка"; }
+  else if (state.running) {
+    const warn = !state.wd || (!state.subUrl && state.nodesCnt === 0);
+    cls = warn ? "status-warning" : "status-online";
+    label = warn ? "Работает (проверь конфиг)" : "Активен";
+  } else {
+    cls = "status-offline";
+    label = "Остановлен";
+  }
+
+  badge.className = `status-badge ${cls}`;
+  txt.textContent = label;
 }
 
 function fillSelect(id, list, selected) {
@@ -169,10 +172,10 @@ function fillSelect(id, list, selected) {
   if (sel.dataset.hash !== hash) {
     sel.textContent = "";
     const frag = document.createDocumentFragment();
-    list.forEach((name) => {
+    list.forEach((item) => {
       const opt = document.createElement("option");
-      opt.value = name;
-      opt.textContent = name;
+      opt.value = item;
+      opt.textContent = item;
       frag.appendChild(opt);
     });
     sel.appendChild(frag);
@@ -182,138 +185,133 @@ function fillSelect(id, list, selected) {
 }
 
 async function refresh() {
-  const st = await ksuExec(`${ACT} ui-state`);
-  if (st.errno !== 0 && !st.stdout) {
+  const res = await ksuExec(`${ACT} ui-state`);
+  if (res.errno !== 0 && !res.stdout) {
     state.phase = "error";
-    renderEngineBadge();
-    $("stMain").textContent = "Ошибка";
+    renderStatusBadge();
     return;
   }
 
-  const raw = st.stdout || "";
-  const preSplit = raw.split("\n===PRESETS===\n");
-  const headLines = (preSplit[0] || "").split("\n");
+  const raw = res.stdout || "";
+  const [headPart = "", afterPre = ""] = raw.split("\n===PRESETS===\n");
   const kv = {};
-  headLines.forEach((l) => {
-    const idx = l.indexOf("=");
-    if (idx > 0) kv[l.slice(0, idx)] = l.slice(idx + 1).trim();
+  headPart.split("\n").forEach((line) => {
+    const idx = line.indexOf("=");
+    if (idx > 0) kv[line.slice(0, idx)] = line.slice(idx + 1).trim();
   });
 
-  const afterPre = preSplit[1] || "";
-  let prePart = "", testLog = "";
+  let prePart = "";
+  let testLog = "";
   if (afterPre.startsWith("===TESTLOG===\n")) {
     testLog = afterPre.slice("===TESTLOG===\n".length).trim();
   } else {
-    const restSplit = afterPre.split("\n===TESTLOG===\n");
-    prePart = restSplit[0] || "";
-    testLog = (restSplit[1] || "").trim();
+    const split = afterPre.split("\n===TESTLOG===\n");
+    prePart = split[0] || "";
+    testLog = (split[1] || "").trim();
   }
-  const items = prePart.split("\n").map((s) => s.trim()).filter(Boolean).sort();
+  const presets = prePart.split("\n").map((s) => s.trim()).filter(Boolean).sort();
 
-  const txt = kv.STATUS || "";
-  const netM = txt.match(/Net:\s*([^|]+)/);
-  const preM = txt.match(/Preset:\s*([^|]+)/);
-  const verM = txt.match(/Ver:\s*(\S+)/);
-  const bootM = txt.match(/Boot:\s*(\S+)/);
-  const pidM = txt.match(/MH=(\S+)\s+Z2=(\S+)/);
+  const st = kv.STATUS || "";
+  const netM = st.match(/Net:\s*([^|]+)/);
+  const preM = st.match(/Preset:\s*([^|]+)/);
+  const verM = st.match(/Ver:\s*(\S+)/);
+  const bootM = st.match(/Boot:\s*(\S+)/);
+  const pidM = st.match(/MH=(\S+)\s+Z2=(\S+)/);
 
-  state.netType = netM ? netM[1].trim() : "—";
-  state.activePreset = preM ? preM[1].trim() : "—";
-  state.bootMode = bootM ? bootM[1].trim() : "none";
+  state.running = st.startsWith("RUNNING");
+  if (state.phase === "error") state.phase = "idle";
+  state.net = netM ? netM[1].trim() : "—";
+  state.preset = preM ? preM[1].trim() : "—";
+  state.boot = bootM ? bootM[1].trim() : "none";
   state.mhPid = pidM ? pidM[1] : "-";
   state.z2Pid = pidM ? pidM[2] : "-";
-  state.curMode = txt.startsWith("RUNNING") ? "running" : "none";
-  if (state.phase === "error") state.phase = "idle";
+
+  state.mhRss = parseInt(kv.MH_RSS_KB || "0", 10);
+  state.z2Rss = parseInt(kv.Z2_RSS_KB || "0", 10);
+  state.dnsPort = kv.DNS_PORT || "10553";
+  state.subUrl = kv.SUB || "";
+  state.lpOn = parseInt(kv.LOCAL_PROXY_ENABLED || "0", 10) ? 1 : 0;
+  state.lpAddr = kv.LOCAL_PROXY_ADDR || "127.0.0.1:1080";
+  state.lpPkg = kv.LOCAL_PROXY_PKG || "";
+  state.lpUser = kv.LOCAL_PROXY_USER || "";
+  state.lpPass = kv.LOCAL_PROXY_PASS || "";
+  state.nodesCnt = parseInt(kv.NODES_CNT || "0", 10);
+  state.wd = kv.WATCHDOG !== undefined ? parseInt(kv.WATCHDOG, 10) : 1;
+  state.autoNet = kv.AUTO_NET !== undefined ? parseInt(kv.AUTO_NET, 10) : 1;
+  state.wifiPreset = kv.WIFI_PRESET || "";
+  state.mobPreset = kv.MOBILE_PRESET || "";
+  state.testLog = testLog;
 
   if (verM) {
-    state.modVer = verM[1];
     $("modVer").textContent = verM[1];
     document.title = `NetBypass ${verM[1]}`;
   }
 
   const netBadge = $("netBadge");
   if (netBadge) {
-    if (state.netType === "Wi-Fi") { netBadge.textContent = "Wi-Fi"; netBadge.className = "net-pill wifi"; }
-    else if (state.netType === "Mobile") { netBadge.textContent = "LTE"; netBadge.className = "net-pill lte"; }
-    else { netBadge.textContent = state.netType || "Ручной"; netBadge.className = "net-pill"; }
+    if (state.net === "Wi-Fi") { netBadge.textContent = "Wi-Fi"; netBadge.className = "pill pill-net wifi"; }
+    else if (state.net === "Mobile") { netBadge.textContent = "LTE"; netBadge.className = "pill pill-net lte"; }
+    else { netBadge.textContent = state.net || "—"; netBadge.className = "pill pill-net"; }
   }
 
-  state.mhRssKb = parseInt(kv.MH_RSS_KB || "0", 10);
-  state.z2RssKb = parseInt(kv.Z2_RSS_KB || "0", 10);
-  state.dnsPort = kv.DNS_PORT || "10553";
-  state.subUrl = kv.SUB || "";
-  state.localProxyEnabled = parseInt(kv.LOCAL_PROXY_ENABLED || "0", 10) ? 1 : 0;
-  state.localProxyAddr = kv.LOCAL_PROXY_ADDR || "127.0.0.1:1080";
-  state.localProxyPkg = kv.LOCAL_PROXY_PKG || "";
-  state.localProxyUser = kv.LOCAL_PROXY_USER || "";
-  state.localProxyPass = kv.LOCAL_PROXY_PASS || "";
-  state.nodesCnt = parseInt(kv.NODES_CNT || "0", 10);
-  state.curWd = kv.WATCHDOG !== undefined ? parseInt(kv.WATCHDOG, 10) : 1;
-  state.curAutoNet = kv.AUTO_NET !== undefined ? parseInt(kv.AUTO_NET, 10) : 1;
-  state.wifiPreset = kv.WIFI_PRESET || "";
-  state.mobPreset = kv.MOBILE_PRESET || "";
-  state.testLog = testLog;
-  state.lastCheckTime = nowTime();
+  renderStatusBadge();
+  syncActionButtons();
 
-  renderEngineBadge();
-  const isRun = state.curMode === "running";
-  $("stMain").textContent = isRun ? "Запущен" : "Остановлен";
-  $("stMh").textContent = isRun && state.mhPid !== "-" ? `PID ${state.mhPid}` : (isRun ? "Активен" : "Выкл");
-  $("stZ2").textContent = isRun && state.z2Pid !== "-" ? `PID ${state.z2Pid}` : (isRun ? "Активен" : "Выкл");
-  $("stTun").textContent = isRun ? "MetaTun UP" : "Выкл";
-  $("stWd").textContent = state.curWd ? "Вкл" : "Выкл";
-  $("stBoot").textContent = state.bootMode === "none" ? "Выкл" : "Авто";
+  $("heroMeta").textContent = `Стратегия: ${state.preset} • Профиль: ${state.autoNet ? `Авто (${state.net})` : "Ручной"}`;
+  $("stMh").textContent = state.running && state.mhPid !== "-" ? `PID ${state.mhPid}` : (state.running ? "ON" : "Выкл");
+  $("stZ2").textContent = state.running && state.z2Pid !== "-" ? `PID ${state.z2Pid}` : (state.running ? "ON" : "Выкл");
+  $("stTun").textContent = state.running ? "MetaTun UP" : "Выкл";
 
-  $("ovNet").textContent = state.netType;
-  $("ovProfile").textContent = state.curAutoNet ? `Авто (${state.netType})` : "Ручной";
-  $("ovPreset").textContent = state.activePreset;
-  $("ovDns").textContent = `${state.dnsPort} (Fake-IP)`;
-  $("ovLastCheck").textContent = state.lastCheckTime;
+  const totalKb = state.mhRss + state.z2Rss;
+  $("hlRam").textContent = totalKb > 0 ? `${(totalKb / 1024).toFixed(1)} MB` : "—";
+  $("monMhRam").textContent = state.mhRss > 0 ? `${(state.mhRss / 1024).toFixed(1)} MB` : "—";
+  $("monZ2Ram").textContent = state.z2Rss > 0 ? `${(state.z2Rss / 1024).toFixed(1)} MB` : "—";
 
-  const totalKb = state.mhRssKb + state.z2RssKb;
-  $("hlRam").textContent = totalKb > 0 ? `${(totalKb / 1024).toFixed(1)} MB` : "Недоступно";
-  $("monMhRam").textContent = state.mhRssKb > 0 ? `${(state.mhRssKb / 1024).toFixed(1)} MB` : "Недоступно";
-  $("monZ2Ram").textContent = state.z2RssKb > 0 ? `${(state.z2RssKb / 1024).toFixed(1)} MB` : "Недоступно";
+  $("ovDns").textContent = `DNS ${state.dnsPort}`;
+  $("ovPreset").textContent = state.preset;
 
-  $("wdCard").setAttribute("aria-checked", state.curWd ? "true" : "false");
-  $("wdLbl").textContent = state.curWd ? "Включён" : "Выключен";
-  $("autoNetCard").setAttribute("aria-checked", state.curAutoNet ? "true" : "false");
-  $("autoNetLbl").textContent = state.curAutoNet ? "Авто (Wi-Fi/LTE)" : "Ручной";
+  $("wdCard").setAttribute("aria-checked", state.wd ? "true" : "false");
+  $("wdLbl").textContent = state.wd ? "Авто-подъём и ip rule 5000 активны" : "Отключён (ручной контроль)";
+  $("autoNetCard").setAttribute("aria-checked", state.autoNet ? "true" : "false");
+  $("autoNetLbl").textContent = state.autoNet ? "Авто-переключение Wi-Fi ↔ LTE" : "Ручной выбор профиля";
 
-  $("boot_none").classList.toggle("active", state.bootMode === "none");
-  $("boot_auto").classList.toggle("active", state.bootMode !== "none");
+  $("boot_none").classList.toggle("active", state.boot === "none");
+  $("boot_auto").classList.toggle("active", state.boot !== "none");
 
-  const nBadge = $("nodesCntBadge");
-  if (nBadge) nBadge.textContent = state.nodesCnt ? `(${state.nodesCnt})` : "";
+  const subPill = $("subStatusPill");
+  if (subPill) {
+    subPill.textContent = state.subUrl ? "Задана" : "Не задана";
+    subPill.className = "pill " + (state.subUrl ? "pill-ok" : "pill-muted");
+  }
+
   const subInput = $("subUrl");
   if (subInput && document.activeElement !== subInput && !subInput.dataset.dirty) {
     subInput.value = state.subUrl;
   }
+
+  const lpBadge = $("lpBadge");
+  if (lpBadge) {
+    lpBadge.textContent = state.lpOn ? "Вкл" : "Выкл";
+    lpBadge.className = "pill " + (state.lpOn ? "pill-ok" : "pill-muted");
+  }
   const lpCard = $("lpCard");
   if (lpCard && !lpCard.dataset.dirty) {
-    lpCard.setAttribute("aria-checked", state.localProxyEnabled ? "true" : "false");
-    $("lpLbl").textContent = state.localProxyEnabled ? `Включён (${state.localProxyAddr})` : "Выключен (прямой выход нод)";
+    lpCard.setAttribute("aria-checked", state.lpOn ? "true" : "false");
+    $("lpLbl").textContent = state.lpOn ? `Активен (${state.lpAddr})` : "Выключен (прямой выход нод)";
   }
-  const lpAddrEl = $("lpAddr");
-  if (lpAddrEl && document.activeElement !== lpAddrEl && !lpAddrEl.dataset.dirty) {
-    lpAddrEl.value = state.localProxyAddr;
-  }
-  const lpPkgEl = $("lpPkg");
-  if (lpPkgEl && document.activeElement !== lpPkgEl && !lpPkgEl.dataset.dirty) {
-    lpPkgEl.value = state.localProxyPkg;
-  }
-  const lpUserEl = $("lpUser");
-  if (lpUserEl && document.activeElement !== lpUserEl && !lpUserEl.dataset.dirty) {
-    lpUserEl.value = state.localProxyUser;
-  }
-  const lpPassEl = $("lpPass");
-  if (lpPassEl && document.activeElement !== lpPassEl && !lpPassEl.dataset.dirty) {
-    lpPassEl.value = state.localProxyPass;
+  if ($("lpAddr") && document.activeElement !== $("lpAddr") && !$("lpAddr").dataset.dirty) $("lpAddr").value = state.lpAddr;
+  if ($("lpPkg") && document.activeElement !== $("lpPkg") && !$("lpPkg").dataset.dirty) $("lpPkg").value = state.lpPkg;
+  if ($("lpUser") && document.activeElement !== $("lpUser") && !$("lpUser").dataset.dirty) $("lpUser").value = state.lpUser;
+  if ($("lpPass") && document.activeElement !== $("lpPass") && !$("lpPass").dataset.dirty) $("lpPass").value = state.lpPass;
+
+  const nBadge = $("nodesCntBadge");
+  if (nBadge) {
+    nBadge.textContent = String(state.nodesCnt);
+    nBadge.className = "pill " + (state.nodesCnt > 0 ? "pill-ok" : "pill-muted");
   }
 
-  fillSelect("wifiPreset", items, state.wifiPreset);
-  fillSelect("mobPreset", items, state.mobPreset);
-  updateMihomoButtons();
+  fillSelect("wifiPreset", presets, state.wifiPreset);
+  fillSelect("mobPreset", presets, state.mobPreset);
 
   if (kv.TEST_STATE === "RUNNING") {
     renderTop3("");
@@ -324,16 +322,16 @@ async function refresh() {
       scheduleTestPoll();
     }
   } else {
-    renderTop3(testLog, state.activePreset);
+    renderTop3(testLog, state.preset);
   }
 
-  if (state.activeTab === "diagnostics" && isRun) pollMihomoLocalApi();
+  if (state.tab === "diagnostics") pollMihomoApi();
 }
 
-async function pollMihomoLocalApi() {
-  if (state.curMode !== "running") {
-    $("monApi").textContent = "Остановлен";
-    $("monConns").textContent = "Недоступно";
+async function pollMihomoApi() {
+  if (!state.running) {
+    $("monApi").textContent = "Выкл";
+    $("monConns").textContent = "—";
     return;
   }
   try {
@@ -344,53 +342,57 @@ async function pollMihomoLocalApi() {
       fetch(`${MH_API}/connections`, { signal: ctrl.signal }).catch(() => null)
     ]);
     clearTimeout(tid);
-    if (memRes && memRes.ok) {
+
+    if (memRes?.ok) {
       const m = await memRes.json();
-      $("monApi").textContent = m.inuse ? `OK (${(m.inuse / 1048576).toFixed(1)} MB)` : "OK";
+      $("monApi").textContent = m.inuse ? `${(m.inuse / 1048576).toFixed(1)} MB` : "OK";
     } else {
       $("monApi").textContent = "Недоступно";
     }
-    if (connRes && connRes.ok) {
+
+    if (connRes?.ok) {
       const c = await connRes.json();
-      const cnt = Array.isArray(c.connections) ? c.connections.length : 0;
-      $("monConns").textContent = String(cnt);
+      $("monConns").textContent = String(Array.isArray(c.connections) ? c.connections.length : 0);
     } else {
-      $("monConns").textContent = "Недоступно";
+      $("monConns").textContent = "—";
     }
   } catch (_) {
     $("monApi").textContent = "Недоступно";
-    $("monConns").textContent = "Недоступно";
+    $("monConns").textContent = "—";
   }
 }
 
 function getActionLabel(arg) {
-  if (arg === "start") return "Запускаю NetBypass (Mihomo + Zapret2)...";
+  if (arg === "start") return "Запускаю Mihomo + Zapret2...";
   if (arg === "stop") return "Останавливаю службы и очищаю правила...";
   if (arg === "reload-sub") return "Обновляю узлы подписки...";
-  if (arg === "open-ui") return "Открываю панель Zashboard...";
+  if (arg === "open-ui") return "Открываю Zashboard...";
   if (arg === "diag") return "Выполняю полную диагностику...";
-  if (arg.startsWith("sub")) return "Применяю подписку Mihomo...";
-  if (arg.startsWith("local-proxy")) return "Применяю локальный SOCKS5-мост...";
-  if (arg.startsWith("preset") || arg.startsWith("netpreset")) return "Перезагружаю стратегию Zapret2...";
-  return `Выполняется: ${arg}...`;
+  if (arg.startsWith("sub")) return "Сохраняю подписку...";
+  if (arg.startsWith("local-proxy")) return "Применяю локальный мост...";
+  if (arg.startsWith("preset") || arg.startsWith("netpreset")) return "Применяю стратегию Zapret2...";
+  return `Выполняю: ${arg}...`;
 }
 
 async function runAct(arg, timeoutMs = 45000, btnEl = null, phase = "restarting") {
   if (state.busy) return false;
-  haptic();
+  vib();
   state.phase = phase;
-  renderEngineBadge();
+  renderStatusBadge();
   setBusy(true);
   if (btnEl) btnEl.classList.add("loading");
-  const statusTxt = getActionLabel(arg);
-  showMsg(statusTxt, "work");
-  setOut(statusTxt);
+
+  const label = getActionLabel(arg);
+  showToast(label, "work");
+  setOut(label);
+
   let ok = false;
   try {
     const res = await ksuExec(`${ACT} ${arg}`, timeoutMs);
     ok = res.errno === 0;
     const outTxt = (res.stdout + "\n" + res.stderr).trim() || "Готово.";
     setOut(outTxt);
+
     const lines = outTxt.split("\n").filter(Boolean);
     const summary = (arg === "diag" && lines[0]) ? lines[0] : (lines[lines.length - 1] || outTxt);
     if (arg === "diag") {
@@ -398,7 +400,7 @@ async function runAct(arg, timeoutMs = 45000, btnEl = null, phase = "restarting"
       renderDiagSummary(outTxt);
     }
     state.phase = ok ? "idle" : "error";
-    showMsg(summary, ok ? "ok" : "err");
+    showToast(summary, ok ? "ok" : "err");
     await refresh();
   } finally {
     if (btnEl) btnEl.classList.remove("loading");
@@ -417,32 +419,31 @@ function renderDiagSummary(text) {
   const hasRule5000 = /5000:/.test(text);
   const hasMangle = /ZAPRET2_POST|NFQUEUE/.test(text);
 
-  const mkCard = (cls, title, desc) => {
-    const c = document.createElement("div");
-    c.className = `ai-card ${cls}`;
-    const t = document.createElement("div");
-    t.className = "ai-title";
-    t.textContent = title;
+  const mkItem = (cls, title, desc) => {
     const d = document.createElement("div");
-    d.className = "ai-desc";
-    d.textContent = desc;
-    c.appendChild(t);
-    c.appendChild(d);
-    return c;
+    d.className = `diag-item ${cls}`;
+    const t = document.createElement("div");
+    t.className = "diag-title";
+    t.textContent = title;
+    const s = document.createElement("div");
+    s.className = "diag-desc";
+    s.textContent = desc;
+    d.append(t, s);
+    return d;
   };
 
-  box.appendChild(mkCard(
+  box.appendChild(mkItem(
     errs.length ? "err" : "ok",
-    errs.length ? `Критические ошибки: ${errs.length}` : "Критических ошибок не найдено",
-    errs.length ? errs.slice(0, 3).join(" | ") : "Основные компоненты не сообщили об ошибках."
+    errs.length ? `Критические ошибки: ${errs.length}` : "Критических ошибок нет",
+    errs.length ? errs.slice(0, 3).join(" | ") : "Основные компоненты работают штатно."
   ));
   if (warns.length) {
-    box.appendChild(mkCard("warn", `Предупреждения: ${warns.length}`, warns.slice(0, 3).join(" | ")));
+    box.appendChild(mkItem("warn", `Предупреждения: ${warns.length}`, warns.slice(0, 3).join(" | ")));
   }
-  box.appendChild(mkCard(
+  box.appendChild(mkItem(
     hasRule5000 && hasMangle ? "ok" : "warn",
     "Маршрутизация и NFQUEUE",
-    `ip rule 5000: ${hasRule5000 ? "OK" : "Не найдено"} • ZAPRET2_POST: ${hasMangle ? "OK" : "Не найдено"}`
+    `ip rule 5000: ${hasRule5000 ? "OK" : "Нет"} • ZAPRET2_POST: ${hasMangle ? "OK" : "Нет"}`
   ));
 }
 
@@ -456,8 +457,8 @@ function parseTop3(logText) {
   for (const line of lines) {
     const m = line.match(/^\s*\[(\d+)\/(\d+)\s*\|\s*(\d+)ms\]\s+(.+?)\s*$/);
     if (!m) { if (line.trim() === "") continue; break; }
-    const score = parseInt(m[1], 10), max = parseInt(m[2], 10), ms = parseInt(m[3], 10), name = m[4];
-    if (score > 0) res.push({ score, max, ms, name });
+    const score = parseInt(m[1], 10);
+    if (score > 0) res.push({ score, max: parseInt(m[2], 10), ms: parseInt(m[3], 10), name: m[4] });
     if (res.length >= 3) break;
   }
   return res;
@@ -484,17 +485,23 @@ function renderTop3(logText, activePreset = "") {
   const items = parseTop3(logText);
   const detailsMap = parsePresetDetails(logText);
   list.textContent = "";
-  if (!items.length) { lastTop3Text = ""; wrap.style.display = "none"; return; }
+  if (!items.length) {
+    lastTop3Text = "";
+    wrap.hidden = true;
+    return;
+  }
 
-  $("top3Title").textContent = `Топ-${items.length} (нажмите для применения):`;
+  $("top3Title").textContent = `Топ-${items.length} (нажмите для применения)`;
   const copyLines = [`=== Top ${items.length} ===`];
   const frag = document.createDocumentFragment();
-  items.forEach((it, i) => {
-    const sec = (it.ms / 1000).toFixed(1) + "s";
-    const label = `#${i + 1}: ${it.name} (${it.score}/${it.max} • ${sec})`;
+
+  items.forEach((it, idx) => {
+    const label = `#${idx + 1}: ${it.name} (${it.score}/${it.max} • ${(it.ms / 1000).toFixed(1)}s)`;
     copyLines.push(label);
+
     const card = document.createElement("div");
     card.className = "top3-card";
+
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "btn btn-block btn-sm" + (it.name === activePreset ? " btn-ok" : "");
@@ -503,23 +510,25 @@ function renderTop3(logText, activePreset = "") {
     btn.disabled = state.busy;
     btn.onclick = () => runAct(`preset '${escSh(it.name)}'`, 45000, btn, "restarting");
     card.appendChild(btn);
+
     const tokens = detailsMap[it.name];
-    if (tokens && tokens.length) {
+    if (tokens?.length) {
       const det = document.createElement("details");
       det.className = "mt-8";
       const sum = document.createElement("summary");
-      sum.className = "muted-note";
+      sum.className = "field-lbl";
       sum.textContent = "Детали по доменам";
       det.appendChild(sum);
+
       const tags = document.createElement("div");
       tags.className = "top3-tags";
       tokens.forEach((tok) => {
         const eq = tok.lastIndexOf("=");
         if (eq === -1) return;
         const span = document.createElement("span");
-        const st = tok.slice(eq + 1);
-        span.className = "top3-tag " + (st === "OK" ? "ok" : "fail");
-        span.textContent = `${tok.slice(0, eq)}: ${st}`;
+        const ok = tok.slice(eq + 1) === "OK";
+        span.className = "top3-tag " + (ok ? "ok" : "fail");
+        span.textContent = `${tok.slice(0, eq)}: ${ok ? "OK" : "FAIL"}`;
         tags.appendChild(span);
       });
       det.appendChild(tags);
@@ -527,9 +536,10 @@ function renderTop3(logText, activePreset = "") {
     }
     frag.appendChild(card);
   });
+
   list.appendChild(frag);
   lastTop3Text = copyLines.join("\n");
-  wrap.style.display = "block";
+  wrap.hidden = false;
 }
 
 function scheduleTestPoll() {
@@ -542,9 +552,11 @@ function scheduleTestPoll() {
     if (st.errno !== 0 && !st.stdout) {
       pollErrs++;
       if (pollErrs < 4) { scheduleTestPoll(); return; }
-      state.testing = false; pollTimer = null; pollErrs = 0;
+      state.testing = false;
+      pollTimer = null;
+      pollErrs = 0;
       setBusy(false);
-      showMsg("Не удалось получить статус подбора.", "err");
+      showToast("Не удалось получить статус подбора.", "err");
       return;
     }
     pollErrs = 0;
@@ -552,18 +564,20 @@ function scheduleTestPoll() {
     const runState = (lines[0] || "").trim();
     const body = lines.slice(1).join("\n");
     setOut(body || "Подбор стратегий...");
+
     if (runState === "RUNNING") {
       const pm = body.match(/\[(\d+\/\d+)\]\s+\[/g);
-      if (pm && pm.length) {
-        const lastP = pm[pm.length - 1].replace(/[\[\]\s]/g, "");
-        showMsg(`Идёт подбор стратегий: ${lastP}...`, "work");
+      if (pm?.length) {
+        const cur = pm[pm.length - 1].replace(/[\[\]\s]/g, "");
+        showToast(`Подбор стратегий: ${cur}...`, "work");
       }
       scheduleTestPoll();
     } else {
-      state.testing = false; pollTimer = null;
+      state.testing = false;
+      pollTimer = null;
       setBusy(false);
       const hasErr = /\[ERR\]|\[WARN\] No tested preset/.test(body);
-      showMsg(hasErr ? "Подбор завершился с ошибкой или без рабочего пресета." : "Подбор стратегий завершён.", hasErr ? "err" : "ok");
+      showToast(hasErr ? "Подбор завершился без рабочего пресета." : "Подбор стратегий завершён.", hasErr ? "err" : "ok");
       await refresh();
     }
   }, 1500);
@@ -571,44 +585,50 @@ function scheduleTestPoll() {
 
 async function startBgTest(mode, btnEl) {
   if (state.busy || state.testing) return;
-  haptic();
+  vib();
   const cats = Array.from(document.querySelectorAll(".tcat:checked")).map((c) => c.value).join(",");
-  const raw = $("customDom").value.trim();
-  const doms = raw.split(/[\s,;]+/).map((s) => s.replace(/^https?:\/\//i, "").split("/")[0].split(":")[0].replace(/[^a-zA-Z0-9.-]/g, "")).filter(Boolean).join(" ");
+  const doms = $("customDom").value.trim().split(/[\s,;]+/)
+    .map((s) => s.replace(/^https?:\/\//i, "").split("/")[0].split(":")[0].replace(/[^a-zA-Z0-9.-]/g, ""))
+    .filter(Boolean).join(" ");
+
   if (!cats && !doms) {
-    showMsg("Выберите хотя бы одну категорию или введите домен.", "err");
+    showToast("Выберите категорию или введите домен.", "err");
     return;
   }
-  state.testing = true; pollErrs = 0;
+
+  state.testing = true;
+  pollErrs = 0;
   setBusy(true, true);
   if (btnEl) btnEl.classList.add("loading");
   renderTop3("");
-  let args = mode === "all" ? "--all --auto" : "--quick --auto";
-  const tSec = $("testTimeout")?.value || "3";
-  args += ` --targets='${escSh(cats || "none")}' --timeout='${escSh(tSec)}'`;
+
+  let args = `${mode === "all" ? "--all" : "--quick"} --auto --targets='${escSh(cats || "none")}' --timeout='${escSh($("testTimeout")?.value || "3")}'`;
   if (doms) args += ` --domains '${escSh(doms)}'`;
+
   const res = await ksuExec(`${ACT} test-bg ${args}`);
   if (btnEl) btnEl.classList.remove("loading");
   setOut((res.stdout + "\n" + res.stderr).trim() || "Запуск теста...");
+
   if (res.errno !== 0) {
-    state.testing = false; setBusy(false);
-    showMsg("Не удалось запустить подбор.", "err");
+    state.testing = false;
+    setBusy(false);
+    showToast("Не удалось запустить подбор.", "err");
     await refresh();
     return;
   }
-  showMsg("Тестирую стратегии обхода DPI...", "work");
+  showToast("Тестирую стратегии обхода DPI...", "work");
   scheduleTestPoll();
 }
 
 async function stopBgTest() {
-  haptic();
+  vib();
   state.testing = false;
   if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
   setBusy(true);
   try {
     const res = await ksuExec(`${ACT} test-stop`, 50000);
     setOut(($("out").textContent || "") + "\n" + (res.stdout + "\n" + res.stderr).trim());
-    showMsg(res.errno === 0 ? "Подбор остановлен." : "Ошибка остановки подбора.", res.errno === 0 ? "ok" : "err");
+    showToast(res.errno === 0 ? "Подбор остановлен." : "Ошибка остановки.", res.errno === 0 ? "ok" : "err");
     await refresh();
   } finally {
     setBusy(state.testing, state.testing);
@@ -617,21 +637,24 @@ async function stopBgTest() {
 
 async function startBgUpdate(flag, btnEl = null) {
   if (state.busy || state.testing) return;
-  haptic();
+  vib();
   if (updTimer) { clearTimeout(updTimer); updTimer = null; }
   setBusy(true);
   if (btnEl) btnEl.classList.add("loading");
-  const statusTxt = flag === "--check" ? "Проверяю наличие обновлений..." : "Скачиваю и проверяю обновления...";
-  showMsg(statusTxt, "work");
-  setOut(statusTxt);
+
+  const label = flag === "--check" ? "Проверяю обновления..." : "Скачиваю обновления...";
+  showToast(label, "work");
+  setOut(label);
+
   const res = await ksuExec(`${ACT} update-bg ${flag}`.trim(), 15000);
   if (res.errno !== 0) {
     if (btnEl) btnEl.classList.remove("loading");
     setBusy(false);
     setOut((res.stdout + "\n" + res.stderr).trim() || "Ошибка запуска");
-    showMsg("Не удалось запустить обновление.", "err");
+    showToast("Не удалось запустить обновление.", "err");
     return;
   }
+
   const pollUpd = async () => {
     if (updTimer === null || document.hidden) return;
     const st = await ksuExec(`${ACT} update-status`, 10000);
@@ -641,13 +664,14 @@ async function startBgUpdate(flag, btnEl = null) {
       if (btnEl) btnEl.classList.remove("loading");
       await refresh();
       setBusy(state.testing, state.testing);
-      showMsg(st.stderr || "Ошибка чтения статуса обновления.", "err");
+      showToast(st.stderr || "Ошибка статуса обновления.", "err");
       return;
     }
     const lines = (st.stdout || "").split("\n");
     const runState = (lines[0] || "").trim();
     const body = lines.slice(1).join("\n").trim();
     if (body) setOut(body);
+
     if (runState === "RUNNING") {
       updTimer = setTimeout(pollUpd, 1200);
     } else {
@@ -656,7 +680,7 @@ async function startBgUpdate(flag, btnEl = null) {
       await refresh();
       setBusy(state.testing, state.testing);
       const hasErr = /\[ERR\]/.test(body);
-      showMsg(hasErr ? "Обновление завершилось с ошибкой (см. Diagnostics)." : "Операция обновления завершена.", hasErr ? "err" : "ok");
+      showToast(hasErr ? "Ошибка обновления (см. Система → Консоль)." : "Обновление завершено.", hasErr ? "err" : "ok");
     }
   };
   updTimer = setTimeout(pollUpd, 800);
@@ -667,33 +691,36 @@ async function fetchLogs() {
   if (!box) return;
   box.textContent = "Загружаю журналы...";
   const res = await ksuExec(`${ACT} logs-tail`, 15000);
-  if (res.errno === 0 && res.stdout) {
-    box.textContent = res.stdout;
-  } else {
-    box.textContent = res.stderr || "Не удалось прочитать журналы.";
-  }
+  box.textContent = (res.errno === 0 && res.stdout) ? res.stdout : (res.stderr || "Не удалось прочитать журналы.");
 }
 
-function switchTab(tabName) {
-  state.activeTab = tabName;
-  try { localStorage.setItem("nb_tab", tabName); } catch (_) {}
-  document.querySelectorAll(".tab-panel").forEach((p) => {
-    p.classList.toggle("active", p.id === `tab-${tabName}`);
-  });
+function switchTab(tab) {
+  state.tab = tab;
+  try { localStorage.setItem("nb_tab", tab); } catch (_) {}
+  document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tab}`));
   document.querySelectorAll(".nav-btn").forEach((b) => {
-    const active = b.dataset.tab === tabName;
+    const active = b.dataset.tab === tab;
     b.classList.toggle("active", active);
     b.setAttribute("aria-selected", active ? "true" : "false");
   });
-  if (tabName === "diagnostics" && state.curMode === "running") {
-    pollMihomoLocalApi();
+  if (tab === "diagnostics") pollMihomoApi();
+}
+
+function setConsoleView(mode) {
+  state.consoleMode = mode;
+  $("viewOutBtn").classList.toggle("active", mode === "out");
+  $("viewLogsBtn").classList.toggle("active", mode === "logs");
+  $("out").hidden = mode !== "out";
+  $("logsBox").hidden = mode !== "logs";
+  if (mode === "logs" && $("logsBox").textContent.startsWith("Нажмите")) {
+    fetchLogs();
   }
 }
 
 async function copyText(text) {
   if (!text) return false;
   try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
+    if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
       return true;
     }
@@ -715,26 +742,30 @@ function applyTheme(theme) {
   try { localStorage.setItem("nb_theme", theme); } catch (_) {}
 }
 
-function initBindings() {
+function bindEvents() {
   document.querySelectorAll(".nav-btn").forEach((b) => {
     b.addEventListener("click", () => switchTab(b.dataset.tab));
   });
+
   $("themeBtn").addEventListener("click", () => {
     const cur = document.documentElement.dataset.theme === "light" ? "light" : "dark";
     applyTheme(cur === "dark" ? "light" : "dark");
   });
-  $("refreshBtn").addEventListener("click", () => refresh());
-  $("monRefreshBtn").addEventListener("click", () => { refresh(); pollMihomoLocalApi(); });
 
-  $("btn_start").addEventListener("click", (e) => runAct("start", 45000, e.currentTarget, "starting"));
+  $("toastClose").addEventListener("click", () => showToast(""));
+  $("refreshBtn").addEventListener("click", () => refresh());
+  $("monRefreshBtn").addEventListener("click", () => { refresh(); pollMihomoApi(); });
+
+  $("btn_primary").addEventListener("click", (e) => {
+    if (state.running) runAct("stop", 30000, e.currentTarget, "stopping");
+    else runAct("start", 45000, e.currentTarget, "starting");
+  });
   $("btn_restart").addEventListener("click", (e) => runAct("start", 45000, e.currentTarget, "restarting"));
-  $("btn_stop").addEventListener("click", (e) => runAct("stop", 30000, e.currentTarget, "stopping"));
-  $("btn_check").addEventListener("click", () => refresh());
   $("reloadSubBtn").addEventListener("click", (e) => runAct("reload-sub", 30000, e.currentTarget));
   $("openUiBtn").addEventListener("click", (e) => runAct("open-ui", 15000, e.currentTarget));
 
-  const toggleWd = () => { if (!state.busy) runAct(`watchdog ${state.curWd ? 0 : 1}`, 20000); };
-  const toggleAutoNet = () => { if (!state.busy) runAct(`autonet ${state.curAutoNet ? 0 : 1}`, 20000); };
+  const toggleWd = () => { if (!state.busy) runAct(`watchdog ${state.wd ? 0 : 1}`, 20000); };
+  const toggleAutoNet = () => { if (!state.busy) runAct(`autonet ${state.autoNet ? 0 : 1}`, 20000); };
   $("wdCard").addEventListener("click", toggleWd);
   $("wdCard").addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleWd(); } });
   $("autoNetCard").addEventListener("click", toggleAutoNet);
@@ -749,47 +780,8 @@ function initBindings() {
 
   $("saveNetPresetsBtn").addEventListener("click", (e) => {
     const w = $("wifiPreset").value, m = $("mobPreset").value;
-    if (!w || !m) { showMsg("Выберите оба профиля.", "err"); return; }
+    if (!w || !m) { showToast("Выберите оба профиля.", "err"); return; }
     runAct(`netpreset-both '${escSh(w)}' '${escSh(m)}'`, 45000, e.currentTarget, "restarting");
-  });
-
-  const lpCard = $("lpCard");
-  const toggleLp = () => {
-    const next = lpCard.getAttribute("aria-checked") === "true" ? 0 : 1;
-    lpCard.setAttribute("aria-checked", next ? "true" : "false");
-    lpCard.dataset.dirty = "1";
-    $("lpLbl").textContent = next ? `Включён (${$("lpAddr").value.trim() || "127.0.0.1:1080"})` : "Выключен (прямой выход нод)";
-  };
-  lpCard.addEventListener("click", toggleLp);
-  lpCard.addEventListener("keydown", (e) => {
-    if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleLp(); }
-  });
-  $("lpAddr").addEventListener("input", (e) => { e.target.dataset.dirty = "1"; });
-  $("lpPkg").addEventListener("input", (e) => { e.target.dataset.dirty = "1"; });
-  $("lpUser").addEventListener("input", (e) => { e.target.dataset.dirty = "1"; });
-  $("lpPass").addEventListener("input", (e) => { e.target.dataset.dirty = "1"; });
-  $("saveLpBtn").addEventListener("click", async (e) => {
-    const en = lpCard.getAttribute("aria-checked") === "true" ? 1 : 0;
-    const addr = ($("lpAddr").value.trim() || "127.0.0.1:1080");
-    const pkg = $("lpPkg").value.trim();
-    const user = $("lpUser").value.trim();
-    const pass = $("lpPass").value;
-    if (!/^[^\s:]+:\d+$/.test(addr)) {
-      showMsg("Адрес должен быть в формате host:port", "err");
-      return;
-    }
-    if (pkg && /[^A-Za-z0-9._,]/.test(pkg)) {
-      showMsg("Некорректные символы в списке пакетов", "err");
-      return;
-    }
-    const ok = await runAct(`local-proxy ${en} '${escSh(addr)}' '${escSh(pkg)}' '${escSh(user)}' '${escSh(pass)}'`, 60000, e.currentTarget, "restarting");
-    if (ok) {
-      delete lpCard.dataset.dirty;
-      delete $("lpAddr").dataset.dirty;
-      delete $("lpPkg").dataset.dirty;
-      delete $("lpUser").dataset.dirty;
-      delete $("lpPass").dataset.dirty;
-    }
   });
 
   $("subUrl").addEventListener("input", (e) => { e.target.dataset.dirty = "1"; });
@@ -807,19 +799,46 @@ function initBindings() {
       return;
     }
     if (!/^https?:\/\//i.test(u)) {
-      showMsg("Ссылка должна начинаться с http:// или https://", "err");
+      showToast("Ссылка должна начинаться с http:// или https://", "err");
       return;
     }
     const ok = await runAct(`sub '${escSh(u)}'`, 60000, e.currentTarget, "restarting");
     if (ok) delete s.dataset.dirty;
   });
 
+  const lpCard = $("lpCard");
+  const toggleLp = () => {
+    const next = lpCard.getAttribute("aria-checked") === "true" ? 0 : 1;
+    lpCard.setAttribute("aria-checked", next ? "true" : "false");
+    lpCard.dataset.dirty = "1";
+    $("lpLbl").textContent = next ? `Включён (${$("lpAddr").value.trim() || "127.0.0.1:1080"})` : "Выключен (прямой выход нод)";
+  };
+  lpCard.addEventListener("click", toggleLp);
+  lpCard.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleLp(); } });
+  ["lpAddr", "lpPkg", "lpUser", "lpPass"].forEach((id) => {
+    $(id).addEventListener("input", (e) => { e.target.dataset.dirty = "1"; });
+  });
+
+  $("saveLpBtn").addEventListener("click", async (e) => {
+    const en = lpCard.getAttribute("aria-checked") === "true" ? 1 : 0;
+    const addr = $("lpAddr").value.trim() || "127.0.0.1:1080";
+    const pkg = $("lpPkg").value.trim();
+    const user = $("lpUser").value.trim();
+    const pass = $("lpPass").value;
+    if (!/^[^\s:]+:\d+$/.test(addr)) { showToast("Адрес должен быть в формате host:port", "err"); return; }
+    if (pkg && /[^A-Za-z0-9._,]/.test(pkg)) { showToast("Некорректные символы в списке пакетов", "err"); return; }
+    const ok = await runAct(`local-proxy ${en} '${escSh(addr)}' '${escSh(pkg)}' '${escSh(user)}' '${escSh(pass)}'`, 60000, e.currentTarget, "restarting");
+    if (ok) {
+      delete lpCard.dataset.dirty;
+      ["lpAddr", "lpPkg", "lpUser", "lpPass"].forEach((id) => delete $(id).dataset.dirty);
+    }
+  });
+
   $("loadNodesBtn").addEventListener("click", async () => {
     const res = await ksuExec(`${ACT} nodes-read`);
     if (res.errno === 0) {
       $("customNodesBody").value = (res.stdout || "").trim();
-      state.nodesLoaded = true;
-      showMsg("Узлы загружены в редактор.", "ok");
+      showToast("Узлы загружены в редактор.", "ok");
     }
   });
   $("saveNodesBtn").addEventListener("click", async (e) => {
@@ -827,16 +846,14 @@ function initBindings() {
     const lines = raw ? raw.split("\n").map((s) => s.trim()).filter((s) => s && !s.startsWith("#")) : [];
     const validRe = /^(vless|vmess|trojan|ss|ssr|hy2|hysteria2?|tuic|socks5|http|wireguard):\/\/\S+/i;
     const bad = lines.find((l) => !validRe.test(l));
-    if (bad) { showMsg(`Некорректная ссылка ноды: ${bad.slice(0, 48)}`, "err"); return; }
-    const clean = lines.join("\n");
-    const b64 = clean ? toBase64(clean + "\n") : "";
-    const ok = await runAct(`nodes-save '${b64}'`, 60000, e.currentTarget, "restarting");
-    if (ok) state.nodesLoaded = true;
+    if (bad) { showToast(`Некорректная ссылка: ${bad.slice(0, 40)}`, "err"); return; }
+    const b64 = lines.length ? toBase64(lines.join("\n") + "\n") : "";
+    await runAct(`nodes-save '${b64}'`, 60000, e.currentTarget, "restarting");
   });
   $("clearNodesBtn").addEventListener("click", async (e) => {
     if (!confirm("Удалить все пользовательские узлы?")) return;
     const ok = await runAct("nodes-save ''", 60000, e.currentTarget, "restarting");
-    if (ok) { $("customNodesBody").value = ""; state.nodesLoaded = true; }
+    if (ok) $("customNodesBody").value = "";
   });
 
   $("quickTestBtn").addEventListener("click", (e) => startBgTest("quick", e.currentTarget));
@@ -844,18 +861,22 @@ function initBindings() {
   $("stopTestBtn").addEventListener("click", stopBgTest);
   $("copyTop3Btn").addEventListener("click", async () => {
     const ok = await copyText(lastTop3Text || $("out").textContent || "");
-    showMsg(ok ? "Скопировано в буфер обмена." : "Не удалось скопировать.", ok ? "ok" : "err");
+    showToast(ok ? "Скопировано в буфер." : "Не удалось скопировать.", ok ? "ok" : "err");
   });
 
-  $("fetchLogsBtn").addEventListener("click", fetchLogs);
   $("runDiagBtn").addEventListener("click", (e) => runAct("diag", 45000, e.currentTarget));
   $("exportDiagBtn").addEventListener("click", async () => {
     const ok = await copyText(state.diagText || $("out").textContent || "");
-    showMsg(ok ? "Отчёт скопирован." : "Нет данных отчёта.", ok ? "ok" : "err");
+    showToast(ok ? "Отчёт скопирован." : "Нет данных отчёта.", ok ? "ok" : "err");
   });
-  $("copyOutBtn").addEventListener("click", async () => {
-    const ok = await copyText($("out").textContent || "");
-    showMsg(ok ? "Вывод скопирован." : "Нечего копировать.", ok ? "ok" : "err");
+
+  $("viewOutBtn").addEventListener("click", () => setConsoleView("out"));
+  $("viewLogsBtn").addEventListener("click", () => setConsoleView("logs"));
+  $("fetchLogsBtn").addEventListener("click", () => { setConsoleView("logs"); fetchLogs(); });
+  $("copyConsoleBtn").addEventListener("click", async () => {
+    const src = state.consoleMode === "logs" ? $("logsBox").textContent : $("out").textContent;
+    const ok = await copyText(src || "");
+    showToast(ok ? "Скопировано." : "Нечего копировать.", ok ? "ok" : "err");
   });
 
   document.addEventListener("visibilitychange", () => {
@@ -874,11 +895,11 @@ function initBindings() {
 }
 
 try {
-  const savedTheme = localStorage.getItem("nb_theme");
-  if (savedTheme) applyTheme(savedTheme);
-  const savedTab = localStorage.getItem("nb_tab");
-  if (savedTab && $(`tab-${savedTab}`)) switchTab(savedTab);
+  const t = localStorage.getItem("nb_theme");
+  if (t) applyTheme(t);
+  const tab = localStorage.getItem("nb_tab");
+  if (tab && $(`tab-${tab}`)) switchTab(tab);
 } catch (_) {}
 
-initBindings();
+bindEvents();
 refresh();
