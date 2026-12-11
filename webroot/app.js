@@ -782,7 +782,7 @@ function syncAfControls() {
   }
   const subLbl = $("afSubLbl");
   if (subLbl) {
-    if (state.afDraftMode === "exclude") subLbl.textContent = "Выбранные пойдут в обход VPN (DIRECT)";
+    if (state.afDraftMode === "exclude") subLbl.textContent = "Выбранные полностью обходят модуль (VPN + Zapret2)";
     else if (state.afDraftMode === "include") subLbl.textContent = "Через VPN пойдут ТОЛЬКО выбранные";
     else subLbl.textContent = "Весь трафик идёт через MetaTun";
   }

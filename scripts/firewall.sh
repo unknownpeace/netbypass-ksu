@@ -6,6 +6,8 @@ CONF="$MODDIR/config/zapret2.conf"
 
 IPT_POST="ZAPRET2_POST"
 IPT_PRE="ZAPRET2_PRE"
+IPT_OUT="ZAPRET2_OUT"
+Z2_BYPASS_MARK="0x08000000"
 IPT_TETHER_DNS="MH_TETHER_DNS"
 IPT_WAIT="-w 5"
 
@@ -62,6 +64,7 @@ ipt_clear_one() {
     T="$B $IPT_WAIT -t mangle"
     ipt_drop_chain "$T" POSTROUTING "$IPT_POST"
     ipt_drop_chain "$T" PREROUTING "$IPT_PRE"
+    ipt_drop_chain "$T" OUTPUT "$IPT_OUT"
 }
 
 ipv6_guard_stop() {
@@ -215,24 +218,61 @@ ipt_bypass_rules() {
     done
     $_t -A "$_chain" -m mark --mark "$FWMARK/$FWMARK" -j RETURN || return 1
     $_t -A "$_chain" -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN || return 1
-    if [ "$_dir" = "-o" ] && [ "${LOCAL_PROXY_ENABLED:-0}" = "1" ] && [ -n "${LOCAL_PROXY_PKG:-}" ]; then
-        if probe_mangle_rule "${_t%% *}" -m owner --uid-owner 0 -j RETURN; then
-            _lp_oifs="$IFS"; IFS=","
-            for _lp_p in $LOCAL_PROXY_PKG; do
-                IFS="$_lp_oifs"
-                _lp_p=$(printf '%s' "$_lp_p" | tr -d '[:space:]')
-                [ -n "$_lp_p" ] || continue
-                _lp_u=$(awk -v pkg="$_lp_p" '$1 == pkg { print $2; exit }' /data/system/packages.list 2>/dev/null)
-                [ -n "$_lp_u" ] || _lp_u=$(stat -c '%u' "/data/data/$_lp_p" 2>/dev/null || true)
-                case "$_lp_u" in
-                    ''|*[!0-9]*) ;;
-                    *) $_t -A "$_chain" -m owner --uid-owner "$_lp_u" -j RETURN 2>/dev/null || true ;;
-                esac
-            done
-            IFS="$_lp_oifs"
-        fi
+    if [ "${_HAS_Z2_CONNMARK:-0}" = "1" ]; then
+        $_t -A "$_chain" -m connmark --mark "$Z2_BYPASS_MARK/$Z2_BYPASS_MARK" -j RETURN 2>/dev/null || true
     fi
     return 0
+}
+
+resolve_z2_bypass_uids() {
+    _raw_list=""
+    if [ "${LOCAL_PROXY_ENABLED:-0}" = "1" ] && [ -n "${LOCAL_PROXY_PKG:-}" ]; then
+        _raw_list="$LOCAL_PROXY_PKG"
+    fi
+    if [ "${APP_FILTER_MODE:-off}" = "exclude" ] && [ -n "${APP_FILTER_LIST:-}" ]; then
+        _raw_list="${_raw_list:+$_raw_list,}$APP_FILTER_LIST"
+    fi
+    [ -n "$(printf '%s' "$_raw_list" | tr -d ',[:space:]')" ] || return 0
+
+    _users=$(pm list users 2>/dev/null | sed -n 's/.*UserInfo{\([0-9][0-9]*\):.*/\1/p')
+    [ -n "$_users" ] || _users="0"
+    _uid_map=$(
+        for _u in $_users; do
+            pm list packages -U --user "$_u" 2>/dev/null | awk -v u="$_u" '/^package:/{
+                p=$1; sub(/^package:/,"",p)
+                id=$2; sub(/^uid:/,"",id)
+                if (p != "" && id ~ /^[0-9]+$/) print u "|" p "|" id
+            }'
+        done
+    )
+    if [ -z "$_uid_map" ] && [ -r /data/system/packages.list ]; then
+        _uid_map=$(awk '{if ($1 != "" && $2 ~ /^[0-9]+$/) print "0|" $1 "|" $2}' /data/system/packages.list 2>/dev/null)
+    fi
+    printf '%s
+' "$_uid_map" | awk -F'|' -v list="$_raw_list" '
+    NF == 3 {
+        u = $1; p = $2; id = $3
+        by_up[u ":" p] = id
+        by_p[p] = (by_p[p] == "" ? id : by_p[p] " " id)
+    }
+    END {
+        n = split(list, arr, ",")
+        for (i = 1; i <= n; i++) {
+            tok = arr[i]
+            gsub(/[[:space:]]/, "", tok)
+            if (tok == "") continue
+            if (index(tok, ":") > 0) {
+                id = (tok in by_up ? by_up[tok] : "")
+                if (id != "" && !seen[id]++) print id
+            } else if (tok in by_p) {
+                m = split(by_p[tok], uids, " ")
+                for (j = 1; j <= m; j++) {
+                    id = uids[j]
+                    if (id != "" && !seen[id]++) print id
+                }
+            }
+        }
+    }'
 }
 
 ipt_apply_one() {
@@ -258,6 +298,18 @@ ipt_apply_one() {
         CB_IN="-m connbytes --connbytes-dir=reply --connbytes-mode=packets --connbytes 1:3"
     elif [ "$FAM" = 4 ]; then
         echo "[WARN] $B: xt_connbytes не поддерживается ядром, весь трафик портов пойдёт в NFQUEUE" >&2
+    fi
+
+    _HAS_Z2_CONNMARK=0
+    _bp_uids=$(resolve_z2_bypass_uids)
+    if [ -n "$_bp_uids" ]         && probe_mangle_rule "$B" -m owner --uid-owner 0 -j CONNMARK --set-xmark "$Z2_BYPASS_MARK/$Z2_BYPASS_MARK"         && probe_mangle_rule "$B" -m connmark --mark "$Z2_BYPASS_MARK/$Z2_BYPASS_MARK" -j RETURN; then
+        _HAS_Z2_CONNMARK=1
+        $T -N "$IPT_OUT" 2>/dev/null || true
+        $T -F "$IPT_OUT" || return 1
+        for _bu in $_bp_uids; do
+            $T -A "$IPT_OUT" -m owner --uid-owner "$_bu" -j CONNMARK --set-xmark "$Z2_BYPASS_MARK/$Z2_BYPASS_MARK" 2>/dev/null || true
+        done
+        $T -C OUTPUT -j "$IPT_OUT" 2>/dev/null || $T -I OUTPUT -j "$IPT_OUT" || return 1
     fi
 
     $T -N "$IPT_POST" 2>/dev/null || true
