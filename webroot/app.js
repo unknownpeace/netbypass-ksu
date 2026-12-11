@@ -31,6 +31,7 @@ const state = {
   testLog: "",
   diagText: "",
   tab: "overview",
+  subtab: "nodes",
   consoleMode: "out"
 };
 
@@ -131,10 +132,12 @@ function setBusy(busy, allowStopTest = false) {
 }
 
 function syncActionButtons() {
-  const primary = $("btn_primary");
-  if (primary) {
-    primary.textContent = state.running ? "Остановить" : "Запустить";
-    primary.className = state.running ? "btn btn-danger btn-lg" : "btn btn-primary btn-lg";
+  const orb = $("btn_primary");
+  if (orb) {
+    const working = state.phase === "starting" || state.phase === "stopping" || state.phase === "restarting";
+    orb.classList.toggle("is-on", state.running && !working);
+    orb.classList.toggle("is-work", working);
+    orb.setAttribute("aria-label", state.running ? "Остановить NetBypass" : "Запустить NetBypass");
   }
   if ($("btn_restart")) $("btn_restart").disabled = state.busy;
   if ($("openUiBtn")) $("openUiBtn").disabled = state.busy || !state.running;
@@ -144,26 +147,30 @@ function syncActionButtons() {
 function renderStatusBadge() {
   const badge = $("stateBadge");
   const txt = $("stateText");
+  const glow = $("ambientGlow");
   if (!badge || !txt) return;
 
   let cls = "status-unknown";
   let label = "Неизвестно";
+  let glowCls = "ambient";
 
   if (state.phase === "starting") { cls = "status-work"; label = "Запуск..."; }
   else if (state.phase === "stopping") { cls = "status-work"; label = "Остановка..."; }
   else if (state.phase === "restarting") { cls = "status-work"; label = "Применение..."; }
-  else if (state.phase === "error") { cls = "status-error"; label = "Ошибка"; }
+  else if (state.phase === "error") { cls = "status-error"; label = "Ошибка"; glowCls = "ambient error"; }
   else if (state.running) {
     const warn = !state.wd || (!state.subUrl && state.nodesCnt === 0);
     cls = warn ? "status-warning" : "status-online";
-    label = warn ? "Работает (проверь конфиг)" : "Активен";
+    label = warn ? "Активен (проверь конфиг)" : "Защита активна";
+    glowCls = "ambient online";
   } else {
     cls = "status-offline";
     label = "Остановлен";
   }
 
-  badge.className = `status-badge ${cls}`;
+  badge.className = `status-pill ${cls}`;
   txt.textContent = label;
+  if (glow) glow.className = glowCls;
 }
 
 function fillSelect(id, list, selected) {
@@ -190,6 +197,7 @@ async function refresh() {
   if (res.errno !== 0 && !res.stdout) {
     state.phase = "error";
     renderStatusBadge();
+    syncActionButtons();
     return;
   }
 
@@ -251,18 +259,18 @@ async function refresh() {
 
   const netBadge = $("netBadge");
   if (netBadge) {
-    if (state.net === "Wi-Fi") { netBadge.textContent = "Wi-Fi"; netBadge.className = "pill pill-net wifi"; }
-    else if (state.net === "Mobile") { netBadge.textContent = "LTE"; netBadge.className = "pill pill-net lte"; }
-    else { netBadge.textContent = state.net || "—"; netBadge.className = "pill pill-net"; }
+    if (state.net === "Wi-Fi") { netBadge.textContent = "Wi-Fi"; netBadge.className = "badge badge-net wifi"; }
+    else if (state.net === "Mobile") { netBadge.textContent = "LTE"; netBadge.className = "badge badge-net lte"; }
+    else { netBadge.textContent = state.net || "—"; netBadge.className = "badge badge-net"; }
   }
 
   renderStatusBadge();
   syncActionButtons();
 
-  $("heroMeta").textContent = `Стратегия: ${state.preset} • Профиль: ${state.autoNet ? `Авто (${state.net})` : "Ручной"}`;
+  $("heroMeta").textContent = `${state.preset} • ${state.autoNet ? `Авто (${state.net})` : "Ручной"}`;
   $("stMh").textContent = state.running && state.mhPid !== "-" ? `PID ${state.mhPid}` : (state.running ? "ON" : "Выкл");
   $("stZ2").textContent = state.running && state.z2Pid !== "-" ? `PID ${state.z2Pid}` : (state.running ? "ON" : "Выкл");
-  $("stTun").textContent = state.running ? "MetaTun UP" : "Выкл";
+  $("stTun").textContent = state.running ? "MetaTun" : "Выкл";
 
   const totalKb = state.mhRss + state.z2Rss;
   $("hlRam").textContent = totalKb > 0 ? `${(totalKb / 1024).toFixed(1)} MB` : "—";
@@ -275,9 +283,9 @@ async function refresh() {
   $("wdCard").setAttribute("aria-checked", state.wd ? "true" : "false");
   $("wdLbl").textContent = state.wd ? "Авто-подъём и ip rule 5000 активны" : "Отключён (ручной контроль)";
   $("autoNetCard").setAttribute("aria-checked", state.autoNet ? "true" : "false");
-  $("autoNetLbl").textContent = state.autoNet ? "Авто-переключение Wi-Fi ↔ LTE" : "Ручной выбор профиля";
+  $("autoNetLbl").textContent = state.autoNet ? "Авто-смена профиля Wi-Fi ↔ LTE" : "Ручной выбор профиля";
   $("voiceUdpCard").setAttribute("aria-checked", state.voiceUdp ? "true" : "false");
-  $("voiceUdpLbl").textContent = state.voiceUdp ? "Включены (3478-3481, 5349, 19294-19344, 50000-65535)" : "Выкл (только порт 443)";
+  $("voiceUdpLbl").textContent = state.voiceUdp ? "Вкл (3478-3481, 5349, 19294-19344, 50000-65535)" : "Выкл (только порт 443)";
 
   $("boot_none").classList.toggle("active", state.boot === "none");
   $("boot_auto").classList.toggle("active", state.boot !== "none");
@@ -285,7 +293,7 @@ async function refresh() {
   const subPill = $("subStatusPill");
   if (subPill) {
     subPill.textContent = state.subUrl ? "Задана" : "Не задана";
-    subPill.className = "pill " + (state.subUrl ? "pill-ok" : "pill-muted");
+    subPill.className = "badge " + (state.subUrl ? "badge-ok" : "badge-muted");
   }
 
   const subInput = $("subUrl");
@@ -296,7 +304,7 @@ async function refresh() {
   const lpBadge = $("lpBadge");
   if (lpBadge) {
     lpBadge.textContent = state.lpOn ? "Вкл" : "Выкл";
-    lpBadge.className = "pill " + (state.lpOn ? "pill-ok" : "pill-muted");
+    lpBadge.className = "badge " + (state.lpOn ? "badge-ok" : "badge-muted");
   }
   const lpCard = $("lpCard");
   if (lpCard && !lpCard.dataset.dirty) {
@@ -311,7 +319,7 @@ async function refresh() {
   const nBadge = $("nodesCntBadge");
   if (nBadge) {
     nBadge.textContent = String(state.nodesCnt);
-    nBadge.className = "pill " + (state.nodesCnt > 0 ? "pill-ok" : "pill-muted");
+    nBadge.className = "badge " + (state.nodesCnt > 0 ? "badge-ok" : "badge-muted");
   }
 
   fillSelect("wifiPreset", presets, state.wifiPreset);
@@ -384,6 +392,7 @@ async function runAct(arg, timeoutMs = 45000, btnEl = null, phase = "restarting"
   state.phase = phase;
   renderStatusBadge();
   setBusy(true);
+  syncActionButtons();
   if (btnEl) btnEl.classList.add("loading");
 
   const label = getActionLabel(arg);
@@ -710,6 +719,13 @@ function switchTab(tab) {
   if (tab === "diagnostics") pollMihomoApi();
 }
 
+function switchSubtab(subtab) {
+  state.subtab = subtab;
+  try { localStorage.setItem("nb_subtab", subtab); } catch (_) {}
+  document.querySelectorAll(".subtab").forEach((b) => b.classList.toggle("active", b.dataset.subtab === subtab));
+  document.querySelectorAll(".subpanel").forEach((p) => p.classList.toggle("active", p.id === `sub-${subtab}`));
+}
+
 function setConsoleView(mode) {
   state.consoleMode = mode;
   $("viewOutBtn").classList.toggle("active", mode === "out");
@@ -745,7 +761,6 @@ function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   try { localStorage.setItem("nb_theme", theme); } catch (_) {}
 }
-
 
 function convertXrayJsonToUris(rawText) {
   let data;
@@ -841,6 +856,9 @@ function bindEvents() {
   document.querySelectorAll(".nav-btn").forEach((b) => {
     b.addEventListener("click", () => switchTab(b.dataset.tab));
   });
+  document.querySelectorAll(".subtab").forEach((b) => {
+    b.addEventListener("click", () => switchSubtab(b.dataset.subtab));
+  });
 
   $("themeBtn").addEventListener("click", () => {
     const cur = document.documentElement.dataset.theme === "light" ? "light" : "dark";
@@ -860,8 +878,9 @@ function bindEvents() {
   $("openUiBtn").addEventListener("click", (e) => runAct("open-ui", 15000, e.currentTarget));
 
   const toggleWd = () => { if (!state.busy) runAct(`watchdog ${state.wd ? 0 : 1}`, 20000); };
-  const toggleVoiceUdp = () => { if (!state.busy) runAct(`voice-udp ${state.voiceUdp ? 0 : 1}`, 30000); };
   const toggleAutoNet = () => { if (!state.busy) runAct(`autonet ${state.autoNet ? 0 : 1}`, 20000); };
+  const toggleVoiceUdp = () => { if (!state.busy) runAct(`voice-udp ${state.voiceUdp ? 0 : 1}`, 30000); };
+
   $("wdCard").addEventListener("click", toggleWd);
   $("wdCard").addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleWd(); } });
   $("autoNetCard").addEventListener("click", toggleAutoNet);
@@ -913,6 +932,7 @@ function bindEvents() {
   };
   lpCard.addEventListener("click", toggleLp);
   lpCard.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleLp(); } });
+
   document.querySelectorAll(".lp-preset").forEach((btn) => {
     btn.addEventListener("click", () => {
       $("lpAddr").value = btn.dataset.addr || "127.0.0.1:1080";
@@ -925,6 +945,7 @@ function bindEvents() {
       showToast(`Подставлен пресет ${btn.textContent}. Нажмите «Применить мост».`, "ok");
     });
   });
+
   ["lpAddr", "lpPkg", "lpUser", "lpPass"].forEach((id) => {
     $(id).addEventListener("input", (e) => { e.target.dataset.dirty = "1"; });
   });
@@ -951,6 +972,7 @@ function bindEvents() {
       showToast("Узлы загружены в редактор.", "ok");
     }
   });
+
   const tryConvertNodesEditor = () => {
     const raw = $("customNodesBody").value.trim();
     if (!raw.startsWith("{") && !raw.startsWith("[")) return false;
@@ -963,11 +985,13 @@ function bindEvents() {
     showToast(`Импортировано узлов из JSON: ${uris.length}`, "ok");
     return true;
   };
+
   $("importJsonBtn").addEventListener("click", () => {
     const raw = $("customNodesBody").value.trim();
     if (!raw) { showToast("Сначала вставьте Xray JSON в поле ниже.", "err"); return; }
     if (!tryConvertNodesEditor()) showToast("Текст не похож на Xray JSON ({ ... }).", "err");
   });
+
   $("saveNodesBtn").addEventListener("click", async (e) => {
     if ($("customNodesBody").value.trim().startsWith("{")) tryConvertNodesEditor();
     const raw = $("customNodesBody").value.trim();
@@ -978,6 +1002,7 @@ function bindEvents() {
     const b64 = lines.length ? toBase64(lines.join("\n") + "\n") : "";
     await runAct(`nodes-save '${b64}'`, 60000, e.currentTarget, "restarting");
   });
+
   $("clearNodesBtn").addEventListener("click", async (e) => {
     if (!confirm("Удалить все пользовательские узлы?")) return;
     const ok = await runAct("nodes-save ''", 60000, e.currentTarget, "restarting");
@@ -1027,6 +1052,8 @@ try {
   if (t) applyTheme(t);
   const tab = localStorage.getItem("nb_tab");
   if (tab && $(`tab-${tab}`)) switchTab(tab);
+  const sub = localStorage.getItem("nb_subtab");
+  if (sub && $(`sub-${sub}`)) switchSubtab(sub);
 } catch (_) {}
 
 bindEvents();
