@@ -23,6 +23,7 @@ AUTO_NET=1
 WIFI_PRESET="general ALT2.txt"
 MOBILE_PRESET="general ALT.txt"
 WATCHDOG=1
+Z2_VOICE_UDP=0
 QNUM=200
 FWMARK=0x40000000
 NFQWS_UID=0:0
@@ -392,6 +393,7 @@ case "$1" in
         echo "WIFI_PRESET=$WIFI_PRESET"
         echo "MOBILE_PRESET=$MOBILE_PRESET"
         echo "WATCHDOG=$WATCHDOG"
+        echo "Z2_VOICE_UDP=$Z2_VOICE_UDP"
         echo "DNS_PORT=$DNS_PORT"
         echo "LOCAL_PROXY_ENABLED=$LOCAL_PROXY_ENABLED"
         echo "LOCAL_PROXY_ADDR=$LOCAL_PROXY_ADDR"
@@ -491,6 +493,20 @@ case "$1" in
                 fi
                 ;;
             *) echo "Usage: $0 autonet {0|1}"; exit 1 ;;
+        esac
+        ;;
+    voice-udp)
+        case "$2" in
+            0|1)
+                acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+                conf_set Z2_VOICE_UDP "$2" 0
+                Z2_VOICE_UDP="$2"
+                echo "[OK] Z2_VOICE_UDP=$2"
+                if [ "$ENGINE_MODE" = "running" ] || z2_running; then
+                    reload_z2
+                fi
+                ;;
+            *) echo "Usage: $0 voice-udp {0|1}"; exit 1 ;;
         esac
         ;;
     watchdog)
@@ -626,7 +642,7 @@ case "$1" in
         fi
         ;;
     *)
-        echo "Usage: $0 {start|stop|toggle|status|reload-z2|bench-prep|sub|local-proxy|preset|netpreset|autonet|watchdog|boot|test|update}"
+        echo "Usage: $0 {start|stop|toggle|status|reload-z2|bench-prep|sub|local-proxy|preset|netpreset|autonet|voice-udp|watchdog|boot|test|update}"
         exit 1
         ;;
 esac

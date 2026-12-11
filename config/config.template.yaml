@@ -346,10 +346,37 @@ rule-providers:
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/ru.mrs
     interval: 259200
 
+  ru-app-list:
+    type: http
+    behavior: classical
+    format: yaml
+    url: https://raw.githubusercontent.com/legiz-ru/mihomo-rule-sets/main/other/ru-app-list.yaml
+    interval: 86400
+  games-direct:
+    type: http
+    behavior: classical
+    format: yaml
+    url: https://raw.githubusercontent.com/legiz-ru/mihomo-rule-sets/main/other/games-direct.yaml
+    interval: 86400
+  re-filter-domain:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/legiz-ru/mihomo-rule-sets/main/re-filter/domain-rule.mrs
+    interval: 86400
+  re-filter-ip:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: https://raw.githubusercontent.com/legiz-ru/mihomo-rule-sets/main/re-filter/ip-rule.mrs
+    interval: 86400
+
 rules:
   - RULE-SET,geoip-private,DIRECT,no-resolve
   - RULE-SET,geosite-private,DIRECT
   - RULE-SET,hagezi-ultimate,🛡 Фильтр
+  - RULE-SET,ru-app-list,DIRECT
+  - RULE-SET,games-direct,DIRECT
   - RULE-SET,ai-services,🤖 ИИ
   - AND,((NETWORK,udp),(DST-PORT,443),(RULE-SET,youtube)),REJECT-DROP
   - RULE-SET,youtube,📺 Видео
@@ -373,6 +400,8 @@ rules:
   - DOMAIN-SUFFIX,ru,DIRECT
   - DOMAIN-SUFFIX,su,DIRECT
   - DOMAIN-SUFFIX,xn--p1ai,DIRECT
+  - RULE-SET,re-filter-domain,🌍 Мир
+  - RULE-SET,re-filter-ip,🌍 Мир,no-resolve
   - RULE-SET,geosite-ru,DIRECT
   - RULE-SET,geoip-for-ru,DIRECT,no-resolve
   - MATCH,🌍 Мир

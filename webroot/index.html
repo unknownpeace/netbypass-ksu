@@ -164,6 +164,13 @@
         </div>
       </div>
       <button id="saveNetPresetsBtn" type="button" class="btn btn-primary btn-block mt-10" data-mutating="1">Применить профили</button>
+      <div id="voiceUdpCard" class="toggle-row mt-10" role="switch" tabindex="0" aria-checked="false" aria-label="Голосовые UDP-порты">
+        <div class="toggle-info">
+          <div class="toggle-title">Голосовые UDP-порты (Discord/WebRTC)</div>
+          <div id="voiceUdpLbl" class="toggle-sub">Выкл (только порт 443)</div>
+        </div>
+        <div class="switch"><div class="switch-knob"></div></div>
+      </div>
     </section>
 
     <section class="card">
@@ -223,6 +230,11 @@
           </div>
           <div class="switch"><div class="switch-knob"></div></div>
         </div>
+        <div class="grid-3 mt-10">
+          <button type="button" class="btn btn-xs lp-preset" data-addr="127.0.0.1:1080" data-pkg="net.qwdtt.client">qWDTT</button>
+          <button type="button" class="btn btn-xs lp-preset" data-addr="127.0.0.1:1080" data-pkg="io.github.romanvht.byedpi">ByeDPI</button>
+          <button type="button" class="btn btn-xs lp-preset" data-addr="127.0.0.1:10808" data-pkg="com.v2ray.ang">v2rayNG</button>
+        </div>
         <div class="grid-2 mt-10">
           <div class="field">
             <label class="field-lbl" for="lpAddr">Адрес (host:port)</label>
@@ -251,16 +263,17 @@
       <summary class="accordion-head">
         <div>
           <span class="card-title">Пользовательские узлы</span>
-          <div class="toggle-sub">Ручные ссылки vless://, hy2://, trojan://, ss://</div>
+          <div class="toggle-sub">Ссылки (vless://, trojan://, hy2://) или Xray JSON (in-c)</div>
         </div>
         <span id="nodesCntBadge" class="pill pill-muted">0</span>
       </summary>
       <div class="accordion-body">
-        <div class="row-end">
+        <div class="row-end row-gap">
+          <button id="importJsonBtn" type="button" class="btn btn-xs btn-accent">Импорт Xray JSON</button>
           <button id="loadNodesBtn" type="button" class="btn btn-xs btn-ghost">Загрузить из конфига</button>
         </div>
         <div class="field mt-8">
-          <textarea id="customNodesBody" class="textarea" placeholder="Вставьте по одной ссылке на строку..."></textarea>
+          <textarea id="customNodesBody" class="textarea" placeholder="Вставьте ссылки (по одной на строку) или Xray JSON из in-c / Happ..."></textarea>
         </div>
         <div class="grid-2 mt-10">
           <button id="saveNodesBtn" type="button" class="btn btn-primary" data-mutating="1">Сохранить ноды</button>

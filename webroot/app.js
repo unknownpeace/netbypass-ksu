@@ -10,6 +10,7 @@ const state = {
   running: false,
   wd: 1,
   autoNet: 1,
+  voiceUdp: 0,
   boot: "none",
   net: "—",
   preset: "—",
@@ -123,7 +124,7 @@ function setBusy(busy, allowStopTest = false) {
   });
   const stopBtn = $("stopTestBtn");
   if (stopBtn) stopBtn.disabled = !(state.testing || allowStopTest);
-  [$("wdCard"), $("autoNetCard"), $("lpCard")].forEach((el) => {
+  [$("wdCard"), $("autoNetCard"), $("lpCard"), $("voiceUdpCard")].forEach((el) => {
     if (el) el.setAttribute("aria-disabled", busy ? "true" : "false");
   });
   if (!busy) syncActionButtons();
@@ -238,6 +239,7 @@ async function refresh() {
   state.nodesCnt = parseInt(kv.NODES_CNT || "0", 10);
   state.wd = kv.WATCHDOG !== undefined ? parseInt(kv.WATCHDOG, 10) : 1;
   state.autoNet = kv.AUTO_NET !== undefined ? parseInt(kv.AUTO_NET, 10) : 1;
+  state.voiceUdp = parseInt(kv.Z2_VOICE_UDP || "0", 10) ? 1 : 0;
   state.wifiPreset = kv.WIFI_PRESET || "";
   state.mobPreset = kv.MOBILE_PRESET || "";
   state.testLog = testLog;
@@ -274,6 +276,8 @@ async function refresh() {
   $("wdLbl").textContent = state.wd ? "Авто-подъём и ip rule 5000 активны" : "Отключён (ручной контроль)";
   $("autoNetCard").setAttribute("aria-checked", state.autoNet ? "true" : "false");
   $("autoNetLbl").textContent = state.autoNet ? "Авто-переключение Wi-Fi ↔ LTE" : "Ручной выбор профиля";
+  $("voiceUdpCard").setAttribute("aria-checked", state.voiceUdp ? "true" : "false");
+  $("voiceUdpLbl").textContent = state.voiceUdp ? "Включены (3478-3481, 5349, 19294-19344, 50000-65535)" : "Выкл (только порт 443)";
 
   $("boot_none").classList.toggle("active", state.boot === "none");
   $("boot_auto").classList.toggle("active", state.boot !== "none");
@@ -370,7 +374,7 @@ function getActionLabel(arg) {
   if (arg === "diag") return "Выполняю полную диагностику...";
   if (arg.startsWith("sub")) return "Сохраняю подписку...";
   if (arg.startsWith("local-proxy")) return "Применяю локальный мост...";
-  if (arg.startsWith("preset") || arg.startsWith("netpreset")) return "Применяю стратегию Zapret2...";
+  if (arg.startsWith("preset") || arg.startsWith("netpreset") || arg.startsWith("voice-udp")) return "Применяю стратегию Zapret2...";
   return `Выполняю: ${arg}...`;
 }
 
@@ -742,6 +746,97 @@ function applyTheme(theme) {
   try { localStorage.setItem("nb_theme", theme); } catch (_) {}
 }
 
+
+function convertXrayJsonToUris(rawText) {
+  let data;
+  try { data = JSON.parse(rawText); } catch (_) { return null; }
+  const outbounds = Array.isArray(data?.outbounds) ? data.outbounds : (Array.isArray(data) ? data : null);
+  if (!outbounds) return null;
+
+  const uris = [];
+  outbounds.forEach((ob, idx) => {
+    const proto = String(ob?.protocol || "").toLowerCase();
+    if (!proto || proto === "freedom" || proto === "blackhole" || proto === "dns") return;
+    const tag = ob.tag || `node_${idx}`;
+    const ss = ob.streamSettings || {};
+    const net = String(ss.network || "tcp").toLowerCase();
+    const sec = String(ss.security || "none").toLowerCase();
+
+    const addTlsParams = (q) => {
+      q.set("type", net);
+      if (sec === "tls") {
+        q.set("security", "tls");
+        const ts = ss.tlsSettings || {};
+        if (ts.serverName) q.set("sni", ts.serverName);
+        if (ts.fingerprint) q.set("fp", ts.fingerprint);
+        if (Array.isArray(ts.alpn) && ts.alpn.length) q.set("alpn", ts.alpn.join(","));
+        if (ts.allowInsecure) q.set("allowInsecure", "1");
+      } else if (sec === "reality") {
+        q.set("security", "reality");
+        const rs = ss.realitySettings || {};
+        if (rs.serverName) q.set("sni", rs.serverName);
+        if (rs.fingerprint) q.set("fp", rs.fingerprint);
+        if (rs.publicKey) q.set("pbk", rs.publicKey);
+        if (rs.shortId) q.set("sid", rs.shortId);
+        if (rs.spiderX) q.set("spx", rs.spiderX);
+      }
+      if (net === "ws") {
+        const ws = ss.wsSettings || {};
+        if (ws.path) q.set("path", ws.path);
+        const h = ws.headers?.Host || ws.headers?.host;
+        if (h) q.set("host", h);
+      } else if (net === "grpc") {
+        const gr = ss.grpcSettings || {};
+        if (gr.serviceName) q.set("serviceName", gr.serviceName);
+      } else if (net === "xhttp") {
+        const xh = ss.xhttpSettings || {};
+        if (xh.mode) q.set("mode", xh.mode);
+        if (xh.path) q.set("path", xh.path);
+        if (xh.host) q.set("host", xh.host);
+      }
+    };
+
+    if (proto === "vless") {
+      const v = ob.settings?.vnext?.[0];
+      const u = v?.users?.[0];
+      if (!v?.address || !v?.port || !u?.id) return;
+      const q = new URLSearchParams();
+      q.set("encryption", u.encryption || "none");
+      if (u.flow) q.set("flow", u.flow);
+      addTlsParams(q);
+      const hostFmt = v.address.includes(":") ? `[${v.address}]` : v.address;
+      uris.push(`vless://${encodeURIComponent(u.id)}@${hostFmt}:${v.port}?${q.toString()}#${encodeURIComponent(tag)}`);
+    } else if (proto === "trojan") {
+      const srv = ob.settings?.servers?.[0];
+      if (!srv?.address || !srv?.port || !srv?.password) return;
+      const q = new URLSearchParams();
+      addTlsParams(q);
+      const hostFmt = srv.address.includes(":") ? `[${srv.address}]` : srv.address;
+      uris.push(`trojan://${encodeURIComponent(srv.password)}@${hostFmt}:${srv.port}?${q.toString()}#${encodeURIComponent(tag)}`);
+    } else if (proto === "shadowsocks") {
+      const srv = ob.settings?.servers?.[0];
+      if (!srv?.address || !srv?.port || !srv?.method || !srv?.password) return;
+      const cred = toBase64(`${srv.method}:${srv.password}`).replace(/=+$/, "");
+      const hostFmt = srv.address.includes(":") ? `[${srv.address}]` : srv.address;
+      uris.push(`ss://${cred}@${hostFmt}:${srv.port}#${encodeURIComponent(tag)}`);
+    } else if (proto === "vmess") {
+      const v = ob.settings?.vnext?.[0];
+      const u = v?.users?.[0];
+      if (!v?.address || !v?.port || !u?.id) return;
+      const ts = ss.tlsSettings || {};
+      const ws = ss.wsSettings || {};
+      const obj = {
+        v: "2", ps: tag, add: v.address, port: String(v.port), id: u.id,
+        aid: String(u.alterId || 0), net: net, type: "none",
+        host: ws.headers?.Host || ts.serverName || "", path: ws.path || "",
+        tls: sec === "tls" ? "tls" : "", sni: ts.serverName || ""
+      };
+      uris.push("vmess://" + toBase64(JSON.stringify(obj)));
+    }
+  });
+  return uris;
+}
+
 function bindEvents() {
   document.querySelectorAll(".nav-btn").forEach((b) => {
     b.addEventListener("click", () => switchTab(b.dataset.tab));
@@ -765,11 +860,14 @@ function bindEvents() {
   $("openUiBtn").addEventListener("click", (e) => runAct("open-ui", 15000, e.currentTarget));
 
   const toggleWd = () => { if (!state.busy) runAct(`watchdog ${state.wd ? 0 : 1}`, 20000); };
+  const toggleVoiceUdp = () => { if (!state.busy) runAct(`voice-udp ${state.voiceUdp ? 0 : 1}`, 30000); };
   const toggleAutoNet = () => { if (!state.busy) runAct(`autonet ${state.autoNet ? 0 : 1}`, 20000); };
   $("wdCard").addEventListener("click", toggleWd);
   $("wdCard").addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleWd(); } });
   $("autoNetCard").addEventListener("click", toggleAutoNet);
   $("autoNetCard").addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleAutoNet(); } });
+  $("voiceUdpCard").addEventListener("click", toggleVoiceUdp);
+  $("voiceUdpCard").addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleVoiceUdp(); } });
 
   $("boot_none").addEventListener("click", (e) => runAct("boot none", 20000, e.currentTarget));
   $("boot_auto").addEventListener("click", (e) => runAct("boot auto", 20000, e.currentTarget));
@@ -815,6 +913,18 @@ function bindEvents() {
   };
   lpCard.addEventListener("click", toggleLp);
   lpCard.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleLp(); } });
+  document.querySelectorAll(".lp-preset").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      $("lpAddr").value = btn.dataset.addr || "127.0.0.1:1080";
+      $("lpPkg").value = btn.dataset.pkg || "";
+      lpCard.setAttribute("aria-checked", "true");
+      lpCard.dataset.dirty = "1";
+      $("lpAddr").dataset.dirty = "1";
+      $("lpPkg").dataset.dirty = "1";
+      $("lpLbl").textContent = `Активен (${$("lpAddr").value})`;
+      showToast(`Подставлен пресет ${btn.textContent}. Нажмите «Применить мост».`, "ok");
+    });
+  });
   ["lpAddr", "lpPkg", "lpUser", "lpPass"].forEach((id) => {
     $(id).addEventListener("input", (e) => { e.target.dataset.dirty = "1"; });
   });
@@ -841,7 +951,25 @@ function bindEvents() {
       showToast("Узлы загружены в редактор.", "ok");
     }
   });
+  const tryConvertNodesEditor = () => {
+    const raw = $("customNodesBody").value.trim();
+    if (!raw.startsWith("{") && !raw.startsWith("[")) return false;
+    const uris = convertXrayJsonToUris(raw);
+    if (!uris || !uris.length) {
+      showToast("Не найдено поддерживаемых узлов в JSON.", "err");
+      return true;
+    }
+    $("customNodesBody").value = uris.join("\n");
+    showToast(`Импортировано узлов из JSON: ${uris.length}`, "ok");
+    return true;
+  };
+  $("importJsonBtn").addEventListener("click", () => {
+    const raw = $("customNodesBody").value.trim();
+    if (!raw) { showToast("Сначала вставьте Xray JSON в поле ниже.", "err"); return; }
+    if (!tryConvertNodesEditor()) showToast("Текст не похож на Xray JSON ({ ... }).", "err");
+  });
   $("saveNodesBtn").addEventListener("click", async (e) => {
+    if ($("customNodesBody").value.trim().startsWith("{")) tryConvertNodesEditor();
     const raw = $("customNodesBody").value.trim();
     const lines = raw ? raw.split("\n").map((s) => s.trim()).filter((s) => s && !s.startsWith("#")) : [];
     const validRe = /^(vless|vmess|trojan|ss|ssr|hy2|hysteria2?|tuic|socks5|http|wireguard):\/\/\S+/i;

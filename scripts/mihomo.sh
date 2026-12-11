@@ -102,7 +102,7 @@ render_mh_cfg() {
         print "    proxy: \"🔗 Мост\""
         next
     }
-    lp_en == 1 && $0 == "    format: mrs" {
+    lp_en == 1 && ($0 == "    format: mrs" || $0 == "    format: yaml") {
         print $0
         print "    proxy: \"🔗 Мост\""
         next
