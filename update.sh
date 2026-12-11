@@ -237,6 +237,36 @@ update_zashboard() {
     fi
 }
 
+update_curl() {
+    CUR=$("$CURL_BIN" --version 2>/dev/null | head -n 1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)
+    echo "curl current: ${CUR:-unknown}"
+    dl "$CURL_API" "$TMP/curl.json" || { echo "[ERR] curl GitHub API failed"; return 1; }
+    TAG=$(sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' "$TMP/curl.json" | head -n 1)
+    [ -n "$TAG" ] || { echo "[ERR] Cannot parse curl tag"; return 1; }
+    echo "curl latest: $TAG"
+    [ "$MODE" = "check" ] && return 0
+    if [ "$CUR" = "${TAG#v}" ] && [ "$FORCE" -ne 1 ]; then
+        echo "[OK] curl up to date ($CUR)."
+        return 0
+    fi
+    TAR_URL="https://github.com/stunnel/static-curl/releases/download/${TAG}/curl-linux-${CURL_ARCH}-musl-${TAG}.tar.xz"
+    dl "$TAR_URL" "$TMP/curl.tar.xz" || { echo "[ERR] curl download failed"; return 1; }
+    mkdir -p "$TMP/curl_ext"
+    if ! "$BB" tar -xJf "$TMP/curl.tar.xz" -C "$TMP/curl_ext" 2>/dev/null; then
+        if command -v xz >/dev/null 2>&1; then
+            xz -dc "$TMP/curl.tar.xz" | "$BB" tar -xf - -C "$TMP/curl_ext" || return 1
+        else
+            echo "[WARN] xz not supported by BusyBox, skipping curl update"
+            return 0
+        fi
+    fi
+    NEW_CURL=$("$BB" find "$TMP/curl_ext" -name curl -type f | head -n 1)
+    [ -f "$NEW_CURL" ] || { echo "[ERR] curl binary not found in archive"; return 1; }
+    chmod 0755 "$NEW_CURL" && "$NEW_CURL" --version >/dev/null 2>&1 || return 1
+    cp -f "$NEW_CURL" "$CURL_BIN.new" && chmod 0755 "$CURL_BIN.new" && mv -f "$CURL_BIN.new" "$CURL_BIN"
+    echo "[OK] Updated curl to $TAG"
+}
+
 update_module() {
     CUR_VER=$(sed -n 's/^version=//p' "$MODDIR/module.prop" 2>/dev/null | head -n 1)
     CUR_CODE=$(sed -n 's/^versionCode=//p' "$MODDIR/module.prop" 2>/dev/null | head -n 1)
@@ -275,7 +305,7 @@ update_module() {
     fi
     for _f in module.prop action.sh service.sh customize.sh uninstall.sh update.sh; do
         if [ -f "$TMP/mod_ext/$_f" ]; then
-            cp -f "$TMP/mod_ext/$_f" "$MODDIR/$_f" || { echo "[ERR] Failed to copy $_f"; return 1; }
+            cp -f "$TMP/mod_ext/$_f" "$MODDIR/$_f.new" && mv -f "$MODDIR/$_f.new" "$MODDIR/$_f" || { rm -f "$MODDIR/$_f.new"; echo "[ERR] Failed to copy $_f"; return 1; }
         fi
     done
     if [ -d "$TMP/mod_ext/scripts" ]; then
