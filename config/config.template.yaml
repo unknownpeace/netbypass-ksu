@@ -131,6 +131,9 @@ proxy-providers:
       interval: 1800
     override:
       udp: true
+      override-expr:
+        - '(select(."reality-opts" != null) | ."client-fingerprint") = "chrome"'
+        - '(select(."reality-opts" != null) | ."reality-opts"."support-x25519mlkem768") = true'
 
 proxies:
   - name: "⚡ Zapret2"

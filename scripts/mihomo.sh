@@ -66,9 +66,12 @@ render_mh_cfg() {
         print "  custom-nodes:"
         print "    type: file"
         print "    path: ./custom_nodes.txt"
+        print "    override:"
+        print "      udp: true"
+        print "      override-expr:"
+        print "        - \047(select(.\"reality-opts\" != null) | .\"client-fingerprint\") = \"chrome\"\047"
+        print "        - \047(select(.\"reality-opts\" != null) | .\"reality-opts\".\"support-x25519mlkem768\") = true\047"
         if (lp_en == 1) {
-            print "    override:"
-            print "      udp: true"
             print "      dialer-proxy: \"🔗 Мост\""
         }
         next
@@ -80,9 +83,12 @@ render_mh_cfg() {
         print "  custom-nodes:"
         print "    type: file"
         print "    path: ./custom_nodes.txt"
+        print "    override:"
+        print "      udp: true"
+        print "      override-expr:"
+        print "        - \047(select(.\"reality-opts\" != null) | .\"client-fingerprint\") = \"chrome\"\047"
+        print "        - \047(select(.\"reality-opts\" != null) | .\"reality-opts\".\"support-x25519mlkem768\") = true\047"
         if (lp_en == 1) {
-            print "    override:"
-            print "      udp: true"
             print "      dialer-proxy: \"🔗 Мост\""
         }
         print ""
