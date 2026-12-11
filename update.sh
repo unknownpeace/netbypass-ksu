@@ -43,11 +43,6 @@ safe_tar_check() {
     return 0
 }
 
-safe_unzip_check() {
-    "$BB" unzip -Z1 "$1" 2>/dev/null | grep -qE '(^/|^\.\./|/\.\./)' && return 1
-    return 0
-}
-
 dl() {
     _cb=""
     [ -x "$CURL_BIN" ] && _cb="$CURL_BIN" || { command -v curl >/dev/null 2>&1 && _cb="$(command -v curl)"; }
