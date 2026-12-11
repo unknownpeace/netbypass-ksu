@@ -10,9 +10,9 @@ secret: ""
 log-level: error
 ipv6: false
 unified-delay: true
-tcp-concurrent: true
+tcp-concurrent: false
 find-process-mode: off
-keep-alive-interval: 120
+disable-keep-alive: true
 
 auto-detect-interface: true
 routing-mark: 536870912
@@ -162,7 +162,7 @@ proxy-groups:
     use:
       - main-sub
     url: https://www.gstatic.com/generate_204
-    interval: 600
+    interval: 1800
     tolerance: 50
     timeout: 5000
     lazy: true
@@ -173,7 +173,7 @@ proxy-groups:
     use:
       - main-sub
     url: https://www.gstatic.com/generate_204
-    interval: 600
+    interval: 1800
     tolerance: 50
     timeout: 5000
     lazy: true
@@ -184,7 +184,7 @@ proxy-groups:
     use:
       - main-sub
     url: https://www.gstatic.com/generate_204
-    interval: 600
+    interval: 1800
     tolerance: 50
     timeout: 5000
     lazy: true
@@ -195,7 +195,7 @@ proxy-groups:
     use:
       - main-sub
     url: https://www.gstatic.com/generate_204
-    interval: 600
+    interval: 1800
     tolerance: 50
     timeout: 5000
     lazy: true
