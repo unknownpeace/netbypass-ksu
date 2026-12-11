@@ -239,6 +239,7 @@ async function refresh() {
   state.z2Rss = parseInt(kv.Z2_RSS_KB || "0", 10);
   state.dnsPort = kv.DNS_PORT || "10553";
   state.subUrl = kv.SUB || "";
+  state.subUa = kv.SUB_UA || "default";
   state.lpOn = parseInt(kv.LOCAL_PROXY_ENABLED || "0", 10) ? 1 : 0;
   state.lpAddr = kv.LOCAL_PROXY_ADDR || "127.0.0.1:1080";
   state.lpPkg = kv.LOCAL_PROXY_PKG || "";
@@ -299,6 +300,17 @@ async function refresh() {
   const subInput = $("subUrl");
   if (subInput && document.activeElement !== subInput && !subInput.dataset.dirty) {
     subInput.value = state.subUrl;
+  }
+  const subUaSel = $("subUa");
+  if (subUaSel && document.activeElement !== subUaSel) {
+    const known = Array.from(subUaSel.options).some((o) => o.value === state.subUa);
+    if (!known && state.subUa) {
+      const opt = document.createElement("option");
+      opt.value = state.subUa;
+      opt.textContent = state.subUa;
+      subUaSel.appendChild(opt);
+    }
+    subUaSel.value = state.subUa || "default";
   }
 
   const lpBadge = $("lpBadge");
@@ -907,6 +919,10 @@ function bindEvents() {
     delete $("subUrl").dataset.dirty;
     runAct("sub-clear", 60000, e.currentTarget, "restarting");
   });
+  $("subUa").addEventListener("change", async (e) => {
+    const ua = e.target.value || "default";
+    await runAct(`sub-ua '${escSh(ua)}'`, 60000, e.target, "restarting");
+  });
   $("saveSubBtn").addEventListener("click", async (e) => {
     const s = $("subUrl");
     const u = s.value.trim();
@@ -1018,6 +1034,136 @@ function bindEvents() {
   });
 
   $("runDiagBtn").addEventListener("click", (e) => runAct("diag", 45000, e.currentTarget));
+  async function applyBackupData(rawText) {
+    let data;
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      showToast("Файл не является корректным JSON", "err");
+      return;
+    }
+    if (!data || typeof data !== "object" || (!("subUrl" in data) && !("nodes" in data) && !("localProxy" in data))) {
+      showToast("Неверный формат резервной копии NetBypass", "err");
+      return;
+    }
+    setBusy(true, "restarting");
+    try {
+      const steps = [];
+      if (data.subUa) steps.push(`sub-ua '${escSh(String(data.subUa))}'`);
+      if (typeof data.subUrl === "string") {
+        if (data.subUrl.trim()) steps.push(`sub '${escSh(data.subUrl.trim())}'`);
+        else steps.push("sub-clear");
+      }
+      if (typeof data.nodes === "string") {
+        const b64 = toBase64Utf8(data.nodes);
+        steps.push(`nodes-save '${escSh(b64)}'`);
+      }
+      if (data.bootMode === "auto" || data.bootMode === "none") steps.push(`boot-mode ${data.bootMode}`);
+      if (data.autoNet !== undefined) steps.push(`auto-net ${data.autoNet ? 1 : 0}`);
+      if (data.watchdog !== undefined) steps.push(`watchdog ${data.watchdog ? 1 : 0}`);
+      if (data.voiceUdp !== undefined) steps.push(`voice-udp ${data.voiceUdp ? 1 : 0}`);
+      if (data.wifiPreset) steps.push(`wifi-preset '${escSh(String(data.wifiPreset))}'`);
+      if (data.mobilePreset) steps.push(`mobile-preset '${escSh(String(data.mobilePreset))}'`);
+      if (data.localProxy && typeof data.localProxy === "object") {
+        const lp = data.localProxy;
+        const en = lp.enabled ? 1 : 0;
+        const addr = String(lp.addr || "127.0.0.1:1080");
+        const pkg = String(lp.pkg || "");
+        const user = String(lp.user || "");
+        const pass = String(lp.pass || "");
+        steps.push(`local-proxy ${en} '${escSh(addr)}' '${escSh(pkg)}' '${escSh(user)}' '${escSh(pass)}'`);
+      }
+      const logs = [];
+      for (const cmd of steps) {
+        const r = await ksuExec(`${ACT} ${cmd}`, 60000);
+        const msg = (r.stdout || r.stderr || "").trim();
+        if (msg) logs.push(msg);
+      }
+      appendLog(logs.join("\n") || "[OK] Настройки восстановлены");
+      delete $("subUrl").dataset.dirty;
+      delete $("customNodesBody").dataset.dirty;
+      if ($("lpCard")) delete $("lpCard").dataset.dirty;
+      ["lpAddr", "lpPkg", "lpUser", "lpPass"].forEach((id) => $(id) && delete $(id).dataset.dirty);
+      showToast("Резервная копия восстановлена", "ok");
+    } catch (err) {
+      showToast("Ошибка восстановления: " + String(err), "err");
+    } finally {
+      setBusy(false);
+      await loadConfig(true);
+    }
+  }
+
+  $("exportBackupBtn").addEventListener("click", async () => {
+    setBusy(true);
+    try {
+      const res = await ksuExec(`${ACT} nodes-read`, 15000);
+      const backup = {
+        schema: "netbypass-ksu-backup-v1",
+        exportedAt: new Date().toISOString(),
+        subUrl: state.subUrl || "",
+        subUa: state.subUa || "default",
+        nodes: (res.stdout || "").trim(),
+        bootMode: state.boot || "none",
+        autoNet: state.autoNet ? 1 : 0,
+        watchdog: state.wd ? 1 : 0,
+        voiceUdp: state.voiceUdp ? 1 : 0,
+        wifiPreset: state.wifiPreset || "",
+        mobilePreset: state.mobPreset || "",
+        activePreset: state.preset || "",
+        localProxy: {
+          enabled: state.lpOn ? 1 : 0,
+          addr: state.lpAddr || "127.0.0.1:1080",
+          pkg: state.lpPkg || "",
+          user: state.lpUser || "",
+          pass: state.lpPass || ""
+        }
+      };
+      const jsonStr = JSON.stringify(backup, null, 2);
+      const b64 = toBase64Utf8(jsonStr);
+      const saveRes = await ksuExec(`printf '%s' '${escSh(b64)}' | base64 -d > /sdcard/Download/netbypass_backup.json`, 10000);
+      await copyText(jsonStr).catch(() => {});
+      try {
+        const blob = new Blob([jsonStr], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "netbypass_backup.json";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch {}
+      if (saveRes.errno === 0) {
+        showToast("Сохранено в /sdcard/Download/netbypass_backup.json и буфер", "ok");
+      } else {
+        showToast("JSON скопирован в буфер обмена", "ok");
+      }
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  $("importBackupBtn").addEventListener("click", () => {
+    $("backupFileInput").value = "";
+    $("backupFileInput").click();
+  });
+
+  $("backupFileInput").addEventListener("change", async (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const text = await f.text();
+    await applyBackupData(text);
+  });
+
+  $("importBackupSdBtn").addEventListener("click", async () => {
+    const res = await ksuExec("cat /sdcard/Download/netbypass_backup.json 2>/dev/null", 10000);
+    if (res.errno !== 0 || !res.stdout || !res.stdout.trim()) {
+      showToast("Файл /sdcard/Download/netbypass_backup.json не найден", "err");
+      return;
+    }
+    await applyBackupData(res.stdout);
+  });
+
   $("exportDiagBtn").addEventListener("click", async () => {
     const ok = await copyText(state.diagText || $("out").textContent || "");
     showToast(ok ? "Отчёт скопирован." : "Нет данных отчёта.", ok ? "ok" : "err");

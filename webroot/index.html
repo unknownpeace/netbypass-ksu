@@ -166,6 +166,16 @@
           <label class="field-lbl" for="subUrl">URL подписки (http:// или https://)</label>
           <input id="subUrl" type="url" class="input" placeholder="https://example.com/sub" autocomplete="off" spellcheck="false">
         </div>
+        <div class="field mt-10">
+          <label class="field-lbl" for="subUa">User-Agent для загрузки подписки</label>
+          <select id="subUa" class="select">
+            <option value="default">По умолчанию (Mihomo)</option>
+            <option value="v2rayng">v2rayNG (для XHTTP / Vitu.AI)</option>
+            <option value="happ">Happ (Xray / белые списки)</option>
+            <option value="clashmeta">ClashMetaForAndroid</option>
+            <option value="flclash">FlClash</option>
+          </select>
+        </div>
         <div class="grid-3 mt-10">
           <button id="saveSubBtn" type="button" class="btn btn-primary" data-mutating="1">Сохранить</button>
           <button id="reloadSubBtn" type="button" class="btn" data-mutating="1">Обновить</button>
@@ -343,6 +353,21 @@
       <div id="diagSummary" class="stack mt-10">
         <div class="empty-note">Нажмите «Полная диагностика», чтобы проверить Mihomo, Zapret2, ip rule 5000 и iptables.</div>
       </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Резервная копия</h2>
+          <div class="switch-sub">Подписка, User-Agent, свои ноды, профили Zapret2 и Мост</div>
+        </div>
+      </div>
+      <div class="grid-3">
+        <button id="exportBackupBtn" type="button" class="btn btn-primary" data-mutating="1">Экспорт</button>
+        <button id="importBackupBtn" type="button" class="btn" data-mutating="1">Из файла</button>
+        <button id="importBackupSdBtn" type="button" class="btn btn-ghost" data-mutating="1">Из Download</button>
+      </div>
+      <input id="backupFileInput" type="file" accept=".json,application/json" hidden>
     </section>
 
     <section class="card">

@@ -24,6 +24,7 @@ WIFI_PRESET="general ALT2.txt"
 MOBILE_PRESET="general ALT.txt"
 WATCHDOG=1
 Z2_VOICE_UDP=0
+SUB_UA="default"
 QNUM=200
 FWMARK=0x40000000
 NFQWS_UID=0:0
@@ -163,6 +164,27 @@ case "$1" in
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         rm -f "$SUB_FILE"
         echo "[OK] Подписка удалена"
+        if [ "$ENGINE_MODE" = "running" ] || mh_running; then
+            start_engine
+        fi
+        ;;
+    sub-ua)
+        NEW_UA=$(printf '%s' "${2:-default}" | tr -d '\r\n"' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | head -c 128)
+        [ -n "$NEW_UA" ] || NEW_UA="default"
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        OLD_UA="$SUB_UA"
+        conf_set SUB_UA "$NEW_UA" 1
+        SUB_UA="$NEW_UA"
+        if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
+            conf_set SUB_UA "${OLD_UA:-default}" 1
+            SUB_UA="${OLD_UA:-default}"
+            render_mh_cfg >/dev/null 2>&1 || true
+            echo "[ERR] Ошибка конфигурации при смене User-Agent"
+            tail -n 10 "$MH_LOG"
+            exit 1
+        fi
+        rm -f "$CFG_DIR/cache.db" "$CFG_DIR/proxy_providers"/* 2>/dev/null || true
+        echo "[OK] User-Agent подписки: $SUB_UA"
         if [ "$ENGINE_MODE" = "running" ] || mh_running; then
             start_engine
         fi
@@ -394,6 +416,7 @@ case "$1" in
         echo "MOBILE_PRESET=$MOBILE_PRESET"
         echo "WATCHDOG=$WATCHDOG"
         echo "Z2_VOICE_UDP=$Z2_VOICE_UDP"
+        echo "SUB_UA=$SUB_UA"
         echo "DNS_PORT=$DNS_PORT"
         echo "LOCAL_PROXY_ENABLED=$LOCAL_PROXY_ENABLED"
         echo "LOCAL_PROXY_ADDR=$LOCAL_PROXY_ADDR"

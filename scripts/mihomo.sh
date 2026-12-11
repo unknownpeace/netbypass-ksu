@@ -42,9 +42,18 @@ render_mh_cfg() {
     _lp_pkgs=$(printf '%s' "${LOCAL_PROXY_PKG:-}" | tr ',' ' ')
     _lp_user="${LOCAL_PROXY_USER:-}"
     _lp_pass="${LOCAL_PROXY_PASS:-}"
+    _sub_ua_raw="${SUB_UA:-default}"
+    case "$_sub_ua_raw" in
+        ""|default) _sub_ua_hdr="" ;;
+        v2rayng)    _sub_ua_hdr="v2rayNG/1.10.2" ;;
+        happ)       _sub_ua_hdr="Happ/2.3.0" ;;
+        clashmeta)  _sub_ua_hdr="ClashMetaForAndroid/2.11.5" ;;
+        flclash)    _sub_ua_hdr="FlClash/v0.9.5" ;;
+        *)          _sub_ua_hdr=$(printf '%s' "$_sub_ua_raw" | tr -d '\r\n"' | head -c 128) ;;
+    esac
 
     _dns_port="${DNS_PORT:-10553}"
-    sed -e "s|__SUB_URL__|$ESC_URL|g" -e "s|__DNS_PORT__|$_dns_port|g" "$TPL" | LP_USER="$_lp_user" LP_PASS="$_lp_pass" awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" -v lp_en="$_lp_en" -v lp_host="$_lp_host" -v lp_port="$_lp_port" -v lp_pkgs="$_lp_pkgs" '
+    sed -e "s|__SUB_URL__|$ESC_URL|g" -e "s|__DNS_PORT__|$_dns_port|g" "$TPL" | SUB_UA_HDR="$_sub_ua_hdr" LP_USER="$_lp_user" LP_PASS="$_lp_pass" awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" -v lp_en="$_lp_en" -v lp_host="$_lp_host" -v lp_port="$_lp_port" -v lp_pkgs="$_lp_pkgs" '
     BEGIN { in_prov = 0; in_main = 0; skip_grp = 0 }
     has_sub == 0 && has_nodes == 0 && $0 == "proxy-providers:" {
         in_prov = 1; next
@@ -97,9 +106,14 @@ render_mh_cfg() {
         print
         next
     }
-    has_sub == 1 && lp_en == 1 && $0 == "    interval: 21600" {
+    has_sub == 1 && $0 == "    interval: 21600" {
         print $0
-        print "    proxy: \"🔗 Мост\""
+        if (lp_en == 1) print "    proxy: \"🔗 Мост\""
+        if (ENVIRON["SUB_UA_HDR"] != "") {
+            print "    header:"
+            print "      User-Agent:"
+            print "        - \"" ENVIRON["SUB_UA_HDR"] "\""
+        }
         next
     }
     lp_en == 1 && ($0 == "    format: mrs" || $0 == "    format: yaml") {
