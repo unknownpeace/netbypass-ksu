@@ -429,6 +429,7 @@ function getActionLabel(arg) {
   if (arg === "diag") return "Выполняю полную диагностику...";
   if (arg.startsWith("sub")) return "Сохраняю подписку...";
   if (arg.startsWith("local-proxy")) return "Применяю локальный мост...";
+  if (arg.startsWith("app-filter")) return "Применяю фильтр приложений...";
   if (arg.startsWith("preset") || arg.startsWith("netpreset") || arg.startsWith("voice-udp")) return "Применяю стратегию Zapret2...";
   return `Выполняю: ${arg}...`;
 }
@@ -1271,15 +1272,15 @@ function bindEvents() {
     });
   }
   if ($("applyAfBtn")) {
-    $("applyAfBtn").addEventListener("click", async () => {
+    $("applyAfBtn").addEventListener("click", async (e) => {
       const mode = state.afDraftMode || "off";
       const list = Array.from(state.afDraftSet).join(",");
       if (mode === "include" && !list) {
         showToast("Выберите хотя бы одно приложение", "err");
         return;
       }
-      if ($("sub-apps")) delete $("sub-apps").dataset.dirty;
-      await runAction(`app-filter ${mode} '${escSh(list)}'`, "Применение фильтра приложений...", 60000);
+      const ok = await runAct(`app-filter ${mode} '${escSh(list)}'`, 60000, e.currentTarget, "restarting");
+      if (ok && $("sub-apps")) delete $("sub-apps").dataset.dirty;
     });
   }
 
