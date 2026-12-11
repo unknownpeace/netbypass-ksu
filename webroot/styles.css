@@ -372,7 +372,7 @@ html, body {
 /* Subtabs in Network */
 .subtabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
   padding: 5px;
   background: var(--surface);
@@ -608,3 +608,86 @@ html, body {
   transition: color 0.15s ease, background 0.15s ease;
 }
 .nav-btn.active { color: var(--accent-hi); background: var(--accent-bg); }
+
+/* Per-App Filter */
+.app-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 48vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.app-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.app-row.selected {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+.app-icon, .app-icon-fb {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  object-fit: cover;
+  background: var(--surface);
+}
+.app-icon-fb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--accent-hi);
+  border: 1px solid var(--border);
+}
+.app-meta {
+  flex: 1;
+  min-width: 0;
+}
+.app-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.app-pkg {
+  font-size: 11px;
+  color: var(--sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.app-check {
+  width: 20px;
+  height: 20px;
+  border-radius: 7px;
+  border: 1.5px solid var(--border-hi);
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: transparent;
+  transition: all 0.15s ease;
+}
+.app-row.selected .app-check {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #0b0e14;
+}

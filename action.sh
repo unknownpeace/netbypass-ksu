@@ -279,6 +279,63 @@ case "$1" in
             start_engine
         fi
         ;;
+    app-list)
+        _sys_pkgs=$(pm list packages -s --user 0 2>/dev/null | sed 's/^package://' | tr '\n' ' ')
+        _users=$(pm list users 2>/dev/null | sed -n 's/.*UserInfo{\([0-9][0-9]*\):.*/\1/p')
+        [ -n "$_users" ] || _users="0"
+        for _u in $_users; do
+            pm list packages -U --user "$_u" 2>/dev/null | awk -v u="$_u" -v sys="$_sys_pkgs" '
+                BEGIN {
+                    n = split(sys, sa, " ")
+                    for (i = 1; i <= n; i++) if (sa[i] != "") is_sys[sa[i]] = 1
+                }
+                /^package:/ {
+                    pkg = $1; sub(/^package:/, "", pkg)
+                    uid = $2; sub(/^uid:/, "", uid)
+                    if (pkg != "" && uid ~ /^[0-9]+$/) {
+                        printf "%s|%s|%s|%d\n", u, uid, pkg, (pkg in is_sys ? 1 : 0)
+                    }
+                }
+            '
+        done
+        ;;
+    app-filter)
+        _af_mode="$2"
+        _af_list="${3:-}"
+        case "$_af_mode" in
+            off|exclude|include) ;;
+            *) echo "Usage: $0 app-filter {off|exclude|include} [pkg1,10:pkg2]"; exit 1 ;;
+        esac
+        _af_list=$(printf '%s' "$_af_list" | tr -d '\r\n[:space:]')
+        case "$_af_list" in
+            *[!A-Za-z0-9._,:]*) echo "[ERR] Некорректный список пакетов"; exit 1 ;;
+        esac
+        _af_clean=$(printf '%s' "$_af_list" | awk -F',' '{
+            out = ""
+            for (i = 1; i <= NF; i++) {
+                t = $i
+                if (t == "" || seen[t]) continue
+                if (t ~ /^([0-9]+:)?[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/) {
+                    seen[t] = 1
+                    out = (out == "" ? t : out "," t)
+                }
+            }
+            print out
+        }')
+        if [ "$_af_mode" = "include" ] && [ -z "$_af_clean" ]; then
+            echo "[ERR] Для режима «Только выбранные» выберите хотя бы одно приложение"
+            exit 1
+        fi
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        conf_set APP_FILTER_MODE "$_af_mode" 0
+        conf_set APP_FILTER_LIST "$_af_clean" 1
+        APP_FILTER_MODE="$_af_mode"
+        APP_FILTER_LIST="$_af_clean"
+        echo "[OK] Фильтр приложений: $_af_mode${_af_clean:+ ($_af_clean)}"
+        if [ "$ENGINE_MODE" = "running" ] || mh_running; then
+            start_engine
+        fi
+        ;;
     local-proxy)
         _lp_en="$2"
         _lp_addr="${3:-$LOCAL_PROXY_ADDR}"
@@ -427,6 +484,8 @@ case "$1" in
         echo "LOCAL_PROXY_PKG=$LOCAL_PROXY_PKG"
         echo "LOCAL_PROXY_USER=$LOCAL_PROXY_USER"
         echo "LOCAL_PROXY_PASS=$LOCAL_PROXY_PASS"
+        echo "APP_FILTER_MODE=${APP_FILTER_MODE:-off}"
+        echo "APP_FILTER_LIST=${APP_FILTER_LIST:-}"
         _mp=$(cat "$MH_PID" 2>/dev/null || pidof mihomo || true)
         _zp=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2 || true)
         echo "MH_RSS_KB=$(proc_rss_kb "$_mp")"

@@ -153,6 +153,10 @@
         <span>Мост</span>
         <span id="lpBadge" class="badge badge-muted">Выкл</span>
       </button>
+      <button type="button" class="subtab" data-subtab="apps">
+        <span>Приложения</span>
+        <span id="afBadge" class="badge badge-muted">Выкл</span>
+      </button>
     </div>
 
     <!-- Subtab 1: Nodes & Subscription -->
@@ -323,6 +327,46 @@
           </div>
         </div>
         <button id="saveLpBtn" type="button" class="btn btn-primary btn-block mt-10" data-mutating="1">Применить мост</button>
+      </section>
+    </div>
+
+    <!-- Subtab 4: Per-App Filter -->
+    <div id="sub-apps" class="subpanel">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Фильтр приложений</h2>
+            <div id="afSubLbl" class="switch-sub">Какие приложения идут через MetaTun</div>
+          </div>
+          <span id="afCountBadge" class="badge badge-muted">0</span>
+        </div>
+
+        <div id="afModeSeg" class="seg" role="tablist" aria-label="Режим фильтра">
+          <button type="button" class="seg-btn active" data-af-mode="off">Все</button>
+          <button type="button" class="seg-btn" data-af-mode="exclude">В обход VPN</button>
+          <button type="button" class="seg-btn" data-af-mode="include">Только выбранные</button>
+        </div>
+
+        <div class="row mt-10">
+          <input id="afSearch" type="search" class="input" placeholder="Поиск по названию или пакету..." autocomplete="off" spellcheck="false">
+          <button id="afReloadBtn" type="button" class="btn btn-sm btn-ghost" title="Обновить список">↻</button>
+        </div>
+
+        <div id="afFilterSeg" class="seg seg-sm mt-8" role="tablist" aria-label="Категория приложений">
+          <button type="button" class="seg-btn active" data-af-cat="user">Сторонние</button>
+          <button type="button" class="seg-btn" data-af-cat="work">Work (10)</button>
+          <button type="button" class="seg-btn" data-af-cat="selected">Выбранные</button>
+          <button type="button" class="seg-btn" data-af-cat="all">Все</button>
+        </div>
+
+        <div id="afList" class="app-list mt-10">
+          <div class="hint">Откройте вкладку для загрузки списка приложений...</div>
+        </div>
+
+        <div class="grid-2 mt-12">
+          <button id="afClearBtn" type="button" class="btn btn-ghost" data-mutating="1">Сбросить выбор</button>
+          <button id="applyAfBtn" type="button" class="btn btn-primary" data-mutating="1">Применить</button>
+        </div>
       </section>
     </div>
   </main>

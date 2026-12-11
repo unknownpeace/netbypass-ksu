@@ -28,6 +28,15 @@ const state = {
   lpPkg: "",
   lpUser: "",
   lpPass: "",
+  afMode: "off",
+  afList: "",
+  afDraftMode: "off",
+  afDraftSet: new Set(),
+  afApps: [],
+  afAppsLoaded: false,
+  afAppsLoading: false,
+  afCat: "user",
+  afSearch: "",
   nodesCnt: 0,
   testLog: "",
   diagText: "",
@@ -246,6 +255,8 @@ async function refresh() {
   state.lpPkg = kv.LOCAL_PROXY_PKG || "";
   state.lpUser = kv.LOCAL_PROXY_USER || "";
   state.lpPass = kv.LOCAL_PROXY_PASS || "";
+  state.afMode = ["off", "exclude", "include"].includes(kv.APP_FILTER_MODE) ? kv.APP_FILTER_MODE : "off";
+  state.afList = kv.APP_FILTER_LIST || "";
   state.nodesCnt = parseInt(kv.NODES_CNT || "0", 10);
   state.wd = kv.WATCHDOG !== undefined ? parseInt(kv.WATCHDOG, 10) : 1;
   state.autoNet = kv.AUTO_NET !== undefined ? parseInt(kv.AUTO_NET, 10) : 1;
@@ -321,6 +332,26 @@ async function refresh() {
   if (lpBadge) {
     lpBadge.textContent = state.lpOn ? "Вкл" : "Выкл";
     lpBadge.className = "badge " + (state.lpOn ? "badge-ok" : "badge-muted");
+  }
+  const afArr = state.afList ? state.afList.split(",").map((s) => s.trim()).filter(Boolean) : [];
+  const afBadge = $("afBadge");
+  if (afBadge) {
+    if (state.afMode === "exclude") {
+      afBadge.textContent = "-" + afArr.length;
+      afBadge.className = "badge badge-ok";
+    } else if (state.afMode === "include") {
+      afBadge.textContent = "+" + afArr.length;
+      afBadge.className = "badge badge-ok";
+    } else {
+      afBadge.textContent = "Выкл";
+      afBadge.className = "badge badge-muted";
+    }
+  }
+  const subApps = $("sub-apps");
+  if (subApps && !subApps.dataset.dirty) {
+    state.afDraftMode = state.afMode;
+    state.afDraftSet = new Set(afArr);
+    syncAfControls();
   }
   const lpCard = $("lpCard");
   if (lpCard && !lpCard.dataset.dirty) {
@@ -735,11 +766,218 @@ function switchTab(tab) {
   if (tab === "diagnostics") pollMihomoApi();
 }
 
+
+function syncAfControls() {
+  const modeSeg = $("afModeSeg");
+  if (modeSeg) {
+    modeSeg.querySelectorAll(".seg-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.afMode === state.afDraftMode);
+    });
+  }
+  const cntBadge = $("afCountBadge");
+  if (cntBadge) {
+    cntBadge.textContent = String(state.afDraftSet.size);
+    cntBadge.className = "badge " + (state.afDraftSet.size > 0 ? "badge-ok" : "badge-muted");
+  }
+  const subLbl = $("afSubLbl");
+  if (subLbl) {
+    if (state.afDraftMode === "exclude") subLbl.textContent = "Выбранные пойдут в обход VPN (DIRECT)";
+    else if (state.afDraftMode === "include") subLbl.textContent = "Через VPN пойдут ТОЛЬКО выбранные";
+    else subLbl.textContent = "Весь трафик идёт через MetaTun";
+  }
+  if (state.afAppsLoaded) renderAppList();
+}
+
+function getKsuPmApi() {
+  if (typeof ksu !== "object" || ksu === null) return null;
+  if (ksu.pm && typeof ksu.pm.listPackages === "function" && typeof ksu.pm.getPackagesInfo === "function") {
+    return {
+      list: (t) => ksu.pm.listPackages(t),
+      info: (pkgs) => ksu.pm.getPackagesInfo(pkgs),
+      icon: true
+    };
+  }
+  if (typeof ksu.listPackages === "function" && typeof ksu.getPackagesInfo === "function") {
+    return {
+      list: (t) => {
+        const r = ksu.listPackages(t);
+        return typeof r === "string" ? JSON.parse(r) : r;
+      },
+      info: (pkgs) => {
+        const r = ksu.getPackagesInfo(JSON.stringify(pkgs));
+        return typeof r === "string" ? JSON.parse(r) : r;
+      },
+      icon: true
+    };
+  }
+  return null;
+}
+
+async function loadInstalledApps(force) {
+  if (state.afAppsLoading) return;
+  if (state.afAppsLoaded && !force) { renderAppList(); return; }
+  state.afAppsLoading = true;
+  const box = $("afList");
+  if (box) box.innerHTML = '<div class="hint">Загрузка списка приложений...</div>';
+  try {
+    const map = new Map();
+    const pmApi = getKsuPmApi();
+    if (pmApi) {
+      try {
+        const pkgs = pmApi.list("all") || [];
+        for (let i = 0; i < pkgs.length; i += 100) {
+          const chunk = pkgs.slice(i, i + 100);
+          const infos = pmApi.info(chunk) || [];
+          for (const inf of infos) {
+            if (!inf || !inf.packageName) continue;
+            const pkg = inf.packageName;
+            const uid = Number(inf.uid || 0);
+            const userId = uid >= 100000 ? Math.floor(uid / 100000) : 0;
+            const cur = map.get(pkg) || {
+              pkg,
+              label: inf.appLabel || pkg,
+              isSystem: !!inf.isSystem,
+              users: new Set(),
+              hasIcon: pmApi.icon
+            };
+            if (inf.appLabel && cur.label === pkg) cur.label = inf.appLabel;
+            cur.users.add(userId);
+            map.set(pkg, cur);
+          }
+        }
+      } catch (_) {}
+    }
+
+    const res = await ksuExec(`${ACT} app-list`, 15000);
+    if (res.errno === 0 && res.stdout) {
+      for (const line of res.stdout.split("\n")) {
+        const parts = line.trim().split("|");
+        if (parts.length < 4) continue;
+        const userId = parseInt(parts[0], 10);
+        const pkg = parts[2];
+        const isSys = parts[3] === "1";
+        if (!pkg) continue;
+        const cur = map.get(pkg) || {
+          pkg,
+          label: pkg,
+          isSystem: isSys,
+          users: new Set(),
+          hasIcon: !!pmApi
+        };
+        cur.users.add(Number.isFinite(userId) ? userId : 0);
+        if (isSys) cur.isSystem = true;
+        map.set(pkg, cur);
+      }
+    }
+
+    state.afApps = Array.from(map.values()).sort((a, b) => {
+      const al = a.label.toLowerCase();
+      const bl = b.label.toLowerCase();
+      if (al !== bl) return al < bl ? -1 : 1;
+      return a.pkg < b.pkg ? -1 : 1;
+    });
+    state.afAppsLoaded = true;
+    renderAppList();
+  } catch (err) {
+    if (box) box.innerHTML = `<div class="hint">Ошибка загрузки: ${escHtml(String(err))}</div>`;
+  } finally {
+    state.afAppsLoading = false;
+  }
+}
+
+function renderAppList() {
+  const box = $("afList");
+  if (!box) return;
+  const q = (state.afSearch || "").trim().toLowerCase();
+  const cat = state.afCat || "user";
+  const filtered = state.afApps.filter((app) => {
+    if (cat === "user" && app.isSystem) return false;
+    if (cat === "work" && (!app.users.has(10) || app.isSystem)) return false;
+    if (cat === "selected" && !state.afDraftSet.has(app.pkg)) return false;
+    if (q && !app.label.toLowerCase().includes(q) && !app.pkg.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    box.innerHTML = '<div class="hint">Ничего не найдено</div>';
+    return;
+  }
+
+  const limit = 150;
+  const slice = filtered.slice(0, limit);
+  const frag = document.createDocumentFragment();
+  for (const app of slice) {
+    const row = document.createElement("div");
+    const isSel = state.afDraftSet.has(app.pkg);
+    row.className = "app-row" + (isSel ? " selected" : "");
+    row.dataset.pkg = app.pkg;
+    row.setAttribute("role", "checkbox");
+    row.setAttribute("aria-checked", isSel ? "true" : "false");
+
+    const letter = (app.label || app.pkg).charAt(0).toUpperCase() || "?";
+    if (app.hasIcon) {
+      const img = document.createElement("img");
+      img.className = "app-icon";
+      img.loading = "lazy";
+      img.alt = "";
+      img.src = "ksu://icon/" + encodeURIComponent(app.pkg);
+      img.onerror = () => {
+        const fb = document.createElement("div");
+        fb.className = "app-icon-fb";
+        fb.textContent = letter;
+        img.replaceWith(fb);
+      };
+      row.appendChild(img);
+    } else {
+      const fb = document.createElement("div");
+      fb.className = "app-icon-fb";
+      fb.textContent = letter;
+      row.appendChild(fb);
+    }
+
+    const meta = document.createElement("div");
+    meta.className = "app-meta";
+    const nameEl = document.createElement("div");
+    nameEl.className = "app-name";
+    nameEl.textContent = app.label;
+    if (app.users.has(10)) {
+      const wb = document.createElement("span");
+      wb.className = "badge badge-muted";
+      wb.textContent = "Work";
+      nameEl.appendChild(wb);
+    }
+    const pkgEl = document.createElement("div");
+    pkgEl.className = "app-pkg";
+    pkgEl.textContent = app.pkg;
+    meta.appendChild(nameEl);
+    meta.appendChild(pkgEl);
+
+    const chk = document.createElement("div");
+    chk.className = "app-check";
+    chk.textContent = "✓";
+
+    row.appendChild(meta);
+    row.appendChild(chk);
+    frag.appendChild(row);
+  }
+  box.innerHTML = "";
+  box.appendChild(frag);
+  if (filtered.length > limit) {
+    const more = document.createElement("div");
+    more.className = "hint";
+    more.textContent = `Показаны первые ${limit} из ${filtered.length} — уточните поиск`;
+    box.appendChild(more);
+  }
+}
+
 function switchSubtab(subtab) {
   state.subtab = subtab;
   try { localStorage.setItem("nb_subtab", subtab); } catch (_) {}
   document.querySelectorAll(".subtab").forEach((b) => b.classList.toggle("active", b.dataset.subtab === subtab));
   document.querySelectorAll(".subpanel").forEach((p) => p.classList.toggle("active", p.id === `sub-${subtab}`));
+  if (subtab === "apps" && !state.afAppsLoaded && !state.afAppsLoading) {
+    loadInstalledApps(false);
+  }
 }
 
 function setConsoleView(mode) {
@@ -973,6 +1211,78 @@ function bindEvents() {
     $(id).addEventListener("input", (e) => { e.target.dataset.dirty = "1"; });
   });
 
+  const afModeSeg = $("afModeSeg");
+  if (afModeSeg) {
+    afModeSeg.addEventListener("click", (e) => {
+      const btn = e.target.closest(".seg-btn");
+      if (!btn || !btn.dataset.afMode) return;
+      vib();
+      state.afDraftMode = btn.dataset.afMode;
+      if ($("sub-apps")) $("sub-apps").dataset.dirty = "1";
+      syncAfControls();
+    });
+  }
+  const afFilterSeg = $("afFilterSeg");
+  if (afFilterSeg) {
+    afFilterSeg.addEventListener("click", (e) => {
+      const btn = e.target.closest(".seg-btn");
+      if (!btn || !btn.dataset.afCat) return;
+      vib();
+      state.afCat = btn.dataset.afCat;
+      afFilterSeg.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      renderAppList();
+    });
+  }
+  const afSearch = $("afSearch");
+  if (afSearch) {
+    afSearch.addEventListener("input", () => {
+      state.afSearch = afSearch.value || "";
+      renderAppList();
+    });
+  }
+  if ($("afReloadBtn")) {
+    $("afReloadBtn").addEventListener("click", () => { vib(); loadInstalledApps(true); });
+  }
+  if ($("afList")) {
+    $("afList").addEventListener("click", (e) => {
+      const row = e.target.closest(".app-row");
+      if (!row || !row.dataset.pkg) return;
+      vib();
+      const pkg = row.dataset.pkg;
+      if (state.afDraftSet.has(pkg)) state.afDraftSet.delete(pkg);
+      else state.afDraftSet.add(pkg);
+      if ($("sub-apps")) $("sub-apps").dataset.dirty = "1";
+      const isSel = state.afDraftSet.has(pkg);
+      row.classList.toggle("selected", isSel);
+      row.setAttribute("aria-checked", isSel ? "true" : "false");
+      const cntBadge = $("afCountBadge");
+      if (cntBadge) {
+        cntBadge.textContent = String(state.afDraftSet.size);
+        cntBadge.className = "badge " + (state.afDraftSet.size > 0 ? "badge-ok" : "badge-muted");
+      }
+    });
+  }
+  if ($("afClearBtn")) {
+    $("afClearBtn").addEventListener("click", () => {
+      vib();
+      state.afDraftSet.clear();
+      if ($("sub-apps")) $("sub-apps").dataset.dirty = "1";
+      syncAfControls();
+    });
+  }
+  if ($("applyAfBtn")) {
+    $("applyAfBtn").addEventListener("click", async () => {
+      const mode = state.afDraftMode || "off";
+      const list = Array.from(state.afDraftSet).join(",");
+      if (mode === "include" && !list) {
+        showToast("Выберите хотя бы одно приложение", "err");
+        return;
+      }
+      if ($("sub-apps")) delete $("sub-apps").dataset.dirty;
+      await runAction(`app-filter ${mode} '${escSh(list)}'`, "Применение фильтра приложений...", 60000);
+    });
+  }
+
   $("saveLpBtn").addEventListener("click", async (e) => {
     const en = lpCard.getAttribute("aria-checked") === "true" ? 1 : 0;
     const addr = $("lpAddr").value.trim() || "127.0.0.1:1080";
@@ -1049,7 +1359,7 @@ function bindEvents() {
       showToast("Файл не является корректным JSON", "err");
       return;
     }
-    if (!data || typeof data !== "object" || (!("subUrl" in data) && !("nodes" in data) && !("localProxy" in data))) {
+    if (!data || typeof data !== "object" || (!("subUrl" in data) && !("nodes" in data) && !("localProxy" in data) && !("appFilter" in data))) {
       showToast("Неверный формат резервной копии NetBypass", "err");
       return;
     }
@@ -1081,6 +1391,12 @@ function bindEvents() {
         const pass = String(lp.pass || "");
         steps.push(`local-proxy ${en} '${escSh(addr)}' '${escSh(pkg)}' '${escSh(user)}' '${escSh(pass)}'`);
       }
+      if (data.appFilter && typeof data.appFilter === "object") {
+        const af = data.appFilter;
+        const mode = ["off", "exclude", "include"].includes(af.mode) ? af.mode : "off";
+        const list = String(af.list || "");
+        steps.push(`app-filter ${mode} '${escSh(list)}'`);
+      }
       const logs = [];
       for (const cmd of steps) {
         const r = await ksuExec(`${ACT} ${cmd}`, 60000);
@@ -1092,6 +1408,7 @@ function bindEvents() {
       delete $("customNodesBody").dataset.dirty;
       if ($("lpCard")) delete $("lpCard").dataset.dirty;
       ["lpAddr", "lpPkg", "lpUser", "lpPass"].forEach((id) => $(id) && delete $(id).dataset.dirty);
+      if ($("sub-apps")) delete $("sub-apps").dataset.dirty;
       showToast("Резервная копия восстановлена", "ok");
     } catch (err) {
       showToast("Ошибка восстановления: " + String(err), "err");
@@ -1125,6 +1442,10 @@ function bindEvents() {
           pkg: state.lpPkg || "",
           user: state.lpUser || "",
           pass: state.lpPass || ""
+        },
+        appFilter: {
+          mode: state.afMode || "off",
+          list: state.afList || ""
         }
       };
       const jsonStr = JSON.stringify(backup, null, 2);

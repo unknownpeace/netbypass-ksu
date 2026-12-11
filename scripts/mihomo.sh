@@ -6,6 +6,126 @@ mh_running() {
     pidof mihomo >/dev/null 2>&1
 }
 
+build_tun_filter_yaml() {
+    _af_mode="${APP_FILTER_MODE:-off}"
+    _af_raw=$(printf '%s' "${APP_FILTER_LIST:-}" | tr ',' ' ')
+    _lp_raw=""
+    [ "${LOCAL_PROXY_ENABLED:-0}" = "1" ] && _lp_raw=$(printf '%s' "${LOCAL_PROXY_PKG:-}" | tr ',' ' ')
+
+    case "$_af_mode" in
+        exclude|include) ;;
+        *) _af_mode="off" ;;
+    esac
+    if [ "$_af_mode" = "include" ] && [ -z "$(printf '%s' "$_af_raw" | tr -d '[:space:]')" ]; then
+        _af_mode="off"
+    fi
+
+    if [ "$_af_mode" = "off" ]; then
+        [ -n "$(printf '%s' "$_lp_raw" | tr -d '[:space:]')" ] || return 0
+        printf '%s' "$_lp_raw" | awk '{
+            n = split($0, a, " ")
+            out = ""
+            for (i = 1; i <= n; i++) {
+                if (a[i] != "" && !seen[a[i]]++) {
+                    out = out "    - " a[i] "\n"
+                }
+            }
+            if (out != "") printf "  exclude-package:\n%s", out
+        }'
+        return 0
+    fi
+
+    _has_scoped=0
+    case " $_af_raw " in
+        *:*) _has_scoped=1 ;;
+    esac
+
+    if [ "$_has_scoped" = "0" ]; then
+        awk -v mode="$_af_mode" -v af="$_af_raw" -v lp="$_lp_raw" 'BEGIN {
+            n_lp = split(lp, la, " ")
+            for (i = 1; i <= n_lp; i++) {
+                if (la[i] != "") lp_set[la[i]] = 1
+            }
+            out = ""
+            n_af = split(af, aa, " ")
+            for (i = 1; i <= n_af; i++) {
+                p = aa[i]
+                if (p == "") continue
+                if (mode == "include" && (p in lp_set)) continue
+                if (!seen[p]++) out = out "    - " p "\n"
+            }
+            if (mode == "exclude") {
+                for (i = 1; i <= n_lp; i++) {
+                    p = la[i]
+                    if (p != "" && !seen[p]++) out = out "    - " p "\n"
+                }
+                if (out != "") printf "  exclude-package:\n%s", out
+            } else {
+                if (out != "") printf "  include-package:\n%s", out
+            }
+        }'
+        return 0
+    fi
+
+    # Profile-scoped entries (e.g. 10:com.whatsapp) -> resolve to exact Android UIDs
+    _users=$(pm list users 2>/dev/null | sed -n 's/.*UserInfo{\([0-9][0-9]*\):.*/\1/p')
+    [ -n "$_users" ] || _users="0"
+    _uid_map=$(
+        for _u in $_users; do
+            pm list packages -U --user "$_u" 2>/dev/null | awk -v u="$_u" '/^package:/{
+                p=$1; sub(/^package:/,"",p)
+                id=$2; sub(/^uid:/,"",id)
+                if (p != "" && id ~ /^[0-9]+$/) print u "|" p "|" id
+            }'
+        done
+    )
+    printf '%s
+' "$_uid_map" | awk -F'|' -v mode="$_af_mode" -v af="$_af_raw" -v lp="$_lp_raw" '
+    NF == 3 {
+        u = $1; p = $2; id = $3
+        by_up[u ":" p] = id
+        by_p[p] = (by_p[p] == "" ? id : by_p[p] " " id)
+    }
+    END {
+        n_lp = split(lp, la, " ")
+        for (i = 1; i <= n_lp; i++) {
+            p = la[i]
+            if (p != "" && (p in by_p)) {
+                m = split(by_p[p], uids, " ")
+                for (j = 1; j <= m; j++) lp_uid[uids[j]] = 1
+            }
+        }
+        out = ""
+        n_af = split(af, aa, " ")
+        for (i = 1; i <= n_af; i++) {
+            tok = aa[i]
+            if (tok == "") continue
+            if (index(tok, ":") > 0) {
+                id = (tok in by_up ? by_up[tok] : "")
+                if (id != "" && !(mode == "include" && (id in lp_uid)) && !seen[id]++) {
+                    out = out "    - " id "\n"
+                }
+            } else if (tok in by_p) {
+                m = split(by_p[tok], uids, " ")
+                for (j = 1; j <= m; j++) {
+                    id = uids[j]
+                    if (id != "" && !(mode == "include" && (id in lp_uid)) && !seen[id]++) {
+                        out = out "    - " id "\n"
+                    }
+                }
+            }
+        }
+        if (mode == "exclude") {
+            for (id in lp_uid) {
+                if (!seen[id]++) out = out "    - " id "\n"
+            }
+            if (out != "") printf "  exclude-uid:\n%s", out
+        } else {
+            if (out != "") printf "  include-uid:\n%s", out
+        }
+    }'
+}
+
 render_mh_cfg() {
     [ -f "$TPL" ] || { echo "[ERR] Missing $TPL"; return 1; }
     SUB_URL=""
@@ -52,8 +172,9 @@ render_mh_cfg() {
         *)          _sub_ua_hdr=$(printf '%s' "$_sub_ua_raw" | tr -d '\r\n"' | head -c 128) ;;
     esac
 
+    _tun_filter_yaml=$(build_tun_filter_yaml)
     _dns_port="${DNS_PORT:-10553}"
-    sed -e "s|__SUB_URL__|$ESC_URL|g" -e "s|__DNS_PORT__|$_dns_port|g" "$TPL" | SUB_UA_HDR="$_sub_ua_hdr" LP_USER="$_lp_user" LP_PASS="$_lp_pass" awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" -v lp_en="$_lp_en" -v lp_host="$_lp_host" -v lp_port="$_lp_port" -v lp_pkgs="$_lp_pkgs" '
+    sed -e "s|__SUB_URL__|$ESC_URL|g" -e "s|__DNS_PORT__|$_dns_port|g" "$TPL" | SUB_UA_HDR="$_sub_ua_hdr" LP_USER="$_lp_user" LP_PASS="$_lp_pass" TUN_FILTER_YAML="$_tun_filter_yaml" awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" -v lp_en="$_lp_en" -v lp_host="$_lp_host" -v lp_port="$_lp_port" -v lp_pkgs="$_lp_pkgs" '
     BEGIN { in_prov = 0; in_main = 0; skip_grp = 0 }
     has_sub == 0 && has_nodes == 0 && $0 == "proxy-providers:" {
         in_prov = 1; next
@@ -98,13 +219,10 @@ render_mh_cfg() {
         print "      dialer-proxy: \"🔗 Мост\""
         next
     }
-    lp_en == 1 && lp_pkgs != "" && $0 == "    - tcp://any:53" {
+    $0 == "    - tcp://any:53" {
         print $0
-        print "  exclude-package:"
-        n = split(lp_pkgs, arr, " ")
-        for (i = 1; i <= n; i++) {
-            if (arr[i] != "") print "    - " arr[i]
-        }
+        tf = ENVIRON["TUN_FILTER_YAML"]
+        if (tf != "") printf "%s\n", tf
         next
     }
     lp_en == 1 && $0 == "  proxy-server-nameserver:" {
