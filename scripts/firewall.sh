@@ -14,6 +14,7 @@ FWMARK=0x40000000
 MH_MARK=0x20000000
 TCP_PORTS="80,443"
 UDP_PORTS="443"
+Z2_ENABLED=1
 Z2_VOICE_UDP=0
 DNS_PORT=10553
 [ -f "$CONF" ] && . "$CONF"
@@ -335,8 +336,13 @@ case "$1" in
         if command -v settings >/dev/null 2>&1; then
             [ "$(settings get global tether_offload_disabled 2>/dev/null)" = "1" ] || settings put global tether_offload_disabled 1 >/dev/null 2>&1 || true
         fi
-        ipt_apply_one iptables 4 || exit 1
-        ipt_apply_one ip6tables 6 || true
+        if [ "$Z2_ENABLED" = 1 ]; then
+            ipt_apply_one iptables 4 || exit 1
+            ipt_apply_one ip6tables 6 || true
+        else
+            ipt_clear_one iptables
+            ipt_clear_one ip6tables
+        fi
         dns_guard_start
         ipv6_guard_start
         fwmark_sync
@@ -360,6 +366,10 @@ case "$1" in
         ;;
     tether-ensure)
         tether_ensure
+        ;;
+    z2-stop)
+        ipt_clear_one iptables
+        ipt_clear_one ip6tables
         ;;
     fwmark-sync)
         fwmark_sync

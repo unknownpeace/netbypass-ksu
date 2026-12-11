@@ -23,6 +23,7 @@ AUTO_NET=1
 WIFI_PRESET="general ALT2.txt"
 MOBILE_PRESET="general ALT.txt"
 WATCHDOG=1
+Z2_ENABLED=1
 Z2_VOICE_UDP=0
 SUB_UA="default"
 QNUM=200
@@ -118,7 +119,9 @@ print_status() {
     if mh_running || z2_running; then
         MHP=$(cat "$MH_PID" 2>/dev/null || pidof mihomo || echo "-")
         Z2P=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2 || echo "-")
-        echo "RUNNING (MH=$MHP Z2=$Z2P) | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | WD: $WD_STR | Ver: $MOD_VER"
+        _PR="$ACTIVE_PRESET"
+        [ "$Z2_ENABLED" != 1 ] && _PR="Off"
+        echo "RUNNING (MH=$MHP Z2=$Z2P) | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $_PR | WD: $WD_STR | Ver: $MOD_VER"
     else
         echo "STOPPED | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | WD: $WD_STR | Ver: $MOD_VER"
     fi
@@ -415,6 +418,7 @@ case "$1" in
         echo "WIFI_PRESET=$WIFI_PRESET"
         echo "MOBILE_PRESET=$MOBILE_PRESET"
         echo "WATCHDOG=$WATCHDOG"
+        echo "Z2_ENABLED=$Z2_ENABLED"
         echo "Z2_VOICE_UDP=$Z2_VOICE_UDP"
         echo "SUB_UA=$SUB_UA"
         echo "DNS_PORT=$DNS_PORT"
@@ -516,6 +520,26 @@ case "$1" in
                 fi
                 ;;
             *) echo "Usage: $0 autonet {0|1}"; exit 1 ;;
+        esac
+        ;;
+    z2-enabled)
+        case "$2" in
+            0|1)
+                acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+                conf_set Z2_ENABLED "$2" 0
+                Z2_ENABLED="$2"
+                echo "[OK] Z2_ENABLED=$2"
+                if [ "$ENGINE_MODE" = "running" ] || mh_running || z2_running; then
+                    if [ "$2" = 1 ]; then
+                        start_z2_core && echo "[OK] Zapret2 started ($NET_TYPE: $ACTIVE_PRESET)"
+                    else
+                        kill_proc "$Z2_PID" nfqws2
+                        /system/bin/sh "$FW" z2-stop >/dev/null 2>&1 || true
+                        echo "[OK] Zapret2 stopped"
+                    fi
+                fi
+                ;;
+            *) echo "Usage: $0 z2-enabled {0|1}"; exit 1 ;;
         esac
         ;;
     voice-udp)

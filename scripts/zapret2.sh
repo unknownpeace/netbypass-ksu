@@ -101,6 +101,14 @@ z2_dry_run() {
 }
 
 start_z2_core() {
+    if [ "${Z2_ENABLED:-1}" != 1 ]; then
+        kill_proc "$Z2_PID" nfqws2
+        if ! /system/bin/sh "$FW" start; then
+            echo "[ERR] Firewall setup failed"
+            return 1
+        fi
+        return 0
+    fi
     [ -x "$Z2_BIN" ] || { echo "[ERR] nfqws2 binary missing"; return 1; }
     resolve_preset
     PRESET_PATH="$Z2_DIR/presets/$ACTIVE_PRESET"
@@ -149,6 +157,11 @@ stop_z2() {
 }
 
 reload_z2() {
+    if [ "${Z2_ENABLED:-1}" != 1 ]; then
+        kill_proc "$Z2_PID" nfqws2
+        /system/bin/sh "$FW" z2-stop >/dev/null 2>&1 || true
+        return 0
+    fi
     if ! z2_running && [ "$ENGINE_MODE" != "running" ]; then
         return 0
     fi

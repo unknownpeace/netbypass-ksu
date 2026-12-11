@@ -88,6 +88,7 @@ while true; do
     WATCHDOG=1
     AUTO_NET=1
     ENGINE_MODE=none
+    Z2_ENABLED=1
     LOG_ENABLED=1
     [ -f "$CONF" ] && . "$CONF"
     [ "$WATCHDOG" != 1 ] && [ "$AUTO_NET" != 1 ] && exit 0
@@ -101,7 +102,7 @@ while true; do
         rotate_log "$Z2_LOG" 262144
     fi
 
-    if [ "$AUTO_NET" = 1 ]; then
+    if [ "$AUTO_NET" = 1 ] && [ "$Z2_ENABLED" = 1 ]; then
         wifi_active && CUR="wifi" || CUR="mobile"
         if [ "$CUR" != "$LAST" ]; then
             LAST="$CUR"
@@ -119,7 +120,7 @@ while true; do
         if { ! alive_pid "$MH_PID" mihomo && ! pidof mihomo >/dev/null 2>&1; } || [ ! -d /sys/class/net/MetaTun ]; then
             echo "$(date '+%Y-%m-%d %H:%M:%S'): [WD] mihomo/MetaTun down, restarting..." >> "$LOG"
             /system/bin/sh "$ACT" start --from-wd >> "$LOG" 2>&1
-        elif ! alive_pid "$Z2_PID" nfqws2 && ! pidof nfqws2 >/dev/null 2>&1; then
+        elif [ "$Z2_ENABLED" = 1 ] && ! alive_pid "$Z2_PID" nfqws2 && ! pidof nfqws2 >/dev/null 2>&1; then
             echo "$(date '+%Y-%m-%d %H:%M:%S'): [WD] nfqws2 down, reloading..." >> "$LOG"
             /system/bin/sh "$ACT" reload-z2 --from-wd >> "$LOG" 2>&1
         else

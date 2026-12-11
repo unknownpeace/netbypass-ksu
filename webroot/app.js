@@ -10,6 +10,7 @@ const state = {
   running: false,
   wd: 1,
   autoNet: 1,
+  z2Enabled: 1,
   voiceUdp: 0,
   boot: "none",
   net: "—",
@@ -125,7 +126,7 @@ function setBusy(busy, allowStopTest = false) {
   });
   const stopBtn = $("stopTestBtn");
   if (stopBtn) stopBtn.disabled = !(state.testing || allowStopTest);
-  [$("wdCard"), $("autoNetCard"), $("lpCard"), $("voiceUdpCard")].forEach((el) => {
+  [$("wdCard"), $("autoNetCard"), $("lpCard"), $("z2EnabledCard"), $("voiceUdpCard")].forEach((el) => {
     if (el) el.setAttribute("aria-disabled", busy ? "true" : "false");
   });
   if (!busy) syncActionButtons();
@@ -248,6 +249,7 @@ async function refresh() {
   state.nodesCnt = parseInt(kv.NODES_CNT || "0", 10);
   state.wd = kv.WATCHDOG !== undefined ? parseInt(kv.WATCHDOG, 10) : 1;
   state.autoNet = kv.AUTO_NET !== undefined ? parseInt(kv.AUTO_NET, 10) : 1;
+  state.z2Enabled = kv.Z2_ENABLED !== undefined ? (parseInt(kv.Z2_ENABLED, 10) ? 1 : 0) : 1;
   state.voiceUdp = parseInt(kv.Z2_VOICE_UDP || "0", 10) ? 1 : 0;
   state.wifiPreset = kv.WIFI_PRESET || "";
   state.mobPreset = kv.MOBILE_PRESET || "";
@@ -285,6 +287,8 @@ async function refresh() {
   $("wdLbl").textContent = state.wd ? "Авто-подъём и ip rule 5000 активны" : "Отключён (ручной контроль)";
   $("autoNetCard").setAttribute("aria-checked", state.autoNet ? "true" : "false");
   $("autoNetLbl").textContent = state.autoNet ? "Авто-смена профиля Wi-Fi ↔ LTE" : "Ручной выбор профиля";
+  $("z2EnabledCard").setAttribute("aria-checked", state.z2Enabled ? "true" : "false");
+  $("z2EnabledLbl").textContent = state.z2Enabled ? "Вкл (обход DPI на уровне ядра)" : "Выкл (только Mihomo TUN)";
   $("voiceUdpCard").setAttribute("aria-checked", state.voiceUdp ? "true" : "false");
   $("voiceUdpLbl").textContent = state.voiceUdp ? "Вкл (3478-3481, 5349, 19294-19344, 50000-65535)" : "Выкл (только порт 443)";
 
@@ -891,12 +895,15 @@ function bindEvents() {
 
   const toggleWd = () => { if (!state.busy) runAct(`watchdog ${state.wd ? 0 : 1}`, 20000); };
   const toggleAutoNet = () => { if (!state.busy) runAct(`autonet ${state.autoNet ? 0 : 1}`, 20000); };
+  const toggleZ2 = () => { if (!state.busy) runAct(`z2-enabled ${state.z2Enabled ? 0 : 1}`, 30000); };
   const toggleVoiceUdp = () => { if (!state.busy) runAct(`voice-udp ${state.voiceUdp ? 0 : 1}`, 30000); };
 
   $("wdCard").addEventListener("click", toggleWd);
   $("wdCard").addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleWd(); } });
   $("autoNetCard").addEventListener("click", toggleAutoNet);
   $("autoNetCard").addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleAutoNet(); } });
+  $("z2EnabledCard").addEventListener("click", toggleZ2);
+  $("z2EnabledCard").addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleZ2(); } });
   $("voiceUdpCard").addEventListener("click", toggleVoiceUdp);
   $("voiceUdpCard").addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleVoiceUdp(); } });
 
@@ -1061,6 +1068,7 @@ function bindEvents() {
       if (data.bootMode === "auto" || data.bootMode === "none") steps.push(`boot-mode ${data.bootMode}`);
       if (data.autoNet !== undefined) steps.push(`auto-net ${data.autoNet ? 1 : 0}`);
       if (data.watchdog !== undefined) steps.push(`watchdog ${data.watchdog ? 1 : 0}`);
+      if (data.z2Enabled !== undefined) steps.push(`z2-enabled ${data.z2Enabled ? 1 : 0}`);
       if (data.voiceUdp !== undefined) steps.push(`voice-udp ${data.voiceUdp ? 1 : 0}`);
       if (data.wifiPreset) steps.push(`wifi-preset '${escSh(String(data.wifiPreset))}'`);
       if (data.mobilePreset) steps.push(`mobile-preset '${escSh(String(data.mobilePreset))}'`);
@@ -1106,6 +1114,7 @@ function bindEvents() {
         bootMode: state.boot || "none",
         autoNet: state.autoNet ? 1 : 0,
         watchdog: state.wd ? 1 : 0,
+        z2Enabled: state.z2Enabled ? 1 : 0,
         voiceUdp: state.voiceUdp ? 1 : 0,
         wifiPreset: state.wifiPreset || "",
         mobilePreset: state.mobPreset || "",
