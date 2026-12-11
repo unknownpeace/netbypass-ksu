@@ -37,6 +37,8 @@ const state = {
   afAppsLoading: false,
   afCat: "user",
   afSearch: "",
+  privateDns: "off",
+  nfqOk: true,
   nodesCnt: 0,
   testLog: "",
   diagText: "",
@@ -257,6 +259,8 @@ async function refresh() {
   state.lpPass = kv.LOCAL_PROXY_PASS || "";
   state.afMode = ["off", "exclude", "include"].includes(kv.APP_FILTER_MODE) ? kv.APP_FILTER_MODE : "off";
   state.afList = kv.APP_FILTER_LIST || "";
+  state.privateDns = kv.PRIVATE_DNS || "off";
+  state.nfqOk = kv.NFQUEUE_OK !== "0";
   state.nodesCnt = parseInt(kv.NODES_CNT || "0", 10);
   state.wd = kv.WATCHDOG !== undefined ? parseInt(kv.WATCHDOG, 10) : 1;
   state.autoNet = kv.AUTO_NET !== undefined ? parseInt(kv.AUTO_NET, 10) : 1;
@@ -299,7 +303,22 @@ async function refresh() {
   $("autoNetCard").setAttribute("aria-checked", state.autoNet ? "true" : "false");
   $("autoNetLbl").textContent = state.autoNet ? "Авто-смена профиля Wi-Fi ↔ LTE" : "Ручной выбор профиля";
   $("z2EnabledCard").setAttribute("aria-checked", state.z2Enabled ? "true" : "false");
-  $("z2EnabledLbl").textContent = state.z2Enabled ? "Вкл (обход DPI на уровне ядра)" : "Выкл (только Mihomo TUN)";
+  if ($("z2EnabledLbl")) {
+    if (!state.nfqOk) $("z2EnabledLbl").textContent = "Ядро без xt_NFQUEUE — работает только Mihomo";
+    else $("z2EnabledLbl").textContent = state.z2Enabled ? "Вкл (обход DPI на уровне ядра)" : "Выкл (только Mihomo TUN)";
+  }
+  const pdnsCard = $("pdnsWarnCard");
+  if (pdnsCard) {
+    const hasPdns = state.privateDns && state.privateDns !== "off" && state.privateDns !== "null";
+    pdnsCard.hidden = !hasPdns;
+    if (hasPdns && $("pdnsWarnLbl")) {
+      $("pdnsWarnLbl").textContent = `Режим "${state.privateDns}" может блокировать трафик MetaTun`;
+    }
+  }
+  const obCard = $("onboardCard");
+  if (obCard) {
+    obCard.hidden = !!(state.subUrl || state.nodesCnt > 0);
+  }
   $("voiceUdpCard").setAttribute("aria-checked", state.voiceUdp ? "true" : "false");
   $("voiceUdpLbl").textContent = state.voiceUdp ? "Вкл (3478-3481, 5349, 19294-19344, 50000-65535)" : "Выкл (только порт 443)";
 
@@ -430,6 +449,8 @@ function getActionLabel(arg) {
   if (arg.startsWith("sub")) return "Сохраняю подписку...";
   if (arg.startsWith("local-proxy")) return "Применяю локальный мост...";
   if (arg.startsWith("app-filter")) return "Применяю фильтр приложений...";
+  if (arg === "fix-private-dns") return "Отключаю Частный DNS...";
+  if (arg === "net-reset") return "Сбрасываю правила сети...";
   if (arg.startsWith("preset") || arg.startsWith("netpreset") || arg.startsWith("voice-udp")) return "Применяю стратегию Zapret2...";
   return `Выполняю: ${arg}...`;
 }
@@ -767,6 +788,24 @@ function switchTab(tab) {
   if (tab === "diagnostics") pollMihomoApi();
 }
 
+
+
+function confirmTap(btn, origText) {
+  if (!btn) return true;
+  if (btn.dataset.armed === "1") {
+    clearTimeout(Number(btn.dataset.armTimer || 0));
+    delete btn.dataset.armed;
+    btn.textContent = origText;
+    return true;
+  }
+  btn.dataset.armed = "1";
+  btn.textContent = "Точно?";
+  btn.dataset.armTimer = String(setTimeout(() => {
+    delete btn.dataset.armed;
+    btn.textContent = origText;
+  }, 3000));
+  return false;
+}
 
 function syncAfControls() {
   const modeSeg = $("afModeSeg");
@@ -1160,7 +1199,23 @@ function bindEvents() {
   });
 
   $("subUrl").addEventListener("input", (e) => { e.target.dataset.dirty = "1"; });
+  if ($("fixPdnsBtn")) {
+    $("fixPdnsBtn").addEventListener("click", (e) => runAct("fix-private-dns", 15000, e.currentTarget, "idle"));
+  }
+  if ($("obAddSubBtn")) {
+    $("obAddSubBtn").addEventListener("click", () => { switchTab("network"); switchSubtab("nodes"); });
+  }
+  if ($("obTestDpiBtn")) {
+    $("obTestDpiBtn").addEventListener("click", () => { switchTab("network"); switchSubtab("dpi"); });
+  }
+  if ($("netResetBtn")) {
+    $("netResetBtn").addEventListener("click", (e) => {
+      if (!confirmTap(e.currentTarget, "Сброс сети")) return;
+      runAct("net-reset", 30000, e.currentTarget, "idle");
+    });
+  }
   $("clearSubBtn").addEventListener("click", (e) => {
+    if (!confirmTap(e.currentTarget, "Очистить")) return;
     $("subUrl").value = "";
     delete $("subUrl").dataset.dirty;
     runAct("sub-clear", 60000, e.currentTarget, "restarting");
@@ -1338,7 +1393,7 @@ function bindEvents() {
   });
 
   $("clearNodesBtn").addEventListener("click", async (e) => {
-    if (!confirm("Удалить все пользовательские узлы?")) return;
+    if (!confirmTap(e.currentTarget, "Удалить все")) return;
     const ok = await runAct("nodes-save ''", 60000, e.currentTarget, "restarting");
     if (ok) $("customNodesBody").value = "";
   });

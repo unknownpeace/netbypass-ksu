@@ -81,9 +81,16 @@ start_engine() {
     stop_mh
     stop_z2
 
-    start_z2_core || return 1
+    _z2_ok=1
+    if [ "${Z2_ENABLED:-1}" = "1" ]; then
+        if ! start_z2_core; then
+            _z2_ok=0
+            stop_z2
+            echo "[WARN] Zapret2 недоступен (проверьте xt_NFQUEUE) — запускаю только Mihomo TUN"
+        fi
+    fi
     if ! start_mh_core; then
-        stop_z2
+        [ "$_z2_ok" = "1" ] && stop_z2
         return 1
     fi
 
@@ -159,6 +166,21 @@ case "$1" in
     stop)
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         stop_all
+        ;;
+    fix-private-dns)
+        if settings put global private_dns_mode off 2>/dev/null; then
+            echo "[OK] Частный DNS отключён (off)"
+        else
+            echo "[ERR] Не удалось изменить private_dns_mode"
+            exit 1
+        fi
+        ;;
+    net-reset)
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        stop_all >/dev/null 2>&1 || true
+        /system/bin/sh "$FW" stop >/dev/null 2>&1 || true
+        /system/bin/sh "$FW" tether-stop >/dev/null 2>&1 || true
+        echo "[OK] Сетевые правила и службы полностью сброшены"
         ;;
     status)
         print_status
@@ -486,6 +508,19 @@ case "$1" in
         echo "LOCAL_PROXY_PASS=$LOCAL_PROXY_PASS"
         echo "APP_FILTER_MODE=${APP_FILTER_MODE:-off}"
         echo "APP_FILTER_LIST=${APP_FILTER_LIST:-}"
+        _pdns=$(settings get global private_dns_mode 2>/dev/null | tr -d '\r\n[:space:]')
+        [ -n "$_pdns" ] && [ "$_pdns" != "null" ] || _pdns="off"
+        echo "PRIVATE_DNS=$_pdns"
+        _nfq=0
+        if command -v iptables >/dev/null 2>&1; then
+            iptables -w 2 -t mangle -N NB_NFQ_CHK 2>/dev/null || true
+            if iptables -w 2 -t mangle -A NB_NFQ_CHK -p tcp --dport 1 -j NFQUEUE --queue-num "${QNUM:-200}" --queue-bypass >/dev/null 2>&1; then
+                _nfq=1
+            fi
+            iptables -w 2 -t mangle -F NB_NFQ_CHK 2>/dev/null || true
+            iptables -w 2 -t mangle -X NB_NFQ_CHK 2>/dev/null || true
+        fi
+        echo "NFQUEUE_OK=$_nfq"
         _mp=$(cat "$MH_PID" 2>/dev/null || pidof mihomo || true)
         _zp=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2 || true)
         echo "MH_RSS_KB=$(proc_rss_kb "$_mp")"

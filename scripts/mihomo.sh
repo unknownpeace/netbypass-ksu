@@ -11,6 +11,7 @@ build_tun_filter_yaml() {
     _af_raw=$(printf '%s' "${APP_FILTER_LIST:-}" | tr ',' ' ')
     _lp_raw=""
     [ "${LOCAL_PROXY_ENABLED:-0}" = "1" ] && _lp_raw=$(printf '%s' "${LOCAL_PROXY_PKG:-}" | tr ',' ' ')
+    _cp_raw="com.google.android.captiveportallogin com.android.captiveportallogin"
 
     case "$_af_mode" in
         exclude|include) ;;
@@ -21,8 +22,7 @@ build_tun_filter_yaml() {
     fi
 
     if [ "$_af_mode" = "off" ]; then
-        [ -n "$(printf '%s' "$_lp_raw" | tr -d '[:space:]')" ] || return 0
-        printf '%s' "$_lp_raw" | awk '{
+        printf '%s %s' "$_lp_raw" "$_cp_raw" | awk '{
             n = split($0, a, " ")
             out = ""
             for (i = 1; i <= n; i++) {
@@ -58,6 +58,10 @@ build_tun_filter_yaml() {
                 for (i = 1; i <= n_lp; i++) {
                     p = la[i]
                     if (p != "" && !seen[p]++) out = out "    - " p "\n"
+                }
+                n_cp = split("com.google.android.captiveportallogin com.android.captiveportallogin", ca, " ")
+                for (i = 1; i <= n_cp; i++) {
+                    if (!seen[ca[i]]++) out = out "    - " ca[i] "\n"
                 }
                 if (out != "") printf "  exclude-package:\n%s", out
             } else {

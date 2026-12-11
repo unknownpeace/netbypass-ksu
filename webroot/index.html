@@ -101,6 +101,29 @@
       </div>
     </section>
 
+    <section id="pdnsWarnCard" class="card warn-card" hidden>
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Включён Частный DNS</h2>
+          <div id="pdnsWarnLbl" class="switch-sub">Может ломать интернет и DNS при работе MetaTun</div>
+        </div>
+        <button id="fixPdnsBtn" type="button" class="btn btn-xs btn-primary" data-mutating="1">Отключить</button>
+      </div>
+    </section>
+
+    <section id="onboardCard" class="card" hidden>
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Быстрый старт</h2>
+          <div class="switch-sub">Подписка и ноды не добавлены — сейчас работает только обход DPI (Zapret2)</div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <button id="obAddSubBtn" type="button" class="btn btn-primary">Добавить ноды</button>
+        <button id="obTestDpiBtn" type="button" class="btn">Подобрать DPI</button>
+      </div>
+    </section>
+
     <section class="card">
       <div class="card-head">
         <h2 class="card-title">Автоматика</h2>
@@ -397,9 +420,10 @@
         <h2 class="card-title">Проверка системы</h2>
         <button id="monRefreshBtn" type="button" class="btn btn-xs btn-ghost">Обновить</button>
       </div>
-      <div class="grid-2">
-        <button id="runDiagBtn" type="button" class="btn btn-primary" data-mutating="1">Полная диагностика</button>
-        <button id="exportDiagBtn" type="button" class="btn">Копировать отчёт</button>
+      <div class="grid-3">
+        <button id="runDiagBtn" type="button" class="btn btn-primary" data-mutating="1">Диагностика</button>
+        <button id="exportDiagBtn" type="button" class="btn">Копировать</button>
+        <button id="netResetBtn" type="button" class="btn btn-danger" data-mutating="1">Сброс сети</button>
       </div>
       <div id="diagSummary" class="stack mt-10">
         <div class="empty-note">Нажмите «Полная диагностика», чтобы проверить Mihomo, Zapret2, ip rule 5000 и iptables.</div>
@@ -410,7 +434,7 @@
       <div class="card-head">
         <div>
           <h2 class="card-title">Резервная копия</h2>
-          <div class="switch-sub">Подписка, User-Agent, свои ноды, профили Zapret2 и Мост</div>
+          <div class="switch-sub">Подписка, User-Agent, ноды, профили Zapret2, Мост и Приложения</div>
         </div>
       </div>
       <div class="grid-3">

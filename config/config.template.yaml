@@ -83,6 +83,7 @@ dns:
     - "connectivitycheck.gstatic.com"
     - "connectivitycheck.android.com"
     - "clients3.google.com"
+    - "captive.apple.com"
     - "+.msftconnecttest.com"
     - "+.msftncsi.com"
     - "+.stun.*.*"
