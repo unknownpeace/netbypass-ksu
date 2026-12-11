@@ -119,6 +119,13 @@ wifi_active() {
     return 1
 }
 
+has_tether_iface() {
+    for _ti in /sys/class/net/ap* /sys/class/net/swlan* /sys/class/net/softap* /sys/class/net/rndis* /sys/class/net/ncm* /sys/class/net/usb* /sys/class/net/wlan1 /sys/class/net/wlan2 /sys/class/net/bt-pan; do
+        [ -d "$_ti" ] && return 0
+    done
+    return 1
+}
+
 acquire_lock() {
     mkdir -p "$RUN_DIR"
     chmod 0700 "$RUN_DIR" 2>/dev/null || true

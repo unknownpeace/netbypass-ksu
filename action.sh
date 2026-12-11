@@ -84,6 +84,7 @@ start_engine() {
         return 1
     fi
 
+    /system/bin/sh "$FW" tether-start >/dev/null 2>&1 || true
     conf_set ENGINE_MODE running 0
     ENGINE_MODE=running
     start_wd
@@ -139,6 +140,12 @@ case "$1" in
         acquire_lock || exit 1
         check_from_wd "$@"
         /system/bin/sh "$FW" fwmark-sync
+        ;;
+    tether-ensure)
+        shift
+        acquire_lock || exit 1
+        check_from_wd "$@"
+        /system/bin/sh "$FW" tether-ensure
         ;;
     bench-prep)
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
@@ -317,6 +324,8 @@ case "$1" in
             ip -6 rule show 2>/dev/null | grep -E "5000:" || true
             echo "--- mangle ZAPRET2_POST ---"
             iptables -w 2 -t mangle -L ZAPRET2_POST -v -n 2>/dev/null || true
+            echo "--- nat MH_TETHER_DNS ---"
+            iptables -w 2 -t nat -S MH_TETHER_DNS 2>/dev/null || true
             echo "--- mihomo.log (last 15) ---"
             tail -n 15 "$MH_LOG" 2>/dev/null | sed -E 's|(https?://[^/[:space:]]+/)[^[:space:]]+|\1[REDACTED]|g' || true
             echo "--- zapret2.log (last 15) ---"

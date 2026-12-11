@@ -6,6 +6,7 @@ CONF="$MODDIR/config/zapret2.conf"
 
 IPT_POST="ZAPRET2_POST"
 IPT_PRE="ZAPRET2_PRE"
+IPT_TETHER_DNS="MH_TETHER_DNS"
 IPT_WAIT="-w 5"
 
 QNUM=200
@@ -77,6 +78,125 @@ ipv6_guard_start() {
     ip6tables $IPT_WAIT -A MH_BLOCK6 -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN 2>/dev/null || true
     ip6tables $IPT_WAIT -A MH_BLOCK6 -j REJECT --reject-with icmp6-adm-prohibited 2>/dev/null || ip6tables $IPT_WAIT -A MH_BLOCK6 -j DROP 2>/dev/null || true
     ip6tables $IPT_WAIT -C OUTPUT -j MH_BLOCK6 2>/dev/null || ip6tables $IPT_WAIT -I OUTPUT -j MH_BLOCK6 2>/dev/null || true
+}
+
+dns_guard_stop() {
+    ipt_drop_chain "iptables $IPT_WAIT" INPUT MH_DNS_GUARD
+}
+
+dns_guard_start() {
+    iptables $IPT_WAIT -N MH_DNS_GUARD 2>/dev/null || true
+    iptables $IPT_WAIT -F MH_DNS_GUARD 2>/dev/null || true
+    iptables $IPT_WAIT -A MH_DNS_GUARD -i lo -j RETURN 2>/dev/null || true
+    for iface in ap+ swlan+ softap+ wlan1 wlan2 rndis+ ncm+ usb+ eth+ bt-pan; do
+        iptables $IPT_WAIT -A MH_DNS_GUARD -i "$iface" -p udp --dport "$DNS_PORT" -j RETURN 2>/dev/null || true
+        iptables $IPT_WAIT -A MH_DNS_GUARD -i "$iface" -p tcp --dport "$DNS_PORT" -j RETURN 2>/dev/null || true
+    done
+    iptables $IPT_WAIT -A MH_DNS_GUARD -p udp --dport "$DNS_PORT" -j DROP 2>/dev/null || true
+    iptables $IPT_WAIT -A MH_DNS_GUARD -p tcp --dport "$DNS_PORT" -j DROP 2>/dev/null || true
+    iptables $IPT_WAIT -C INPUT -j MH_DNS_GUARD 2>/dev/null || iptables $IPT_WAIT -I INPUT -j MH_DNS_GUARD 2>/dev/null || true
+}
+
+tether_stop() {
+    ip_rule_del_pref 5100
+    ipt_drop_chain "iptables $IPT_WAIT" FORWARD MH_TETHER
+    ipt_drop_chain "iptables $IPT_WAIT -t nat" POSTROUTING MH_TETHER_NAT
+    ipt_drop_chain "iptables $IPT_WAIT -t nat" PREROUTING "$IPT_TETHER_DNS"
+    if command -v ip6tables >/dev/null 2>&1; then
+        ipt_drop_chain "ip6tables $IPT_WAIT" FORWARD MH_TETHER6
+    fi
+    ipv6_guard_stop
+}
+
+tether_start() {
+    ipv6_guard_start
+    has_tether_iface || return 0
+
+    TUN_TBL=""
+    _n=0
+    while [ "$_n" -lt 16 ]; do
+        TUN_TBL=$(ip route show table all 2>/dev/null | awk '/^default dev MetaTun/ {for(i=1;i<=NF;i++) if($i=="table") {print $(i+1); exit}}')
+        [ -n "$TUN_TBL" ] && break
+        _n=$((_n + 1))
+        sleep 0.5 2>/dev/null || sleep 1
+    done
+    [ -n "$TUN_TBL" ] || TUN_TBL=2022
+
+    ip_rule_del_pref 5100
+    for p in /sys/class/net/*; do
+        [ -e "$p" ] || continue
+        _if="${p##*/}"
+        case "$_if" in
+            ap*|swlan*|softap*|rndis*|ncm*|usb*|eth*|bt-pan|wlan[1-9]*)
+                ip rule add pref 5100 iif "$_if" lookup "$TUN_TBL" 2>/dev/null || true
+                ;;
+        esac
+    done
+    [ -w /proc/sys/net/ipv4/ip_forward ] && echo 1 > /proc/sys/net/ipv4/ip_forward 2>/dev/null || true
+
+    iptables $IPT_WAIT -N MH_TETHER 2>/dev/null || true
+    iptables $IPT_WAIT -F MH_TETHER 2>/dev/null || true
+    iptables $IPT_WAIT -A MH_TETHER -i MetaTun -j ACCEPT 2>/dev/null || true
+    iptables $IPT_WAIT -A MH_TETHER -o MetaTun -j ACCEPT 2>/dev/null || true
+    iptables $IPT_WAIT -C FORWARD -j MH_TETHER 2>/dev/null || iptables $IPT_WAIT -I FORWARD -j MH_TETHER 2>/dev/null || true
+
+    iptables $IPT_WAIT -t nat -N MH_TETHER_NAT 2>/dev/null || true
+    iptables $IPT_WAIT -t nat -F MH_TETHER_NAT 2>/dev/null || true
+    iptables $IPT_WAIT -t nat -A MH_TETHER_NAT -o MetaTun -j MASQUERADE 2>/dev/null || true
+    iptables $IPT_WAIT -t nat -C POSTROUTING -j MH_TETHER_NAT 2>/dev/null || iptables $IPT_WAIT -t nat -I POSTROUTING -j MH_TETHER_NAT 2>/dev/null || true
+
+    T="iptables $IPT_WAIT -t nat"
+    $T -N "$IPT_TETHER_DNS" 2>/dev/null || true
+    $T -F "$IPT_TETHER_DNS" 2>/dev/null || true
+    for iface in ap+ swlan+ softap+ wlan1 wlan2 rndis+ ncm+ usb+ eth+ bt-pan; do
+        $T -A "$IPT_TETHER_DNS" -i "$iface" -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" 2>/dev/null || true
+        $T -A "$IPT_TETHER_DNS" -i "$iface" -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" 2>/dev/null || true
+    done
+    $T -C PREROUTING -j "$IPT_TETHER_DNS" 2>/dev/null || $T -I PREROUTING -j "$IPT_TETHER_DNS" 2>/dev/null || true
+
+    if command -v ip6tables >/dev/null 2>&1; then
+        ip6tables $IPT_WAIT -N MH_TETHER6 2>/dev/null || true
+        ip6tables $IPT_WAIT -F MH_TETHER6 2>/dev/null || true
+        for iface in ap+ swlan+ softap+ wlan1 wlan2 rndis+ ncm+ usb+ eth+ bt-pan; do
+            ip6tables $IPT_WAIT -A MH_TETHER6 -i "$iface" -j REJECT --reject-with icmp6-adm-prohibited 2>/dev/null || ip6tables $IPT_WAIT -A MH_TETHER6 -i "$iface" -j DROP 2>/dev/null || true
+        done
+        ip6tables $IPT_WAIT -C FORWARD -j MH_TETHER6 2>/dev/null || ip6tables $IPT_WAIT -I FORWARD -j MH_TETHER6 2>/dev/null || true
+    fi
+}
+
+tether_ensure() {
+    has_tether_iface || return 0
+    if ! iptables $IPT_WAIT -L MH_TETHER -n >/dev/null 2>&1 \
+        || ! iptables $IPT_WAIT -t nat -C POSTROUTING -j MH_TETHER_NAT 2>/dev/null \
+        || ! iptables $IPT_WAIT -t nat -C PREROUTING -j "$IPT_TETHER_DNS" 2>/dev/null; then
+        tether_start
+        return 0
+    fi
+
+    if ! iptables $IPT_WAIT -L FORWARD -n --line-numbers 2>/dev/null | awk '$1==1 && $2=="MH_TETHER"{ok=1} END{exit !ok}'; then
+        while iptables $IPT_WAIT -D FORWARD -j MH_TETHER 2>/dev/null; do :; done
+        iptables $IPT_WAIT -I FORWARD -j MH_TETHER 2>/dev/null || true
+    fi
+
+    _rules=$(ip rule show 2>/dev/null)
+    TUN_TBL=""
+    for p in /sys/class/net/*; do
+        [ -e "$p" ] || continue
+        _if="${p##*/}"
+        case "$_if" in
+            ap*|swlan*|softap*|rndis*|ncm*|usb*|eth*|bt-pan|wlan[1-9]*)
+                if ! printf '%s\n' "$_rules" | awk -v iface="$_if" '$0 ~ /^5100:/ && $0 !~ /\[detached\]/ {for(i=1;i<=NF;i++) if($i=="iif" && $(i+1)==iface) {ok=1; exit}} END{exit !ok}'; then
+                    if [ -z "$TUN_TBL" ]; then
+                        TUN_TBL=$(ip route show table all 2>/dev/null | awk '/^default dev MetaTun/ {for(i=1;i<=NF;i++) if($i=="table") {print $(i+1); exit}}')
+                        [ -n "$TUN_TBL" ] || TUN_TBL=2022
+                    fi
+                    ip rule del pref 5100 iif "$_if" 2>/dev/null || true
+                    ip rule add pref 5100 iif "$_if" lookup "$TUN_TBL" 2>/dev/null || true
+                    [ -w /proc/sys/net/ipv4/ip_forward ] && echo 1 > /proc/sys/net/ipv4/ip_forward 2>/dev/null || true
+                fi
+                ;;
+        esac
+    done
 }
 
 ipt_bypass_rules() {
@@ -193,23 +313,40 @@ fwmark_sync() {
 
 case "$1" in
     start)
+        if command -v settings >/dev/null 2>&1; then
+            [ "$(settings get global tether_offload_disabled 2>/dev/null)" = "1" ] || settings put global tether_offload_disabled 1 >/dev/null 2>&1 || true
+        fi
         ipt_apply_one iptables 4 || exit 1
         ipt_apply_one ip6tables 6 || true
+        dns_guard_start
         ipv6_guard_start
         fwmark_sync
         ;;
     stop)
         ip_rule_del_pref 5000
         while ip -6 rule del pref 5000 2>/dev/null; do :; done
-        ipv6_guard_stop
+        tether_stop
+        dns_guard_stop
         ipt_clear_one iptables
         ipt_clear_one ip6tables
+        if command -v settings >/dev/null 2>&1; then
+            [ "$(settings get global tether_offload_disabled 2>/dev/null)" = "1" ] && settings put global tether_offload_disabled 0 >/dev/null 2>&1 || true
+        fi
+        ;;
+    tether-start)
+        tether_start
+        ;;
+    tether-stop)
+        tether_stop
+        ;;
+    tether-ensure)
+        tether_ensure
         ;;
     fwmark-sync)
         fwmark_sync
         ;;
     *)
-        echo "Usage: $0 {start|stop|fwmark-sync}"
+        echo "Usage: $0 {start|stop|tether-start|tether-stop|tether-ensure|fwmark-sync}"
         exit 1
         ;;
 esac
