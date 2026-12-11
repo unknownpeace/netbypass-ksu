@@ -214,6 +214,23 @@ ipt_bypass_rules() {
     done
     $_t -A "$_chain" -m mark --mark "$FWMARK/$FWMARK" -j RETURN || return 1
     $_t -A "$_chain" -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN || return 1
+    if [ "$_dir" = "-o" ] && [ "${LOCAL_PROXY_ENABLED:-0}" = "1" ] && [ -n "${LOCAL_PROXY_PKG:-}" ]; then
+        if probe_mangle_rule "${_t%% *}" -m owner --uid-owner 0 -j RETURN; then
+            _lp_oifs="$IFS"; IFS=","
+            for _lp_p in $LOCAL_PROXY_PKG; do
+                IFS="$_lp_oifs"
+                _lp_p=$(printf '%s' "$_lp_p" | tr -d '[:space:]')
+                [ -n "$_lp_p" ] || continue
+                _lp_u=$(awk -v pkg="$_lp_p" '$1 == pkg { print $2; exit }' /data/system/packages.list 2>/dev/null)
+                [ -n "$_lp_u" ] || _lp_u=$(stat -c '%u' "/data/data/$_lp_p" 2>/dev/null || true)
+                case "$_lp_u" in
+                    ''|*[!0-9]*) ;;
+                    *) $_t -A "$_chain" -m owner --uid-owner "$_lp_u" -j RETURN 2>/dev/null || true ;;
+                esac
+            done
+            IFS="$_lp_oifs"
+        fi
+    fi
     return 0
 }
 

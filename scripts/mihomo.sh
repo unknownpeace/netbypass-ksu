@@ -101,6 +101,17 @@ render_mh_cfg() {
         }
         next
     }
+    lp_en == 1 && $0 == "  proxy-server-nameserver:" {
+        in_psn = 1
+        print $0
+        print "    - https://1.1.1.1/dns-query#🔗 Мост"
+        print "    - https://8.8.8.8/dns-query#🔗 Мост"
+        next
+    }
+    in_psn == 1 {
+        if ($0 ~ /^    - /) { next }
+        in_psn = 0
+    }
     lp_en == 1 && index($0, "#disable-qtype-65=true") > 0 {
         gsub(/#disable-qtype-65=true/, "#🔗 Мост\&disable-qtype-65=true")
         print
