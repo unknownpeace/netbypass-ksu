@@ -138,9 +138,9 @@ print_status() {
 net_probe_block() {
     _cb=$(find_curl || true)
     [ -n "$_cb" ] && [ -x "$_cb" ] || { echo "NET_PROBE: NO_CURL | curl не найден"; return 0; }
-    _ru_code=$("$_cb" -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 3 "https://yandex.ru/generate_204" 2>/dev/null || echo "000")
+    _ru_code=$("$_cb" --dns-servers 77.88.8.8 -sS -o /dev/null -w "%{http_code}" --connect-timeout 3 --max-time 4 "https://ya.ru/" 2>/dev/null || true)
     [ -n "$_ru_code" ] || _ru_code="000"
-    _cf_res=$("$_cb" -sS -o /dev/null -w "%{http_code} %{size_download} %{time_total}" --connect-timeout 3 --max-time 5 "https://speed.cloudflare.com/__down?bytes=40960" 2>/dev/null || echo "000 0 0")
+    _cf_res=$("$_cb" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code} %{size_download} %{time_total}" --connect-timeout 3 --max-time 5 "https://speed.cloudflare.com/__down?bytes=40960" 2>/dev/null || true)
     set -- $_cf_res
     _cf_code="${1:-000}"; _cf_sz="${2:-0}"; _cf_t="${3:-0}"
     _ru_ok=0
