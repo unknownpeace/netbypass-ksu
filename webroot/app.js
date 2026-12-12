@@ -699,7 +699,8 @@ async function startBgTest(mode, btnEl) {
   if (btnEl) btnEl.classList.add("loading");
   renderTop3("");
 
-  let args = `${mode === "all" ? "--all" : "--quick"} --auto --targets='${escSh(cats || "none")}' --timeout='${escSh($("testTimeout")?.value || "3")}'`;
+  const effTo = state.net === "Wi-Fi" ? "3" : "5";
+  let args = `${mode === "all" ? "--all" : "--quick"} --auto --targets='${escSh(cats || "none")}' --timeout='${escSh(effTo)}'`;
   if (doms) args += ` --domains '${escSh(doms)}'`;
 
   const res = await ksuExec(`${ACT} test-bg ${args}`);
