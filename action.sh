@@ -144,6 +144,7 @@ print_status() {
 }
 
 net_probe_block() {
+    resolve_preset
     _cb=$(find_curl || true)
     [ -n "$_cb" ] && [ -x "$_cb" ] || { echo "NET_PROBE: NO_CURL | curl не найден"; return 0; }
     _ru_code=$("$_cb" --dns-servers 77.88.8.8 -sS -o /dev/null -w "%{http_code}" --connect-timeout 3 --max-time 4 "https://ya.ru/" 2>/dev/null || true)
@@ -533,8 +534,8 @@ case "$1" in
             [ -n "$_zp" ] && echo "nfqws2 RSS: $(proc_rss_kb "$_zp") kB"
             net_probe_block
             echo "--- ip rule (5000) ---"
-            ip rule show 2>/dev/null | grep -E "^(5000|899[012]):" || true
-            ip -6 rule show 2>/dev/null | grep -E "^(5000|899[012]):" || true
+            ip rule show 2>/dev/null | grep -E "^(5000|5050|5100|899[012]|9003|9010|20900):" || true
+            ip -6 rule show 2>/dev/null | grep -E "^(5000|5050|5100|899[012]|9003|9010|20900):" || true
             echo "--- mangle ZAPRET2_POST ---"
             iptables -w 2 -t mangle -L ZAPRET2_POST -v -n 2>/dev/null || true
             echo "--- nat MH_TETHER_DNS ---"

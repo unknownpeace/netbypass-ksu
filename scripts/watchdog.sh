@@ -55,7 +55,7 @@ while true; do
     _EV=""
     _GOT_EV=0
     if [ "$HAS_MON" = 1 ]; then
-        if IFS= read -r -t 120 _EV <&3; then
+        if IFS= read -r -t 300 _EV <&3; then
             _GOT_EV=1
             # Coalesce burst of netlink events during interface switch
             _NOW=$(_wd_ts)
@@ -75,7 +75,7 @@ while true; do
             escape_cgroup "$_MON_PID"
         fi
     else
-        sleep 60 &
+        sleep 120 &
         _SLP=$!
         wait "$_SLP" 2>/dev/null || true
         _SLP=""
@@ -144,7 +144,7 @@ while true; do
             [ "$_need_sync" = 1 ] && /system/bin/sh "$ACT" fwmark-sync --from-wd >/dev/null 2>&1 || true
             if has_tether_iface; then
                 /system/bin/sh "$ACT" tether-ensure --from-wd >/dev/null 2>&1 || true
-            elif printf '%s\n' "$_rules_now" | grep -q '^5100:'; then
+            elif printf '%s\n' "$_rules_now" | grep -qE '^(5050|5100|20900):'; then
                 /system/bin/sh "$ACT" tether-stop --from-wd >/dev/null 2>&1 || true
             fi
         fi

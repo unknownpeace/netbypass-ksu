@@ -10,7 +10,12 @@ build_tun_filter_yaml() {
     _af_mode="${APP_FILTER_MODE:-off}"
     _af_raw=$(printf '%s' "${APP_FILTER_LIST:-}" | tr ',' ' ')
     _lp_raw=""
-    [ "${LOCAL_PROXY_ENABLED:-0}" = "1" ] && _lp_raw=$(printf '%s' "${LOCAL_PROXY_PKG:-}" | tr ',' ' ')
+    if [ "${LOCAL_PROXY_ENABLED:-0}" = "1" ]; then
+        _lp_raw=$(printf '%s' "${LOCAL_PROXY_PKG:-}" | tr ',' ' ')
+        if [ -z "$(printf '%s' "$_lp_raw" | tr -d '[:space:]')" ] && command -v pm >/dev/null 2>&1; then
+            pm path net.qwdtt.client >/dev/null 2>&1 && _lp_raw="net.qwdtt.client"
+        fi
+    fi
     _cp_raw="com.google.android.captiveportallogin com.android.captiveportallogin"
 
     case "$_af_mode" in
@@ -247,17 +252,15 @@ render_mh_cfg() {
     }
     has_sub == 1 && $0 == "    interval: 21600" {
         print $0
-        if (lp_en == 1) print "    proxy: \"🔗 Мост\""
+        if (lp_en == 1) {
+            print "    proxy: \"🔗 Мост\""
+            print "    exclude-type: \"hysteria|hysteria2|tuic|wireguard|shadowquic\""
+        }
         if (ENVIRON["SUB_UA_HDR"] != "") {
             print "    header:"
             print "      User-Agent:"
             print "        - \"" ENVIRON["SUB_UA_HDR"] "\""
         }
-        next
-    }
-    lp_en == 1 && ($0 == "    format: mrs" || $0 == "    format: yaml") {
-        print $0
-        print "    proxy: \"🔗 Мост\""
         next
     }
     lp_en == 1 && $0 == "proxies:" {
@@ -337,6 +340,16 @@ wait_mh_up() {
 
 start_mh_core() {
     [ -x "$MH_BIN" ] || { echo "[ERR] mihomo binary missing"; return 1; }
+    if [ "${LOCAL_PROXY_ENABLED:-0}" = "1" ]; then
+        _lp_chk_h="${LOCAL_PROXY_ADDR%:*}"
+        _lp_chk_p="${LOCAL_PROXY_ADDR##*:}"
+        if [ "$_lp_chk_h" = "127.0.0.1" ] || [ "$_lp_chk_h" = "localhost" ]; then
+            _bb_chk=$(find_busybox || true)
+            if [ -n "$_bb_chk" ] && ! "$_bb_chk" nc -z -w 1 127.0.0.1 "$_lp_chk_p" >/dev/null 2>&1; then
+                echo "[WARN] Локальный мост (${LOCAL_PROXY_ADDR}) не отвечает — проверьте, запущено ли прокси-приложение"
+            fi
+        fi
+    fi
     rotate_log "$MH_LOG" 262144
     render_mh_cfg || return 1
     echo "Checking Mihomo config..."
@@ -350,15 +363,17 @@ start_mh_core() {
     : > "$MH_LOG"
     chmod 0600 "$MH_LOG" 2>/dev/null || true
     _def_mem="96MiB"
+    _def_gogc="65"
     if [ -r /proc/meminfo ]; then
         _mt_kb=$(awk '/^MemTotal:/{print $2; exit}' /proc/meminfo 2>/dev/null || echo 0)
         if [ "${_mt_kb:-0}" -ge 7500000 ]; then
             _def_mem="144MiB"
+            _def_gogc="100"
         elif [ "${_mt_kb:-0}" -ge 3800000 ]; then
             _def_mem="112MiB"
         fi
     fi
-    GOGC="${MH_GOGC:-65}" GOMEMLIMIT="${MH_MEMLIMIT:-$_def_mem}" nohup "$MH_BIN" -d "$CFG_DIR" -f "$RUNTIME_CFG" >>"$MH_LOG" 2>&1 </dev/null &
+    GOGC="${MH_GOGC:-$_def_gogc}" GOMEMLIMIT="${MH_MEMLIMIT:-$_def_mem}" nohup "$MH_BIN" -d "$CFG_DIR" -f "$RUNTIME_CFG" >>"$MH_LOG" 2>&1 </dev/null &
     _pid=$!
     echo "$_pid" > "$MH_PID"
     escape_cgroup "$_pid"

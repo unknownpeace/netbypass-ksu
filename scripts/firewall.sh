@@ -23,7 +23,11 @@ Z2_VOICE_UDP=0
 Z2_QUIC_BLOCK=0
 DNS_PORT=10553
 [ -f "$CONF" ] && . "$CONF"
-[ "$Z2_VOICE_UDP" = 1 ] && [ "$UDP_PORTS" = "443" ] && UDP_PORTS="443,3478-3481,5349,19294-19344,50000-65535"
+if [ "$Z2_VOICE_UDP" = 1 ] && [ "$UDP_PORTS" = "443" ]; then
+    UDP_PORTS="443,3478-3481,5349,19294-19344,50000-65535"
+elif [ "$Z2_VOICE_UDP" = 0 ] && [ "$UDP_PORTS" = "443,19294-19344,50000-65535" ]; then
+    UDP_PORTS="443"
+fi
 
 NETS4="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 127.0.0.0/8 224.0.0.0/4 255.255.255.255/32"
 NETS6="fc00::/7 fe80::/10 ::1/128 ff00::/8"
@@ -165,9 +169,27 @@ quic_reject_start() {
     quic_reject_one ip6tables 6
 }
 
+tether_add_return_rule() {
+    _if="$1"
+    _rules_cur="${2:-}"
+    _nets=$(ip -4 route show table all dev "$_if" proto kernel scope link 2>/dev/null | awk '$1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\/[0-9]+$/ {if (!seen[$1]++) print $1}')
+    for _net in $_nets; do
+        if [ -n "$_rules_cur" ] && printf '%s\n' "$_rules_cur" | awk -v net="$_net" '$0 ~ /^5050:/ && $0 !~ /\[detached\]/ {for(i=1;i<=NF;i++) if($i=="to" && $(i+1)==net) {ok=1; exit}} END{exit !ok}'; then
+            continue
+        fi
+        ip rule del pref 5050 to "$_net" 2>/dev/null || true
+        ip rule add pref 5050 to "$_net" goto 9010 2>/dev/null \
+            || ip rule add pref 5050 to "$_net" lookup "$_if" 2>/dev/null \
+            || ip rule add pref 5050 to "$_net" lookup local_network 2>/dev/null || true
+    done
+}
+
 tether_stop() {
+    ip_rule_del_pref 5050
     ip_rule_del_pref 5100
+    ip_rule_del_pref 20900
     ipt_drop_chain "iptables $IPT_WAIT" FORWARD MH_TETHER
+    ipt_drop_chain "iptables $IPT_WAIT -t mangle" FORWARD MH_TETHER_MSS
     ipt_drop_chain "iptables $IPT_WAIT -t nat" POSTROUTING MH_TETHER_NAT
     ipt_drop_chain "iptables $IPT_WAIT -t nat" PREROUTING "$IPT_TETHER_DNS"
     if command -v ip6tables >/dev/null 2>&1; then
@@ -189,13 +211,17 @@ tether_start() {
     done
     [ -n "$TUN_TBL" ] || TUN_TBL=2022
 
+    ip_rule_del_pref 5050
     ip_rule_del_pref 5100
+    ip_rule_del_pref 20900
     for p in /sys/class/net/*; do
         [ -e "$p" ] || continue
         _if="${p##*/}"
         case "$_if" in
             ap*|swlan*|softap*|rndis*|ncm*|usb*|eth*|bt-pan|wlan[1-9]*)
                 ip rule add pref 5100 iif "$_if" lookup "$TUN_TBL" 2>/dev/null || true
+                ip rule add pref 20900 iif "$_if" unreachable 2>/dev/null || true
+                tether_add_return_rule "$_if"
                 ;;
         esac
     done
@@ -203,9 +229,23 @@ tether_start() {
 
     iptables $IPT_WAIT -N MH_TETHER 2>/dev/null || true
     iptables $IPT_WAIT -F MH_TETHER 2>/dev/null || true
-    iptables $IPT_WAIT -A MH_TETHER -i MetaTun -j ACCEPT 2>/dev/null || true
-    iptables $IPT_WAIT -A MH_TETHER -o MetaTun -j ACCEPT 2>/dev/null || true
+    for iface in ap+ swlan+ softap+ wlan1 wlan2 rndis+ ncm+ usb+ eth+ bt-pan; do
+        iptables $IPT_WAIT -A MH_TETHER -i "$iface" -o MetaTun -j ACCEPT 2>/dev/null || true
+        iptables $IPT_WAIT -A MH_TETHER -i MetaTun -o "$iface" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null \
+            || iptables $IPT_WAIT -A MH_TETHER -i MetaTun -o "$iface" -j ACCEPT 2>/dev/null || true
+    done
     iptables $IPT_WAIT -C FORWARD -j MH_TETHER 2>/dev/null || iptables $IPT_WAIT -I FORWARD -j MH_TETHER 2>/dev/null || true
+
+    if probe_mangle_rule iptables -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu; then
+        _tm="iptables $IPT_WAIT -t mangle"
+        $_tm -N MH_TETHER_MSS 2>/dev/null || true
+        $_tm -F MH_TETHER_MSS 2>/dev/null || true
+        for iface in ap+ swlan+ softap+ wlan1 wlan2 rndis+ ncm+ usb+ eth+ bt-pan; do
+            $_tm -A MH_TETHER_MSS -i "$iface" -o MetaTun -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || true
+            $_tm -A MH_TETHER_MSS -i MetaTun -o "$iface" -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null || true
+        done
+        $_tm -C FORWARD -j MH_TETHER_MSS 2>/dev/null || $_tm -I FORWARD -j MH_TETHER_MSS 2>/dev/null || true
+    fi
 
     iptables $IPT_WAIT -t nat -N MH_TETHER_NAT 2>/dev/null || true
     iptables $IPT_WAIT -t nat -F MH_TETHER_NAT 2>/dev/null || true
@@ -261,6 +301,11 @@ tether_ensure() {
                     ip rule add pref 5100 iif "$_if" lookup "$TUN_TBL" 2>/dev/null || true
                     [ -w /proc/sys/net/ipv4/ip_forward ] && echo 1 > /proc/sys/net/ipv4/ip_forward 2>/dev/null || true
                 fi
+                if ! printf '%s\n' "$_rules" | awk -v iface="$_if" '$0 ~ /^20900:/ && $0 !~ /\[detached\]/ && $0 ~ /unreachable/ {for(i=1;i<=NF;i++) if($i=="iif" && $(i+1)==iface) {ok=1; exit}} END{exit !ok}'; then
+                    ip rule del pref 20900 iif "$_if" 2>/dev/null || true
+                    ip rule add pref 20900 iif "$_if" unreachable 2>/dev/null || true
+                fi
+                tether_add_return_rule "$_if" "$_rules"
                 ;;
         esac
     done
