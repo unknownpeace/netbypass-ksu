@@ -225,15 +225,23 @@ async function refresh() {
   });
 
   let prePart = "";
+  let customPart = "";
   let testLog = "";
+  const [preAndCustom = "", tl = ""] = afterPre.split("\n===TESTLOG===\n");
+  testLog = (tl || "").trim();
   if (afterPre.startsWith("===TESTLOG===\n")) {
     testLog = afterPre.slice("===TESTLOG===\n".length).trim();
+  } else if (preAndCustom.includes("\n===CUSTOM_PRESETS===\n")) {
+    const [p1 = "", p2 = ""] = preAndCustom.split("\n===CUSTOM_PRESETS===\n");
+    prePart = p1;
+    customPart = p2;
+  } else if (preAndCustom.startsWith("===CUSTOM_PRESETS===\n")) {
+    customPart = preAndCustom.slice("===CUSTOM_PRESETS===\n".length);
   } else {
-    const split = afterPre.split("\n===TESTLOG===\n");
-    prePart = split[0] || "";
-    testLog = (split[1] || "").trim();
+    prePart = preAndCustom;
   }
   const presets = prePart.split("\n").map((s) => s.trim()).filter(Boolean).sort();
+  const customPresets = customPart.split("\n").map((s) => s.trim()).filter(Boolean).sort();
 
   const st = kv.STATUS || "";
   const netM = st.match(/Net:\s*([^|]+)/);
@@ -361,10 +369,10 @@ async function refresh() {
   const afArr = state.afList ? state.afList.split(",").map((s) => s.trim()).filter(Boolean) : [];
   const afBadge = $("afBadge");
   if (afBadge) {
-    if (state.afMode === "exclude") {
+    if (state.afMode === "exclude" && afArr.length > 0) {
       afBadge.textContent = "-" + afArr.length;
       afBadge.className = "badge badge-ok";
-    } else if (state.afMode === "include") {
+    } else if (state.afMode === "include" && afArr.length > 0) {
       afBadge.textContent = "+" + afArr.length;
       afBadge.className = "badge badge-ok";
     } else {
@@ -396,9 +404,10 @@ async function refresh() {
 
   fillSelect("wifiPreset", presets, state.wifiPreset);
   fillSelect("mobPreset", presets, state.mobPreset);
+  renderCustomPresets(customPresets);
 
   if (kv.TEST_STATE === "RUNNING") {
-    renderTop3("");
+    renderTop3(testLog, state.preset);
     if (!state.testing) {
       state.testing = true;
       setBusy(true, true);
@@ -542,101 +551,209 @@ function renderDiagSummary(text) {
     const cls = code === "OK" ? "ok" : (code === "OFFLINE" ? "err" : "warn");
     box.appendChild(mkItem(cls, `Зонд ТСПУ / Белых списков (${code || "—"})`, msg));
   }
+  const dnsLine = lines.find((l) => /^NET_DNS:\s*/.test(l));
+  if (dnsLine) {
+    const raw = dnsLine.replace(/^NET_DNS:\s*/, "");
+    const dohOk = /DOH=200/.test(raw);
+    const sysOk = /SYS=(200|204|301|302)/.test(raw);
+    box.appendChild(mkItem(dohOk || sysOk ? "ok" : "err", "DNS и DoH", raw.replace(/\s*\|\s*/g, " • ")));
+  }
+  const svcLine = lines.find((l) => /^NET_SVC:\s*/.test(l));
+  if (svcLine) {
+    const raw = svcLine.replace(/^NET_SVC:\s*/, "");
+    const allFail = /DC=000/.test(raw) && /YT=000/.test(raw) && /TG=000/.test(raw);
+    const allOk = !/=000/.test(raw);
+    box.appendChild(mkItem(allOk ? "ok" : (allFail ? "err" : "warn"), "Ключевые сервисы (DC / YT / TG)", raw.replace(/\s*\|\s*/g, " • ")));
+  }
+  const engLine = lines.find((l) => /^NET_ENG:\s*/.test(l));
+  if (engLine) {
+    const raw = engLine.replace(/^NET_ENG:\s*/, "");
+    box.appendChild(mkItem("ok", "Активные движки и нода", raw.replace(/\s*\|\s*/g, " • ")));
+  }
 }
 
-function parseTop3(logText) {
+function parseAllTested(logText) {
   if (!logText) return [];
-  const marker = "=== Top 3 ===";
-  const idx = logText.lastIndexOf(marker);
-  if (idx === -1) return [];
-  const lines = logText.slice(idx + marker.length).split("\n").slice(1);
-  const res = [];
-  for (const line of lines) {
-    const m = line.match(/^\s*\[(\d+)\/(\d+)\s*\|\s*(\d+)ms\]\s+(.+?)\s*$/);
-    if (!m) { if (line.trim() === "") continue; break; }
-    const score = parseInt(m[1], 10);
-    if (score > 0) res.push({ score, max: parseInt(m[2], 10), ms: parseInt(m[3], 10), name: m[4] });
-    if (res.length >= 3) break;
+  const byName = new Map();
+  for (const line of logText.split("\n")) {
+    const m = line.match(/^\[(\d+)\/(\d+)\]\s+\[(\d+)\/(\d+)\s*\|\s*(\d+)ms\]\s+(.+?)\s*\|\s*(.+?)\s*$/);
+    if (!m) continue;
+    const score = parseInt(m[3], 10);
+    const max = parseInt(m[4], 10);
+    const ms = parseInt(m[5], 10);
+    const tokens = m[6].trim().split(/\s+/).filter(Boolean);
+    const name = m[7].trim();
+    byName.set(name, { score, max, ms, tokens, name });
   }
-  return res;
+  return Array.from(byName.values()).sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.ms - b.ms;
+  });
 }
 
-function parsePresetDetails(logText) {
-  const map = {};
-  if (!logText) return map;
-  for (const line of logText.split("\n")) {
-    const m = line.match(/^\[\d+\/\d+\]\s+\[\d+\/\d+\s*\|\s*\d+ms\]\s+(.+?)\s*\|\s*(.+?)\s*$/);
-    if (m) map[m[2].trim()] = m[1].trim().split(/\s+/);
+async function copyPresetBody(name) {
+  const res = await ksuExec(`${ACT} preset-read '${escSh(name)}'`, 8000);
+  const txt = (res.errno === 0 && res.stdout) ? res.stdout.trim() : name;
+  const ok = await copyText(txt);
+  showToast(ok ? `Стратегия ${name} скопирована.` : "Не удалось скопировать.", ok ? "ok" : "err");
+}
+
+function buildTestedCard(it, rank, activePreset) {
+  const label = `#${rank}: ${it.name} (${it.score}/${it.max} • ${(it.ms / 1000).toFixed(1)}s)`;
+  const card = document.createElement("div");
+  card.className = "top3-card";
+
+  const row = document.createElement("div");
+  row.className = "top3-row";
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "btn btn-sm top3-apply" + (it.name === activePreset ? " btn-ok" : "");
+  btn.setAttribute("data-mutating", "1");
+  btn.textContent = label;
+  btn.title = label;
+  btn.disabled = state.busy;
+  btn.onclick = () => runAct(`preset '${escSh(it.name)}'`, 45000, btn, "restarting");
+
+  const copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.className = "btn btn-xs btn-ghost";
+  copyBtn.textContent = "Копировать";
+  copyBtn.onclick = () => copyPresetBody(it.name);
+
+  row.appendChild(btn);
+  row.appendChild(copyBtn);
+  card.appendChild(row);
+
+  if (it.tokens?.length) {
+    const det = document.createElement("details");
+    det.className = "mt-8";
+    const sum = document.createElement("summary");
+    sum.className = "field-lbl";
+    sum.textContent = "Детали по доменам";
+    det.appendChild(sum);
+
+    const tags = document.createElement("div");
+    tags.className = "top3-tags";
+    it.tokens.forEach((tok) => {
+      const eq = tok.lastIndexOf("=");
+      if (eq === -1) return;
+      const span = document.createElement("span");
+      const ok = tok.slice(eq + 1) === "OK";
+      span.className = "top3-tag " + (ok ? "ok" : "fail");
+      span.textContent = `${tok.slice(0, eq)}: ${ok ? "OK" : "FAIL"}`;
+      tags.appendChild(span);
+    });
+    det.appendChild(tags);
+    card.appendChild(det);
   }
-  return map;
+  return card;
 }
 
 function renderTop3(logText, activePreset = "") {
   const wrap = $("top3Wrap");
   const list = $("top3List");
+  const allWrap = $("allTestedWrap");
+  const allList = $("allTestedList");
   if (!wrap || !list) return;
-  const hash = `${activePreset}|${logText}`;
+  const hash = `${activePreset}|${state.busy ? 1 : 0}|${logText}`;
   if (hash === lastTop3Hash) return;
   lastTop3Hash = hash;
 
-  const items = parseTop3(logText);
-  const detailsMap = parsePresetDetails(logText);
+  const items = parseAllTested(logText);
   list.textContent = "";
+  if (allList) allList.textContent = "";
   if (!items.length) {
     lastTop3Text = "";
     wrap.hidden = true;
+    if (allWrap) allWrap.hidden = true;
     return;
   }
 
-  $("top3Title").textContent = `Топ-${items.length} (нажмите для применения)`;
-  const copyLines = [`=== Top ${items.length} ===`];
-  const frag = document.createDocumentFragment();
-
-  items.forEach((it, idx) => {
-    const label = `#${idx + 1}: ${it.name} (${it.score}/${it.max} • ${(it.ms / 1000).toFixed(1)}s)`;
-    copyLines.push(label);
-
-    const card = document.createElement("div");
-    card.className = "top3-card";
-
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "btn btn-block btn-sm" + (it.name === activePreset ? " btn-ok" : "");
-    btn.setAttribute("data-mutating", "1");
-    btn.textContent = label;
-    btn.disabled = state.busy;
-    btn.onclick = () => runAct(`preset '${escSh(it.name)}'`, 45000, btn, "restarting");
-    card.appendChild(btn);
-
-    const tokens = detailsMap[it.name];
-    if (tokens?.length) {
-      const det = document.createElement("details");
-      det.className = "mt-8";
-      const sum = document.createElement("summary");
-      sum.className = "field-lbl";
-      sum.textContent = "Детали по доменам";
-      det.appendChild(sum);
-
-      const tags = document.createElement("div");
-      tags.className = "top3-tags";
-      tokens.forEach((tok) => {
-        const eq = tok.lastIndexOf("=");
-        if (eq === -1) return;
-        const span = document.createElement("span");
-        const ok = tok.slice(eq + 1) === "OK";
-        span.className = "top3-tag " + (ok ? "ok" : "fail");
-        span.textContent = `${tok.slice(0, eq)}: ${ok ? "OK" : "FAIL"}`;
-        tags.appendChild(span);
-      });
-      det.appendChild(tags);
-      card.appendChild(det);
-    }
-    frag.appendChild(card);
+  const top3 = items.slice(0, 3);
+  const rest = items.slice(3);
+  $("top3Title").textContent = `Топ-${top3.length} из ${items.length} проверенных`;
+  const copyLines = [`=== Top ${top3.length} ===`];
+  const topFrag = document.createDocumentFragment();
+  top3.forEach((it, idx) => {
+    copyLines.push(`#${idx + 1}: ${it.name} (${it.score}/${it.max} • ${(it.ms / 1000).toFixed(1)}s)`);
+    topFrag.appendChild(buildTestedCard(it, idx + 1, activePreset));
   });
+  list.appendChild(topFrag);
 
-  list.appendChild(frag);
+  if (allWrap && allList) {
+    if (rest.length) {
+      $("allTestedTitle").textContent = `Остальные проверенные (${rest.length})`;
+      const restFrag = document.createDocumentFragment();
+      rest.forEach((it, idx) => {
+        restFrag.appendChild(buildTestedCard(it, idx + 4, activePreset));
+      });
+      allList.appendChild(restFrag);
+      allWrap.hidden = false;
+    } else {
+      allWrap.hidden = true;
+    }
+  }
+
   lastTop3Text = copyLines.join("\n");
   wrap.hidden = false;
+}
+
+
+function renderCustomPresets(customPresets) {
+  const wrap = $("customPresetsWrap");
+  if (!wrap) return;
+  wrap.textContent = "";
+  if (!customPresets || !customPresets.length) {
+    wrap.hidden = true;
+    return;
+  }
+  const hdr = document.createElement("div");
+  hdr.className = "field-lbl";
+  hdr.textContent = `Свои стратегии (${customPresets.length})`;
+  wrap.appendChild(hdr);
+  customPresets.forEach((name) => {
+    const item = document.createElement("div");
+    item.className = "cp-item";
+    const nm = document.createElement("span");
+    nm.className = "cp-item-name";
+    nm.textContent = name;
+    const btns = document.createElement("div");
+    btns.className = "row-gap";
+
+    const ed = document.createElement("button");
+    ed.type = "button";
+    ed.className = "btn btn-xs";
+    ed.textContent = "Изм.";
+    ed.onclick = async () => {
+      const res = await ksuExec(`${ACT} preset-read '${escSh(name)}'`, 8000);
+      openCustomPresetModal(name, res.stdout || "");
+    };
+
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "btn btn-xs btn-danger";
+    del.textContent = "Удал.";
+    del.setAttribute("data-mutating", "1");
+    del.onclick = () => runAct(`preset-delete '${escSh(name)}'`, 15000, del, "idle");
+
+    btns.appendChild(ed);
+    btns.appendChild(del);
+    item.appendChild(nm);
+    item.appendChild(btns);
+    wrap.appendChild(item);
+  });
+  wrap.hidden = false;
+}
+
+function openCustomPresetModal(name = "", body = "") {
+  const modal = $("customPresetModal");
+  if (!modal) return;
+  $("cpName").value = name;
+  $("cpBody").value = body;
+  $("cpValStatus").textContent = "Можно вставить только --filter-... и --lua-desync=..., базовые --lua-init добавятся сами.";
+  $("cpValStatus").className = "hint mt-8";
+  modal.hidden = false;
 }
 
 function scheduleTestPoll() {
@@ -663,6 +780,7 @@ function scheduleTestPoll() {
     setOut(body || "Подбор стратегий...");
 
     if (runState === "RUNNING") {
+      renderTop3(body, state.preset);
       const pm = body.match(/\[(\d+\/\d+)\]\s+\[/g);
       if (pm?.length) {
         const cur = pm[pm.length - 1].replace(/[\[\]\s]/g, "");
@@ -1337,6 +1455,39 @@ function bindEvents() {
   $("updCheckBtn").addEventListener("click", (e) => startBgUpdate("--check", e.currentTarget));
   $("updModBtn").addEventListener("click", (e) => startBgUpdate("--module", e.currentTarget));
   $("updAllBtn").addEventListener("click", (e) => startBgUpdate("", e.currentTarget));
+
+  
+  if ($("openCustomPresetBtn")) {
+    $("openCustomPresetBtn").addEventListener("click", () => openCustomPresetModal());
+  }
+  if ($("cpCloseBtn")) {
+    $("cpCloseBtn").addEventListener("click", () => { $("customPresetModal").hidden = true; });
+  }
+  if ($("cpValidateBtn")) {
+    $("cpValidateBtn").addEventListener("click", async (e) => {
+      const body = ($("cpBody").value || "").trim();
+      if (!body) { showToast("Введите аргументы стратегии.", "err"); return; }
+      const b64 = toBase64Utf8(body + "\n");
+      const btn = e.currentTarget;
+      btn.classList.add("loading");
+      const res = await ksuExec(`${ACT} preset-validate '${escSh(b64)}'`, 15000);
+      btn.classList.remove("loading");
+      const out = (res.stdout + "\n" + res.stderr).trim();
+      $("cpValStatus").textContent = out || (res.errno === 0 ? "OK" : "Ошибка проверки");
+      $("cpValStatus").className = "hint mt-8 " + (res.errno === 0 ? "text-ok" : "text-err");
+    });
+  }
+  if ($("cpSaveBtn")) {
+    $("cpSaveBtn").addEventListener("click", async (e) => {
+      const name = ($("cpName").value || "").trim();
+      const body = ($("cpBody").value || "").trim();
+      if (!name) { showToast("Укажите название файла.", "err"); return; }
+      if (!body) { showToast("Введите аргументы стратегии.", "err"); return; }
+      const b64 = toBase64Utf8(body + "\n");
+      const ok = await runAct(`preset-save '${escSh(name)}' '${escSh(b64)}'`, 20000, e.currentTarget, "idle");
+      if (ok) $("customPresetModal").hidden = true;
+    });
+  }
 
   $("saveNetPresetsBtn").addEventListener("click", (e) => {
     const w = $("wifiPreset").value, m = $("mobPreset").value;

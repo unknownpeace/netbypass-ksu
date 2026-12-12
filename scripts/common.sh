@@ -12,6 +12,7 @@ Z2_LOG="$RUN_DIR/zapret2.log"
 WD_PID="$RUN_DIR/watchdog.pid"
 TEST_PID="$RUN_DIR/test.pid"
 TEST_LOG="$RUN_DIR/test.log"
+CUSTOM_PRESETS_DIR="$RUN_DIR/custom_presets"
 
 LOCK_DIR="$RUN_DIR/action.lock"
 LOCK_HELD=0
@@ -210,4 +211,18 @@ proc_rss_kb() {
     _pid="$1"
     [ -n "$_pid" ] && [ -r "/proc/$_pid/status" ] || { echo 0; return 1; }
     awk '/^VmRSS:/{print $2; exit}' "/proc/$_pid/status" 2>/dev/null || echo 0
+}
+
+find_preset_file() {
+    _p="$1"
+    case "$_p" in ""|*/*|*..*|.*) return 1 ;; esac
+    if [ -f "$CUSTOM_PRESETS_DIR/$_p" ]; then
+        echo "$CUSTOM_PRESETS_DIR/$_p"
+        return 0
+    fi
+    if [ -n "${Z2_DIR:-}" ] && [ -f "$Z2_DIR/presets/$_p" ]; then
+        echo "$Z2_DIR/presets/$_p"
+        return 0
+    fi
+    return 1
 }

@@ -790,3 +790,11 @@ html, body {
 .modal-sheet .app-list {
   max-height: 44vh;
 }
+
+.top3-row { display: flex; gap: 6px; align-items: center; }
+.top3-row .top3-apply { flex: 1 1 auto; text-align: left; justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top3-row .btn-xs { flex: 0 0 auto; }
+.all-tested-scroll { max-height: 320px; overflow-y: auto; padding-right: 2px; }
+.cp-textarea { min-height: 140px; font-family: var(--mono); font-size: 12px; line-height: 1.4; resize: vertical; }
+.cp-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid var(--border); }
+.cp-item-name { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

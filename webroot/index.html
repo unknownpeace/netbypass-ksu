@@ -256,7 +256,11 @@
             <select id="mobPreset" class="select"></select>
           </div>
         </div>
-        <button id="saveNetPresetsBtn" type="button" class="btn btn-primary btn-block mt-10" data-mutating="1">Применить профили</button>
+        <div class="grid-2 mt-10">
+          <button id="saveNetPresetsBtn" type="button" class="btn btn-primary" data-mutating="1">Применить профили</button>
+          <button id="openCustomPresetBtn" type="button" class="btn" data-mutating="1">+ Своя стратегия</button>
+        </div>
+        <div id="customPresetsWrap" class="stack mt-10" hidden></div>
         <div id="voiceUdpCard" class="switch-row mt-10" role="switch" tabindex="0" aria-checked="false" aria-label="Голосовые UDP-порты">
           <div>
             <div class="switch-title">Голосовые UDP-порты (Discord/WebRTC)</div>
@@ -298,10 +302,16 @@
         </div>
         <div id="top3Wrap" hidden>
           <div class="card-head mt-12">
-            <span id="top3Title" class="field-lbl">Топ-3 (нажмите для применения)</span>
+            <span id="top3Title" class="field-lbl">Топ-3 (лучшие из проверенных)</span>
             <button id="copyTop3Btn" type="button" class="btn btn-xs btn-ghost">Копировать</button>
           </div>
           <div id="top3List" class="stack"></div>
+          <div id="allTestedWrap" class="mt-12" hidden>
+            <div class="card-head">
+              <span id="allTestedTitle" class="field-lbl">Остальные проверенные</span>
+            </div>
+            <div id="allTestedList" class="stack all-tested-scroll"></div>
+          </div>
         </div>
       </section>
     </div>
@@ -515,5 +525,27 @@
 </div>
 
 <script src="app.js"></script>
+
+<div id="customPresetModal" class="modal-backdrop" hidden>
+  <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="cpModalTitle">
+    <div class="card-head">
+      <h2 id="cpModalTitle" class="card-title">Своя стратегия Zapret2</h2>
+      <button id="cpCloseBtn" type="button" class="btn btn-xs btn-ghost">Закрыть</button>
+    </div>
+    <div class="field mt-10">
+      <label class="field-lbl" for="cpName">Название файла (.txt)</label>
+      <input id="cpName" type="text" class="input" placeholder="my-discord-custom.txt" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field mt-10">
+      <label class="field-lbl" for="cpBody">Аргументы nfqws2 (--filter-... / --lua-desync=...)</label>
+      <textarea id="cpBody" class="input cp-textarea" rows="7" spellcheck="false" placeholder="--filter-tcp=443&#10;--lua-desync=fake:blob=fake_tls:tcp_ts_up&#10;--lua-desync=multisplit:pos=1,midsld"></textarea>
+    </div>
+    <div id="cpValStatus" class="hint mt-8">Можно вставить только --filter-... и --lua-desync=..., базовые --lua-init добавятся сами.</div>
+    <div class="grid-2 mt-10">
+      <button id="cpValidateBtn" type="button" class="btn" data-mutating="1">Проверить (--dry-run)</button>
+      <button id="cpSaveBtn" type="button" class="btn btn-primary" data-mutating="1">Сохранить</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>

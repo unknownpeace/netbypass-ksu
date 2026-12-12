@@ -156,6 +156,25 @@ net_probe_block() {
     else
         echo "NET_PROBE: PARTIAL | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B, ${_cf_t}s) | Нестандартный ответ сети"
     fi
+
+    _dns_sys=$("$_cb" -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 3 "https://ya.ru/" 2>/dev/null || true)
+    _dns_doh=$("$_cb" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 3 "https://1.1.1.1/cdn-cgi/trace" 2>/dev/null || true)
+    echo "NET_DNS: SYS=${_dns_sys:-000} | YANDEX=${_ru_code} | DOH=${_dns_doh:-000}"
+
+    _dc=$("$_cb" --dns-servers 77.88.8.8 -sS -o /dev/null -w "%{http_code}/%{time_total}s" --connect-timeout 2 --max-time 4 "https://discord.com/api/v10/gateway" 2>/dev/null || echo "000/0s")
+    _yt=$("$_cb" --dns-servers 77.88.8.8 -sS -o /dev/null -w "%{http_code}/%{time_total}s" --connect-timeout 2 --max-time 4 "https://www.youtube.com/generate_204" 2>/dev/null || echo "000/0s")
+    _tg=$("$_cb" --dns-servers 77.88.8.8 -sS -o /dev/null -w "%{http_code}/%{time_total}s" --connect-timeout 2 --max-time 4 "https://api.telegram.org" 2>/dev/null || echo "000/0s")
+    echo "NET_SVC: DC=${_dc} | YT=${_yt} | TG=${_tg}"
+
+    _mh_now="-"
+    if mh_running; then
+        _mh_now=$("$_cb" -sS --max-time 2 "http://127.0.0.1:9090/proxies/%F0%9F%8C%8D%20%D0%9C%D0%B8%D1%80" 2>/dev/null | sed -n 's/.*"now":"\([^"]*\)".*/\1/p' | head -n 1)
+        [ -n "$_mh_now" ] || _mh_now="Active"
+    else
+        _mh_now="Off"
+    fi
+    _z2_st="Off"; z2_running && _z2_st="On"
+    echo "NET_ENG: MH=${_mh_now} | Z2=${_z2_st} (${ACTIVE_PRESET:-?}) | QUIC=${Z2_QUIC_BLOCK:-0} | VOICE=${Z2_VOICE_UDP:-0}"
 }
 
 case "$1" in
@@ -372,6 +391,9 @@ case "$1" in
             echo "[ERR] Для режима «Только выбранные» выберите хотя бы одно приложение"
             exit 1
         fi
+        if [ "$_af_mode" = "exclude" ] && [ -z "$_af_clean" ]; then
+            _af_mode="off"
+        fi
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         conf_set APP_FILTER_MODE "$_af_mode" 0
         conf_set APP_FILTER_LIST "$_af_clean" 1
@@ -484,7 +506,7 @@ case "$1" in
     preset-bench)
         NEW_P="$2"
         case "$NEW_P" in ""|*/*|*..*|.*) exit 1 ;; esac
-        [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
+        find_preset_file "$NEW_P" >/dev/null 2>&1 || exit 1
         acquire_lock || exit 1
         if [ -f "$Z2_PID" ]; then
             IFS= read -r _zp < "$Z2_PID" 2>/dev/null
@@ -492,7 +514,7 @@ case "$1" in
             rm -f "$Z2_PID"
         fi
         for _zp in $(pidof nfqws2 2>/dev/null); do kill -9 "$_zp" 2>/dev/null; done
-        PRESET_PATH="$Z2_DIR/presets/$NEW_P"
+        PRESET_PATH=$(find_preset_file "$NEW_P" || true)
         ARGFILE="$RUN_DIR/nfqws2.args"
         z2_prep_args "$PRESET_PATH" "$ARGFILE" || exit 1
         OUT_TARGET="/dev/null"
@@ -557,23 +579,34 @@ case "$1" in
             echo "TEST_STATE=IDLE"
         fi
         echo "===PRESETS==="
-        for _pf in "$Z2_DIR/presets"/*.txt; do
-            [ -f "$_pf" ] && echo "${_pf##*/}"
-        done
+        {
+            [ -d "$CUSTOM_PRESETS_DIR" ] && for _pf in "$CUSTOM_PRESETS_DIR"/*.txt; do
+                [ -f "$_pf" ] && echo "${_pf##*/}"
+            done
+            for _pf in "$Z2_DIR/presets"/*.txt; do
+                [ -f "$_pf" ] && echo "${_pf##*/}"
+            done
+        } | sort -u
+        echo "===CUSTOM_PRESETS==="
+        if [ -d "$CUSTOM_PRESETS_DIR" ]; then
+            for _pf in "$CUSTOM_PRESETS_DIR"/*.txt; do
+                [ -f "$_pf" ] && echo "${_pf##*/}"
+            done
+        fi
         echo "===TESTLOG==="
         tail -n 90 "$TEST_LOG" 2>/dev/null || true
         ;;
     preset-quiet)
         NEW_P="$2"
         case "$NEW_P" in ""|*/*|*..*|.*) exit 1 ;; esac
-        [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
+        find_preset_file "$NEW_P" >/dev/null 2>&1 || exit 1
         acquire_lock || exit 1
         conf_set ACTIVE_PRESET "$NEW_P" 1
         ;;
     preset)
         NEW_P="$2"
         case "$NEW_P" in ""|*/*|*..*|.*) echo "Usage: $0 preset <name.txt>"; exit 1 ;; esac
-        [ -f "$Z2_DIR/presets/$NEW_P" ] || { echo "[ERR] Preset not found: $NEW_P"; exit 1; }
+        find_preset_file "$NEW_P" >/dev/null 2>&1 || { echo "[ERR] Preset not found: $NEW_P"; exit 1; }
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         conf_set ACTIVE_PRESET "$NEW_P" 1
         if [ "$AUTO_NET" = 1 ]; then
@@ -592,7 +625,7 @@ case "$1" in
     netpreset-quiet)
         TARGET="$2"; NEW_P="$3"
         case "$NEW_P" in ""|*/*|*..*|.*) exit 1 ;; esac
-        [ -f "$Z2_DIR/presets/$NEW_P" ] || exit 1
+        find_preset_file "$NEW_P" >/dev/null 2>&1 || exit 1
         acquire_lock || exit 1
         case "$TARGET" in
             wifi)   conf_set WIFI_PRESET "$NEW_P" 1 ;;
@@ -603,7 +636,7 @@ case "$1" in
     netpreset)
         TARGET="$2"; NEW_P="$3"
         case "$NEW_P" in ""|*/*|*..*|.*) echo "Usage: $0 netpreset {wifi|mobile} <name.txt>"; exit 1 ;; esac
-        [ -f "$Z2_DIR/presets/$NEW_P" ] || { echo "[ERR] Preset not found: $NEW_P"; exit 1; }
+        find_preset_file "$NEW_P" >/dev/null 2>&1 || { echo "[ERR] Preset not found: $NEW_P"; exit 1; }
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         case "$TARGET" in
             wifi)   conf_set WIFI_PRESET "$NEW_P" 1; WIFI_PRESET="$NEW_P"; echo "[OK] Wi-Fi preset: $NEW_P" ;;
@@ -616,8 +649,8 @@ case "$1" in
         W_P="$2"; M_P="$3"
         case "$W_P" in ""|*/*|*..*|.*) echo "Usage: $0 netpreset-both <wifi.txt> <mobile.txt>"; exit 1 ;; esac
         case "$M_P" in ""|*/*|*..*|.*) echo "Usage: $0 netpreset-both <wifi.txt> <mobile.txt>"; exit 1 ;; esac
-        [ -f "$Z2_DIR/presets/$W_P" ] || { echo "[ERR] Wi-Fi preset not found: $W_P"; exit 1; }
-        [ -f "$Z2_DIR/presets/$M_P" ] || { echo "[ERR] Mobile preset not found: $M_P"; exit 1; }
+        find_preset_file "$W_P" >/dev/null 2>&1 || { echo "[ERR] Wi-Fi preset not found: $W_P"; exit 1; }
+        find_preset_file "$M_P" >/dev/null 2>&1 || { echo "[ERR] Mobile preset not found: $M_P"; exit 1; }
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         conf_set WIFI_PRESET "$W_P" 1
         conf_set MOBILE_PRESET "$M_P" 1
@@ -625,6 +658,108 @@ case "$1" in
         MOBILE_PRESET="$M_P"
         echo "[OK] Wi-Fi: $W_P | Mobile: $M_P"
         reload_z2
+        ;;
+    preset-read)
+        _pn="$2"
+        _pf=$(find_preset_file "$_pn" || true)
+        [ -n "$_pf" ] && [ -f "$_pf" ] || { echo "[ERR] Preset not found: $_pn"; exit 1; }
+        cat "$_pf"
+        ;;
+    preset-validate)
+        _b64="$2"
+        [ -n "$_b64" ] || { echo "[ERR] Пустой текст стратегии"; exit 1; }
+        _tmp_p="$RUN_DIR/custom_val.$$.txt"
+        _tmp_a="$RUN_DIR/custom_val.$$.args"
+        _tmp_l="$RUN_DIR/custom_val.$$.log"
+        printf '%s' "$_b64" | base64 -d > "$_tmp_p" 2>/dev/null || { rm -f "$_tmp_p"; echo "[ERR] Ошибка декодирования Base64"; exit 1; }
+        if ! grep -q -- '--lua-init=' "$_tmp_p" 2>/dev/null; then
+            _body=$(cat "$_tmp_p")
+            {
+                echo "--lua-init=@lua/zapret-lib.lua"
+                echo "--lua-init=@lua/zapret-antidpi.lua"
+                echo "--lua-init=@lua/zapret-auto.lua"
+                echo "--lua-init=@lua/custom_funcs.lua"
+                echo "--lua-init=@lua/custom_diag.lua"
+                echo "--lua-init=@lua/zapret-multishake.lua"
+                echo "--ctrack-disable=0"
+                echo "--ipcache-lifetime=8400"
+                echo "--ipcache-hostname=1"
+                echo "--blob=fake_tls:@bin/fake_tls_1.bin"
+                echo "--blob=fake_quic:@bin/fake_quic.bin"
+                echo "--blob=tls_google:@bin/tls_clienthello_www_google_com.bin"
+                echo "--blob=quic_google:@bin/quic_initial_www_google_com.bin"
+                printf '%s\n' "$_body"
+            } > "$_tmp_p"
+        fi
+        if z2_dry_run "$_tmp_p" "$_tmp_a" "$_tmp_l"; then
+            rm -f "$_tmp_p" "$_tmp_a" "$_tmp_l"
+            echo "[OK] Синтаксис стратегии корректен (--dry-run)"
+        else
+            _rc=$?
+            echo "[ERR] Ошибка синтаксиса (код $_rc):"
+            tail -n 6 "$_tmp_l" 2>/dev/null || true
+            rm -f "$_tmp_p" "$_tmp_a" "$_tmp_l"
+            exit 1
+        fi
+        ;;
+    preset-save)
+        _pn="$2"; _b64="$3"
+        _pn=$(printf '%s' "$_pn" | tr -cd 'a-zA-Z0-9._ -' | sed 's/^[. ]*//; s/[. ]*$//')
+        case "$_pn" in
+            "") echo "[ERR] Укажите имя стратегии"; exit 1 ;;
+            *.txt) ;;
+            *) _pn="${_pn}.txt" ;;
+        esac
+        case "$_pn" in *..*|*/*) echo "[ERR] Недопустимое имя файла"; exit 1 ;; esac
+        [ -n "$_b64" ] || { echo "[ERR] Пустой текст стратегии"; exit 1; }
+        mkdir -p "$CUSTOM_PRESETS_DIR"
+        _tmp_p="$RUN_DIR/custom_save.$$.txt"
+        _tmp_a="$RUN_DIR/custom_save.$$.args"
+        _tmp_l="$RUN_DIR/custom_save.$$.log"
+        printf '%s' "$_b64" | base64 -d > "$_tmp_p" 2>/dev/null || { rm -f "$_tmp_p"; echo "[ERR] Ошибка декодирования Base64"; exit 1; }
+        if ! grep -q -- '--lua-init=' "$_tmp_p" 2>/dev/null; then
+            _body=$(cat "$_tmp_p")
+            {
+                echo "# Custom NetBypass Preset: $_pn"
+                echo "--lua-init=@lua/zapret-lib.lua"
+                echo "--lua-init=@lua/zapret-antidpi.lua"
+                echo "--lua-init=@lua/zapret-auto.lua"
+                echo "--lua-init=@lua/custom_funcs.lua"
+                echo "--lua-init=@lua/custom_diag.lua"
+                echo "--lua-init=@lua/zapret-multishake.lua"
+                echo "--ctrack-disable=0"
+                echo "--ipcache-lifetime=8400"
+                echo "--ipcache-hostname=1"
+                echo "--blob=fake_tls:@bin/fake_tls_1.bin"
+                echo "--blob=fake_quic:@bin/fake_quic.bin"
+                echo "--blob=tls_google:@bin/tls_clienthello_www_google_com.bin"
+                echo "--blob=quic_google:@bin/quic_initial_www_google_com.bin"
+                printf '%s\n' "$_body"
+            } > "$_tmp_p"
+        fi
+        if ! z2_dry_run "$_tmp_p" "$_tmp_a" "$_tmp_l"; then
+            echo "[ERR] Проверка --dry-run не пройдена:"
+            tail -n 6 "$_tmp_l" 2>/dev/null || true
+            rm -f "$_tmp_p" "$_tmp_a" "$_tmp_l"
+            exit 1
+        fi
+        rm -f "$_tmp_a" "$_tmp_l"
+        mv -f "$_tmp_p" "$CUSTOM_PRESETS_DIR/$_pn"
+        chmod 0644 "$CUSTOM_PRESETS_DIR/$_pn" 2>/dev/null || true
+        echo "[OK] Стратегия сохранена: $_pn"
+        ;;
+    preset-delete)
+        _pn="$2"
+        case "$_pn" in ""|*/*|*..*|.*) echo "[ERR] Недопустимое имя"; exit 1 ;; esac
+        [ -f "$CUSTOM_PRESETS_DIR/$_pn" ] || { echo "[ERR] Пользовательская стратегия не найдена: $_pn"; exit 1; }
+        rm -f "$CUSTOM_PRESETS_DIR/$_pn"
+        _fb=$(ls -1 "$Z2_DIR/presets"/*.txt 2>/dev/null | head -n 1)
+        _fb="${_fb##*/}"
+        [ -n "$_fb" ] || _fb="Default.txt"
+        [ "$ACTIVE_PRESET" = "$_pn" ] && conf_set ACTIVE_PRESET "$_fb" 1
+        [ "$WIFI_PRESET" = "$_pn" ] && conf_set WIFI_PRESET "$_fb" 1
+        [ "$MOBILE_PRESET" = "$_pn" ] && conf_set MOBILE_PRESET "$_fb" 1
+        echo "[OK] Удалена стратегия: $_pn"
         ;;
     autonet)
         case "$2" in

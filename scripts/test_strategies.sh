@@ -165,7 +165,10 @@ Default.txt
 
 PRESETS_LIST="$QUICK_LIST"
 if [ "$MODE" = "all" ]; then
-    PRESETS_LIST=$(ls -1 "$Z2_DIR/presets" 2>/dev/null | grep '\.txt$' | sort | while IFS= read -r _pn; do
+    PRESETS_LIST=$({
+        [ -d "$CUSTOM_PRESETS_DIR" ] && ls -1 "$CUSTOM_PRESETS_DIR" 2>/dev/null
+        ls -1 "$Z2_DIR/presets" 2>/dev/null
+    } | grep '\.txt$' | sort -u | while IFS= read -r _pn; do
         case "$_pn" in
             *" (game filter).txt")
                 _base="${_pn% (game filter).txt}.txt"
@@ -181,7 +184,7 @@ OLD_IFS="$IFS"
 IFS='
 '
 for p in $PRESETS_LIST; do
-    [ -n "$p" ] && [ -f "$Z2_DIR/presets/$p" ] && TOTAL=$((TOTAL + 1))
+    [ -n "$p" ] && find_preset_file "$p" >/dev/null 2>&1 && TOTAL=$((TOTAL + 1))
 done
 IFS="$OLD_IFS"
 
@@ -241,7 +244,7 @@ IFS='
 for p in $PRESETS_LIST; do
     IFS="$OLD_IFS"
     [ -n "$p" ] || continue
-    [ -f "$Z2_DIR/presets/$p" ] || continue
+    find_preset_file "$p" >/dev/null 2>&1 || continue
     IDX=$((IDX + 1))
 
     sh "$ACT" preset-bench "$p" >/dev/null 2>&1

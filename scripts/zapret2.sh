@@ -111,7 +111,7 @@ start_z2_core() {
     fi
     [ -x "$Z2_BIN" ] || { echo "[ERR] nfqws2 binary missing"; return 1; }
     resolve_preset
-    PRESET_PATH="$Z2_DIR/presets/$ACTIVE_PRESET"
+    PRESET_PATH=$(find_preset_file "$ACTIVE_PRESET" || true)
     [ -f "$PRESET_PATH" ] || { echo "[ERR] Preset not found: $ACTIVE_PRESET"; return 1; }
 
     ARGFILE="$RUN_DIR/nfqws2.args"
@@ -166,7 +166,7 @@ reload_z2() {
         return 0
     fi
     resolve_preset
-    PRESET_PATH="$Z2_DIR/presets/$ACTIVE_PRESET"
+    PRESET_PATH=$(find_preset_file "$ACTIVE_PRESET" || true)
     [ -f "$PRESET_PATH" ] || { echo "[ERR] Preset not found: $ACTIVE_PRESET"; return 1; }
     if ! z2_dry_run "$PRESET_PATH" "$RUN_DIR/nfqws2.args.next" "$RUN_DIR/dryrun.log"; then
         _rc=$?
