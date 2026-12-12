@@ -324,9 +324,12 @@ render_mh_cfg() {
 wait_mh_up() {
     _mp="$1"
     _w=0
-    while [ "$_w" -lt 10 ]; do
+    while [ "$_w" -lt 60 ]; do
         kill -0 "$_mp" 2>/dev/null || return 1
-        sleep 0.2 2>/dev/null || { sleep 1; break; }
+        if [ -d /sys/class/net/MetaTun ] && ip rule show 2>/dev/null | grep -q '^9010:'; then
+            return 0
+        fi
+        sleep 0.2 2>/dev/null || { sleep 1; _w=$((_w + 4)); }
         _w=$((_w + 1))
     done
     kill -0 "$_mp" 2>/dev/null

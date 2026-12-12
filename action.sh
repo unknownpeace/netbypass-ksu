@@ -95,6 +95,12 @@ start_engine() {
         return 1
     fi
 
+    resolve_preset
+    if [ "${Z2_ENABLED:-1}" != "1" ] || [ "$_z2_ok" != "1" ]; then
+        /system/bin/sh "$FW" start >/dev/null 2>&1 || echo "[WARN] firewall start failed"
+    else
+        /system/bin/sh "$FW" fwmark-sync >/dev/null 2>&1 || echo "[WARN] fwmark-sync failed"
+    fi
     /system/bin/sh "$FW" tether-start >/dev/null 2>&1 || true
     conf_set ENGINE_MODE running 0
     ENGINE_MODE=running
@@ -107,6 +113,8 @@ bench_prep() {
     stop_mh
     if ! z2_running; then
         start_z2_core || return 1
+    else
+        /system/bin/sh "$FW" fwmark-sync >/dev/null 2>&1 || true
     fi
     echo "[OK] Benchmark environment ready (Z2=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2))"
 }
@@ -141,8 +149,9 @@ net_probe_block() {
     _ru_code=$("$_cb" --dns-servers 77.88.8.8 -sS -o /dev/null -w "%{http_code}" --connect-timeout 3 --max-time 4 "https://ya.ru/" 2>/dev/null || true)
     [ -n "$_ru_code" ] || _ru_code="000"
     _cf_res=$("$_cb" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code} %{size_download} %{time_total}" --connect-timeout 3 --max-time 5 "https://speed.cloudflare.com/__down?bytes=40960" 2>/dev/null || true)
-    set -- $_cf_res
-    _cf_code="${1:-000}"; _cf_sz="${2:-0}"; _cf_t="${3:-0}"
+    _cf_code=$(printf '%s' "$_cf_res" | awk '{print ($1!="" ? $1 : "000")}')
+    _cf_sz=$(printf '%s' "$_cf_res" | awk '{print ($2!="" ? $2 : "0")}')
+    _cf_t=$(printf '%s' "$_cf_res" | awk '{print ($3!="" ? $3 : "0")}')
     _ru_ok=0
     case "$_ru_code" in 200|204|301|302) _ru_ok=1 ;; esac
     if [ "$_ru_ok" -eq 0 ] && [ "$_cf_code" = "000" ]; then
@@ -168,7 +177,7 @@ net_probe_block() {
 
     _mh_now="-"
     if mh_running; then
-        _mh_now=$("$_cb" -sS --max-time 2 "http://127.0.0.1:9090/proxies/%F0%9F%8C%8D%20%D0%9C%D0%B8%D1%80" 2>/dev/null | sed -n 's/.*"now":"\([^"]*\)".*/\1/p' | head -n 1)
+        _mh_now=$("$_cb" -sS --max-time 2 "http://127.0.0.1:9090/proxies/%F0%9F%8C%8D%20%D0%9C%D0%B8%D1%80" 2>/dev/null | grep -oE '"now":"[^"]*"' | head -n 1 | sed 's/"now":"//; s/"$//')
         [ -n "$_mh_now" ] || _mh_now="Active"
     else
         _mh_now="Off"
@@ -177,8 +186,60 @@ net_probe_block() {
     echo "NET_ENG: MH=${_mh_now} | Z2=${_z2_st} (${ACTIVE_PRESET:-?}) | QUIC=${Z2_QUIC_BLOCK:-0} | VOICE=${Z2_VOICE_UDP:-0}"
 }
 
+save_custom_preset() {
+    _pn="$1"; _b64="$2"
+    _pn=$(printf '%s' "$_pn" | sed 's/[^a-zA-Z0-9._ -]//g; s/^[. ]*//; s/[. ]*$//')
+    case "$_pn" in
+        "") echo "[ERR] Укажите имя стратегии"; return 1 ;;
+        *.txt) ;;
+        *) _pn="${_pn}.txt" ;;
+    esac
+    case "$_pn" in *..*|*/*) echo "[ERR] Недопустимое имя файла"; return 1 ;; esac
+    [ -n "$_b64" ] || { echo "[ERR] Пустой текст стратегии"; return 1; }
+    mkdir -p "$CUSTOM_PRESETS_DIR"
+    _tmp_p="$RUN_DIR/custom_save.$$.txt"
+    _tmp_a="$RUN_DIR/custom_save.$$.args"
+    _tmp_l="$RUN_DIR/custom_save.$$.log"
+    if ! printf '%s' "$_b64" | base64 -d > "$_tmp_p" 2>/dev/null; then
+        rm -f "$_tmp_p"
+        echo "[ERR] Ошибка декодирования Base64"
+        return 1
+    fi
+    if ! grep -q -- '--lua-init=' "$_tmp_p" 2>/dev/null; then
+        _body=$(cat "$_tmp_p")
+        {
+            echo "# Custom NetBypass Preset: $_pn"
+            echo "--lua-init=@lua/zapret-lib.lua"
+            echo "--lua-init=@lua/zapret-antidpi.lua"
+            echo "--lua-init=@lua/zapret-auto.lua"
+            echo "--lua-init=@lua/custom_funcs.lua"
+            echo "--lua-init=@lua/custom_diag.lua"
+            echo "--lua-init=@lua/zapret-multishake.lua"
+            echo "--ctrack-disable=0"
+            echo "--ipcache-lifetime=8400"
+            echo "--ipcache-hostname=1"
+            echo "--blob=fake_tls:@bin/fake_tls_1.bin"
+            echo "--blob=fake_quic:@bin/fake_quic.bin"
+            echo "--blob=tls_google:@bin/tls_clienthello_www_google_com.bin"
+            echo "--blob=quic_google:@bin/quic_initial_www_google_com.bin"
+            printf '%s\n' "$_body"
+        } > "$_tmp_p"
+    fi
+    if ! z2_dry_run "$_tmp_p" "$_tmp_a" "$_tmp_l"; then
+        echo "[ERR] Проверка --dry-run не пройдена ($_pn):"
+        tail -n 6 "$_tmp_l" 2>/dev/null || true
+        rm -f "$_tmp_p" "$_tmp_a" "$_tmp_l"
+        return 1
+    fi
+    rm -f "$_tmp_a" "$_tmp_l"
+    mv -f "$_tmp_p" "$CUSTOM_PRESETS_DIR/$_pn"
+    chmod 0644 "$CUSTOM_PRESETS_DIR/$_pn" 2>/dev/null || true
+    echo "[OK] Стратегия сохранена: $_pn"
+    return 0
+}
+
 case "$1" in
-    start)
+    start|restart)
         shift
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         check_from_wd "$@"
@@ -472,8 +533,8 @@ case "$1" in
             [ -n "$_zp" ] && echo "nfqws2 RSS: $(proc_rss_kb "$_zp") kB"
             net_probe_block
             echo "--- ip rule (5000) ---"
-            ip rule show 2>/dev/null | grep -E "5000:" || true
-            ip -6 rule show 2>/dev/null | grep -E "5000:" || true
+            ip rule show 2>/dev/null | grep -E "^(5000|899[012]):" || true
+            ip -6 rule show 2>/dev/null | grep -E "^(5000|899[012]):" || true
             echo "--- mangle ZAPRET2_POST ---"
             iptables -w 2 -t mangle -L ZAPRET2_POST -v -n 2>/dev/null || true
             echo "--- nat MH_TETHER_DNS ---"
@@ -703,52 +764,11 @@ case "$1" in
         fi
         ;;
     preset-save)
-        _pn="$2"; _b64="$3"
-        _pn=$(printf '%s' "$_pn" | tr -cd 'a-zA-Z0-9._ -' | sed 's/^[. ]*//; s/[. ]*$//')
-        case "$_pn" in
-            "") echo "[ERR] Укажите имя стратегии"; exit 1 ;;
-            *.txt) ;;
-            *) _pn="${_pn}.txt" ;;
-        esac
-        case "$_pn" in *..*|*/*) echo "[ERR] Недопустимое имя файла"; exit 1 ;; esac
-        [ -n "$_b64" ] || { echo "[ERR] Пустой текст стратегии"; exit 1; }
-        mkdir -p "$CUSTOM_PRESETS_DIR"
-        _tmp_p="$RUN_DIR/custom_save.$$.txt"
-        _tmp_a="$RUN_DIR/custom_save.$$.args"
-        _tmp_l="$RUN_DIR/custom_save.$$.log"
-        printf '%s' "$_b64" | base64 -d > "$_tmp_p" 2>/dev/null || { rm -f "$_tmp_p"; echo "[ERR] Ошибка декодирования Base64"; exit 1; }
-        if ! grep -q -- '--lua-init=' "$_tmp_p" 2>/dev/null; then
-            _body=$(cat "$_tmp_p")
-            {
-                echo "# Custom NetBypass Preset: $_pn"
-                echo "--lua-init=@lua/zapret-lib.lua"
-                echo "--lua-init=@lua/zapret-antidpi.lua"
-                echo "--lua-init=@lua/zapret-auto.lua"
-                echo "--lua-init=@lua/custom_funcs.lua"
-                echo "--lua-init=@lua/custom_diag.lua"
-                echo "--lua-init=@lua/zapret-multishake.lua"
-                echo "--ctrack-disable=0"
-                echo "--ipcache-lifetime=8400"
-                echo "--ipcache-hostname=1"
-                echo "--blob=fake_tls:@bin/fake_tls_1.bin"
-                echo "--blob=fake_quic:@bin/fake_quic.bin"
-                echo "--blob=tls_google:@bin/tls_clienthello_www_google_com.bin"
-                echo "--blob=quic_google:@bin/quic_initial_www_google_com.bin"
-                printf '%s\n' "$_body"
-            } > "$_tmp_p"
-        fi
-        if ! z2_dry_run "$_tmp_p" "$_tmp_a" "$_tmp_l"; then
-            echo "[ERR] Проверка --dry-run не пройдена:"
-            tail -n 6 "$_tmp_l" 2>/dev/null || true
-            rm -f "$_tmp_p" "$_tmp_a" "$_tmp_l"
-            exit 1
-        fi
-        rm -f "$_tmp_a" "$_tmp_l"
-        mv -f "$_tmp_p" "$CUSTOM_PRESETS_DIR/$_pn"
-        chmod 0644 "$CUSTOM_PRESETS_DIR/$_pn" 2>/dev/null || true
-        echo "[OK] Стратегия сохранена: $_pn"
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        save_custom_preset "$2" "$3" || exit 1
         ;;
     preset-delete)
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         _pn="$2"
         case "$_pn" in ""|*/*|*..*|.*) echo "[ERR] Недопустимое имя"; exit 1 ;; esac
         [ -f "$CUSTOM_PRESETS_DIR/$_pn" ] || { echo "[ERR] Пользовательская стратегия не найдена: $_pn"; exit 1; }
@@ -767,13 +787,13 @@ case "$1" in
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         _tmp_bk="$RUN_DIR/bk_apply.$$.txt"
         printf '%s' "$_b64" | base64 -d > "$_tmp_bk" 2>/dev/null || { rm -f "$_tmp_bk"; echo "[ERR] Ошибка декодирования резервной копии"; exit 1; }
-        while IFS= read -r _line || [ -n "$_line" ]; do
+        while IFS= read -r _line <&3 || [ -n "$_line" ]; do
             [ -n "$_line" ] || continue
             _k="${_line%%=*}"
             _v="${_line#*=}"
             case "$_k" in
                 SUB_UA)
-                    case "$_v" in default|v2rayng|mihomo|clash-verge|hiddify) conf_set SUB_UA "$_v" 0; SUB_UA="$_v" ;; esac
+                    case "$_v" in default|v2rayng|mihomo|clash-verge|hiddify) conf_set SUB_UA "$_v" 1; SUB_UA="$_v" ;; esac
                     ;;
                 SUB_URL)
                     if [ -n "$_v" ]; then
@@ -812,62 +832,47 @@ case "$1" in
                     ;;
                 WIFI_PRESET)
                     if find_preset_file "$_v" >/dev/null 2>&1; then
-                        conf_set WIFI_PRESET "$_v" 0; WIFI_PRESET="$_v"
+                        conf_set WIFI_PRESET "$_v" 1; WIFI_PRESET="$_v"
                     fi
                     ;;
                 MOBILE_PRESET)
                     if find_preset_file "$_v" >/dev/null 2>&1; then
-                        conf_set MOBILE_PRESET "$_v" 0; MOBILE_PRESET="$_v"
+                        conf_set MOBILE_PRESET "$_v" 1; MOBILE_PRESET="$_v"
                     fi
                     ;;
                 LP_EN)
                     case "$_v" in 0|1) conf_set LOCAL_PROXY_ENABLED "$_v" 0; LOCAL_PROXY_ENABLED="$_v" ;; esac
                     ;;
                 LP_ADDR)
-                    [ -n "$_v" ] && { conf_set LOCAL_PROXY_ADDR "$_v" 0; LOCAL_PROXY_ADDR="$_v"; }
+                    [ -n "$_v" ] && { conf_set LOCAL_PROXY_ADDR "$_v" 1; LOCAL_PROXY_ADDR="$_v"; }
                     ;;
                 LP_PKG)
-                    conf_set LOCAL_PROXY_PKG "$_v" 0; LOCAL_PROXY_PKG="$_v"
+                    conf_set LOCAL_PROXY_PKG "$_v" 1; LOCAL_PROXY_PKG="$_v"
                     ;;
                 LP_USER)
-                    conf_set LOCAL_PROXY_USER "$_v" 0; LOCAL_PROXY_USER="$_v"
+                    conf_set LOCAL_PROXY_USER "$_v" 1; LOCAL_PROXY_USER="$_v"
                     ;;
                 LP_PASS)
-                    conf_set LOCAL_PROXY_PASS "$_v" 0; LOCAL_PROXY_PASS="$_v"
+                    conf_set LOCAL_PROXY_PASS "$_v" 1; LOCAL_PROXY_PASS="$_v"
                     ;;
                 AF_MODE)
                     case "$_v" in off|exclude|include) conf_set APP_FILTER_MODE "$_v" 0; APP_FILTER_MODE="$_v" ;; esac
                     ;;
                 AF_LIST)
-                    conf_set APP_FILTER_LIST "$_v" 0; APP_FILTER_LIST="$_v"
+                    conf_set APP_FILTER_LIST "$_v" 1; APP_FILTER_LIST="$_v"
                     ;;
                 CP_SAVE)
-                    _cp_name="${_v%%|*}"
-                    _cp_b64="${_v#*|}"
-                    _cp_name=$(printf '%s' "$_cp_name" | tr -cd 'a-zA-Z0-9._ -' | sed 's/^[. ]*//; s/[. ]*$//')
-                    case "$_cp_name" in ""|*..*|*/*) _cp_name="" ;; *.txt) ;; *) _cp_name="${_cp_name}.txt" ;; esac
-                    if [ -n "$_cp_name" ] && [ -n "$_cp_b64" ]; then
-                        mkdir -p "$CUSTOM_PRESETS_DIR"
-                        _tmp_cp="$RUN_DIR/bk_cp.$$.txt"
-                        _tmp_ca="$RUN_DIR/bk_cp.$$.args"
-                        _tmp_cl="$RUN_DIR/bk_cp.$$.log"
-                        if printf '%s' "$_cp_b64" | base64 -d > "$_tmp_cp" 2>/dev/null && z2_dry_run "$_tmp_cp" "$_tmp_ca" "$_tmp_cl"; then
-                            mv -f "$_tmp_cp" "$CUSTOM_PRESETS_DIR/$_cp_name"
-                            chmod 0644 "$CUSTOM_PRESETS_DIR/$_cp_name" 2>/dev/null || true
-                        else
-                            rm -f "$_tmp_cp"
-                        fi
-                        rm -f "$_tmp_ca" "$_tmp_cl"
-                    fi
+                    _cp_name=$(printf "%s" "$_v" | cut -d"|" -f1)
+                    _cp_b64=$(printf "%s" "$_v" | cut -d"|" -f2-)
+                    save_custom_preset "$_cp_name" "$_cp_b64" || true
                     ;;
             esac
-        done < "$_tmp_bk"
+        done 3< "$_tmp_bk"
         rm -f "$_tmp_bk"
         if [ "$APP_FILTER_MODE" = "exclude" ] && [ -z "$APP_FILTER_LIST" ]; then
             conf_set APP_FILTER_MODE "off" 0
             APP_FILTER_MODE="off"
         fi
-        conf_save
         echo "[OK] Настройки из резервной копии применены"
         if [ "$ENGINE_MODE" = "running" ] || mh_running || z2_running; then
             start_engine
@@ -952,7 +957,7 @@ case "$1" in
                 WATCHDOG="$2"
                 echo "[OK] WATCHDOG=$2"
                 if [ "$2" = 0 ]; then
-                    [ "$AUTO_NET" = 0 ] && stop_wd
+                    [ "$AUTO_NET" = 0 ] && stop_wd || true
                 elif [ "$ENGINE_MODE" != "none" ]; then
                     start_wd
                 fi

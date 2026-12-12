@@ -514,7 +514,7 @@ function renderDiagSummary(text) {
   const lines = text.split("\n");
   const errs = lines.filter((l) => /\[ERR\]|error|fatal|failed|Permission denied/i.test(l));
   const warns = lines.filter((l) => /\[WARN\]|warn/i.test(l));
-  const hasRule5000 = /5000:/.test(text);
+  const hasRule5000 = /(8990|8991|8992|5000):/.test(text);
   const hasMangle = /ZAPRET2_POST|NFQUEUE/.test(text);
 
   const mkItem = (cls, title, desc) => {
@@ -541,7 +541,7 @@ function renderDiagSummary(text) {
   box.appendChild(mkItem(
     hasRule5000 && hasMangle ? "ok" : "warn",
     "Маршрутизация и NFQUEUE",
-    `ip rule 5000: ${hasRule5000 ? "OK" : "Нет"} • ZAPRET2_POST: ${hasMangle ? "OK" : "Нет"}`
+    `ip rule: ${hasRule5000 ? "OK" : "Нет"} • ZAPRET2_POST: ${hasMangle ? "OK" : "Нет"}`
   ));
   const probeLine = lines.find((l) => /^NET_PROBE:\s*/.test(l));
   if (probeLine) {

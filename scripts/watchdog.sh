@@ -72,6 +72,7 @@ while true; do
         if [ -n "$_MON_PID" ] && ! kill -0 "$_MON_PID" 2>/dev/null; then
             ip monitor link rule > "$FIFO" 2>/dev/null &
             _MON_PID=$!
+            escape_cgroup "$_MON_PID"
         fi
     else
         sleep 60 &
@@ -112,7 +113,6 @@ while true; do
                 OUT="$Z2_LOG"
             fi
             /system/bin/sh "$ACT" reload-z2 --from-wd >> "$OUT" 2>&1
-            continue
         fi
     fi
 
@@ -124,12 +124,29 @@ while true; do
             echo "$(date '+%Y-%m-%d %H:%M:%S'): [WD] nfqws2 down, reloading..." >> "$LOG"
             /system/bin/sh "$ACT" reload-z2 --from-wd >> "$LOG" 2>&1
         else
-            if ! ip rule show 2>/dev/null | grep "5000:" | grep -vq "\[detached\]"; then
+            _rules_now=$(ip rule show 2>/dev/null)
+            _rules6_now=$(ip -6 rule show 2>/dev/null)
+            _need_sync=0
+            if printf '%s\n' "$_rules_now" | grep -q '^9010:'; then
+                if ! printf '%s\n' "$_rules_now" | grep -q '^8990:' || ! printf '%s\n' "$_rules_now" | grep -q '^8991:' || ! printf '%s\n' "$_rules_now" | grep -q '^8992:' || ! printf '%s\n' "$_rules_now" | grep -q '^9003:'; then
+                    _need_sync=1
+                fi
+            elif ! printf '%s\n' "$_rules_now" | grep -E "^5000:" | grep -vq "\[detached\]"; then
                 if ip route show table all 2>/dev/null | awk '/^default / && $0 !~ /dev (MetaTun|tun|dummy)/ {f=1; exit} END{exit !f}'; then
-                    /system/bin/sh "$ACT" fwmark-sync --from-wd >/dev/null 2>&1 || true
+                    _need_sync=1
                 fi
             fi
-            has_tether_iface && /system/bin/sh "$ACT" tether-ensure --from-wd >/dev/null 2>&1 || true
+            if [ "$_need_sync" = 0 ] && printf '%s\n' "$_rules6_now" | grep -q '^9010:'; then
+                if ! printf '%s\n' "$_rules6_now" | grep -q '^8990:' || ! printf '%s\n' "$_rules6_now" | grep -q '^8991:' || ! printf '%s\n' "$_rules6_now" | grep -q '^8992:'; then
+                    _need_sync=1
+                fi
+            fi
+            [ "$_need_sync" = 1 ] && /system/bin/sh "$ACT" fwmark-sync --from-wd >/dev/null 2>&1 || true
+            if has_tether_iface; then
+                /system/bin/sh "$ACT" tether-ensure --from-wd >/dev/null 2>&1 || true
+            elif printf '%s\n' "$_rules_now" | grep -q '^5100:'; then
+                /system/bin/sh "$ACT" tether-stop --from-wd >/dev/null 2>&1 || true
+            fi
         fi
     fi
 done

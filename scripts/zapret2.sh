@@ -182,8 +182,10 @@ reload_z2() {
     rm -f "$RUN_DIR/nfqws2.args.next"
     kill_proc "$Z2_PID" nfqws2
     if ! start_z2_core; then
-        stop_z2
+        /system/bin/sh "$FW" z2-stop >/dev/null 2>&1 || true
+        kill_proc "$Z2_PID" nfqws2
         return 1
     fi
+    has_tether_iface && /system/bin/sh "$FW" tether-ensure >/dev/null 2>&1 || true
     echo "[OK] Zapret2 reloaded ($NET_TYPE: $ACTIVE_PRESET)"
 }

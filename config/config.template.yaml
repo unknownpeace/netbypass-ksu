@@ -41,10 +41,10 @@ tun:
   enable: true
   stack: system
   mtu: 1400
-  gso: true
+  gso: false
   auto-route: true
-  auto-redirect: false
-  strict-route: true
+  auto-redirect: true
+  strict-route: false
   device: MetaTun
   dns-mode: hijack
   dns-hijack:

@@ -15,6 +15,7 @@ IPT_WAIT="-w 5"
 QNUM=200
 FWMARK=0x40000000
 MH_MARK=0x20000000
+Z2_PROXY_MARK=0x10000000
 TCP_PORTS="80,443"
 UDP_PORTS="443"
 Z2_ENABLED=1
@@ -90,6 +91,7 @@ ipv6_guard_start() {
 
 dns_guard_stop() {
     ipt_drop_chain "iptables $IPT_WAIT" INPUT MH_DNS_GUARD
+    ipt_drop_chain "iptables $IPT_WAIT -t nat" OUTPUT MH_LOCAL_DNS
 }
 
 dns_guard_start() {
@@ -103,6 +105,19 @@ dns_guard_start() {
     iptables $IPT_WAIT -A MH_DNS_GUARD -p udp --dport "$DNS_PORT" -j DROP 2>/dev/null || true
     iptables $IPT_WAIT -A MH_DNS_GUARD -p tcp --dport "$DNS_PORT" -j DROP 2>/dev/null || true
     iptables $IPT_WAIT -C INPUT -j MH_DNS_GUARD 2>/dev/null || iptables $IPT_WAIT -I INPUT -j MH_DNS_GUARD 2>/dev/null || true
+
+    _nd="iptables $IPT_WAIT -t nat"
+    $_nd -N MH_LOCAL_DNS 2>/dev/null || true
+    $_nd -F MH_LOCAL_DNS 2>/dev/null || true
+    $_nd -A MH_LOCAL_DNS -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN 2>/dev/null || true
+    $_nd -A MH_LOCAL_DNS -m mark --mark "$Z2_PROXY_MARK/$Z2_PROXY_MARK" -j RETURN 2>/dev/null || true
+    $_nd -A MH_LOCAL_DNS -m mark --mark "$FWMARK/$FWMARK" -j RETURN 2>/dev/null || true
+    $_nd -A MH_LOCAL_DNS -d 127.0.0.0/8 -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" 2>/dev/null || true
+    $_nd -A MH_LOCAL_DNS -d 127.0.0.0/8 -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" 2>/dev/null || true
+    $_nd -A MH_LOCAL_DNS -o lo -j RETURN 2>/dev/null || true
+    $_nd -A MH_LOCAL_DNS -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" 2>/dev/null || true
+    $_nd -A MH_LOCAL_DNS -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" 2>/dev/null || true
+    $_nd -C OUTPUT -j MH_LOCAL_DNS 2>/dev/null || $_nd -I OUTPUT -j MH_LOCAL_DNS 2>/dev/null || true
 }
 
 
@@ -158,7 +173,6 @@ tether_stop() {
     if command -v ip6tables >/dev/null 2>&1; then
         ipt_drop_chain "ip6tables $IPT_WAIT" FORWARD MH_TETHER6
     fi
-    ipv6_guard_stop
 }
 
 tether_start() {
@@ -168,7 +182,7 @@ tether_start() {
     TUN_TBL=""
     _n=0
     while [ "$_n" -lt 16 ]; do
-        TUN_TBL=$(ip route show table all 2>/dev/null | awk '/^default dev MetaTun/ {for(i=1;i<=NF;i++) if($i=="table") {print $(i+1); exit}}')
+        TUN_TBL=$(ip route show table all 2>/dev/null | awk '/^default .*dev MetaTun/ {for(i=1;i<=NF;i++) if($i=="table") {print $(i+1); exit}}')
         [ -n "$TUN_TBL" ] && break
         _n=$((_n + 1))
         sleep 0.5 2>/dev/null || sleep 1
@@ -240,7 +254,7 @@ tether_ensure() {
             ap*|swlan*|softap*|rndis*|ncm*|usb*|eth*|bt-pan|wlan[1-9]*)
                 if ! printf '%s\n' "$_rules" | awk -v iface="$_if" '$0 ~ /^5100:/ && $0 !~ /\[detached\]/ {for(i=1;i<=NF;i++) if($i=="iif" && $(i+1)==iface) {ok=1; exit}} END{exit !ok}'; then
                     if [ -z "$TUN_TBL" ]; then
-                        TUN_TBL=$(ip route show table all 2>/dev/null | awk '/^default dev MetaTun/ {for(i=1;i<=NF;i++) if($i=="table") {print $(i+1); exit}}')
+                        TUN_TBL=$(ip route show table all 2>/dev/null | awk '/^default .*dev MetaTun/ {for(i=1;i<=NF;i++) if($i=="table") {print $(i+1); exit}}')
                         [ -n "$TUN_TBL" ] || TUN_TBL=2022
                     fi
                     ip rule del pref 5100 iif "$_if" 2>/dev/null || true
@@ -394,41 +408,60 @@ ipt_apply_one() {
 }
 
 fwmark_sync() {
-    ip_rule_del_pref 5000
-    DEF_TBL=""
-    if wifi_active; then
-        DEF_TBL=$(ip route show table all 2>/dev/null | awk '/^default / && $0 ~ /dev wlan0/ {t="main"; for(i=1;i<=NF;i++) if($i=="table") t=$(i+1); print t; exit}')
+    for _p in 5000 5001 5002 8990 8991 8992 9003; do
+        ip_rule_del_pref "$_p"
+    done
+    if ip rule show 2>/dev/null | grep -q '^9010:'; then
+        _tun_tbl=$(ip route show table all 2>/dev/null | awk '/^default .*dev MetaTun/ {for(i=1;i<=NF;i++) if($i=="table") {print $(i+1); exit}}')
+        [ -n "$_tun_tbl" ] || _tun_tbl=2022
+        ip rule add pref 8990 fwmark "$MH_MARK/$MH_MARK" goto 9010 2>/dev/null || true
+        ip rule add pref 8991 fwmark "$Z2_PROXY_MARK/$Z2_PROXY_MARK" goto 9010 2>/dev/null || true
+        ip rule add pref 8992 fwmark "$FWMARK/$FWMARK" goto 9010 2>/dev/null || true
+        ip rule add pref 9003 from all iif lo lookup "$_tun_tbl" 2>/dev/null || true
+    else
+        DEF_TBL=""
+        if wifi_active; then
+            DEF_TBL=$(ip route show table all 2>/dev/null | awk '/^default / && $0 ~ /dev wlan0/ {t="main"; for(i=1;i<=NF;i++) if($i=="table") t=$(i+1); print t; exit}')
+        fi
+        if [ -z "$DEF_TBL" ]; then
+            DEF_TBL=$(ip rule show 2>/dev/null | awk '/^31000:/ {for(i=1;i<=NF;i++) if($i=="lookup") {t=$(i+1); if(t!="" && t!="local_network" && t!="dummy0" && t!~"^(MetaTun|tun)") print t; exit}}')
+        fi
+        if [ -z "$DEF_TBL" ]; then
+            _WAN_IF=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev") {print $(i+1); exit}}')
+            case "$_WAN_IF" in
+                ""|MetaTun|tun*|dummy*) ;;
+                *)
+                    DEF_TBL=$(ip route show table all 2>/dev/null | awk -v d="$_WAN_IF" '/^default / {ok=0; t="main"; for(i=1;i<=NF;i++) {if($i=="dev" && $(i+1)==d) ok=1; if($i=="table") t=$(i+1)} if(ok) {print t; exit}}')
+                    ;;
+            esac
+        fi
+        if [ -z "$DEF_TBL" ]; then
+            DEF_TBL=$(ip route show table all 2>/dev/null | awk '/^default / && $0 !~ /dev (MetaTun|tun|dummy)/ {t="main"; for(i=1;i<=NF;i++) if($i=="table") t=$(i+1); print t; exit}')
+        fi
+        [ -n "$DEF_TBL" ] && ip rule add pref 5000 fwmark "$FWMARK/$FWMARK" lookup "$DEF_TBL" 2>/dev/null || true
     fi
-    if [ -z "$DEF_TBL" ]; then
-        DEF_TBL=$(ip rule show 2>/dev/null | awk '/^31000:/ {for(i=1;i<=NF;i++) if($i=="lookup") {t=$(i+1); if(t!="" && t!="local_network" && t!="dummy0" && t!~"^(MetaTun|tun)") print t; exit}}')
-    fi
-    if [ -z "$DEF_TBL" ]; then
-        _WAN_IF=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev") {print $(i+1); exit}}')
-        case "$_WAN_IF" in
-            ""|MetaTun|tun*|dummy*) ;;
-            *)
-                DEF_TBL=$(ip route show table all 2>/dev/null | awk -v d="$_WAN_IF" '/^default / {ok=0; t="main"; for(i=1;i<=NF;i++) {if($i=="dev" && $(i+1)==d) ok=1; if($i=="table") t=$(i+1)} if(ok) {print t; exit}}')
-                ;;
-        esac
-    fi
-    if [ -z "$DEF_TBL" ]; then
-        DEF_TBL=$(ip route show table all 2>/dev/null | awk '/^default / && $0 !~ /dev (MetaTun|tun|dummy)/ {t="main"; for(i=1;i<=NF;i++) if($i=="table") t=$(i+1); print t; exit}')
-    fi
-    [ -n "$DEF_TBL" ] && ip rule add pref 5000 fwmark "$FWMARK/$FWMARK" lookup "$DEF_TBL" 2>/dev/null || true
 
-    while ip -6 rule del pref 5000 2>/dev/null; do :; done
-    DEF_TBL6=$(ip -6 rule show 2>/dev/null | awk '/^31000:/ {for(i=1;i<=NF;i++) if($i=="lookup") {t=$(i+1); if(t!="" && t!="local_network" && t!="dummy0" && t!~"^(MetaTun|tun)") print t; exit}}')
-    if [ -z "$DEF_TBL6" ]; then
-        _WAN6=$(ip -6 route get 2606:4700:4700::1111 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev") {print $(i+1); exit}}')
-        case "$_WAN6" in
-            ""|MetaTun|tun*|dummy*) ;;
-            *) DEF_TBL6=$(ip -6 route show table all 2>/dev/null | awk -v d="$_WAN6" '/^default / {ok=0; t="main"; for(i=1;i<=NF;i++) {if($i=="dev" && $(i+1)==d) ok=1; if($i=="table") t=$(i+1)} if(ok) {print t; exit}}') ;;
-        esac
+    for _p in 5000 5001 5002 8990 8991 8992 9003; do
+        while ip -6 rule del pref "$_p" 2>/dev/null; do :; done
+    done
+    if ip -6 rule show 2>/dev/null | grep -q '^9010:'; then
+        ip -6 rule add pref 8990 fwmark "$MH_MARK/$MH_MARK" goto 9010 2>/dev/null || true
+        ip -6 rule add pref 8991 fwmark "$Z2_PROXY_MARK/$Z2_PROXY_MARK" goto 9010 2>/dev/null || true
+        ip -6 rule add pref 8992 fwmark "$FWMARK/$FWMARK" goto 9010 2>/dev/null || true
+    else
+        DEF_TBL6=$(ip -6 rule show 2>/dev/null | awk '/^31000:/ {for(i=1;i<=NF;i++) if($i=="lookup") {t=$(i+1); if(t!="" && t!="local_network" && t!="dummy0" && t!~"^(MetaTun|tun)") print t; exit}}')
+        if [ -z "$DEF_TBL6" ]; then
+            _WAN6=$(ip -6 route get 2606:4700:4700::1111 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev") {print $(i+1); exit}}')
+            case "$_WAN6" in
+                ""|MetaTun|tun*|dummy*) ;;
+                *) DEF_TBL6=$(ip -6 route show table all 2>/dev/null | awk -v d="$_WAN6" '/^default / {ok=0; t="main"; for(i=1;i<=NF;i++) {if($i=="dev" && $(i+1)==d) ok=1; if($i=="table") t=$(i+1)} if(ok) {print t; exit}}') ;;
+            esac
+        fi
+        if [ -z "$DEF_TBL6" ]; then
+            DEF_TBL6=$(ip -6 route show table all 2>/dev/null | awk '/^default / && $0 !~ /dev (MetaTun|tun|dummy)/ {t="main"; for(i=1;i<=NF;i++) if($i=="table") t=$(i+1); print t; exit}')
+        fi
+        [ -n "$DEF_TBL6" ] && ip -6 rule add pref 5000 fwmark "$FWMARK/$FWMARK" lookup "$DEF_TBL6" 2>/dev/null || true
     fi
-    if [ -z "$DEF_TBL6" ]; then
-        DEF_TBL6=$(ip -6 route show table all 2>/dev/null | awk '/^default / && $0 !~ /dev (MetaTun|tun|dummy)/ {t="main"; for(i=1;i<=NF;i++) if($i=="table") t=$(i+1); print t; exit}')
-    fi
-    [ -n "$DEF_TBL6" ] && ip -6 rule add pref 5000 fwmark "$FWMARK/$FWMARK" lookup "$DEF_TBL6" 2>/dev/null || true
 }
 
 case "$1" in
@@ -449,10 +482,13 @@ case "$1" in
         fwmark_sync
         ;;
     stop)
-        ip_rule_del_pref 5000
-        while ip -6 rule del pref 5000 2>/dev/null; do :; done
+        for _p in 5000 5001 5002 8990 8991 8992 9003; do
+            ip_rule_del_pref "$_p"
+            while ip -6 rule del pref "$_p" 2>/dev/null; do :; done
+        done
         quic_reject_stop
         tether_stop
+        ipv6_guard_stop
         dns_guard_stop
         ipt_clear_one iptables
         ipt_clear_one ip6tables

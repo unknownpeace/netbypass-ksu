@@ -66,7 +66,12 @@ kill_pidfile() {
     rm -f "$_pf"
     [ -n "$_p" ] || return 0
     kill "$_p" 2>/dev/null || return 0
-    sleep 0.2 2>/dev/null || true
+    _kw=0
+    while [ "$_kw" -lt 10 ]; do
+        kill -0 "$_p" 2>/dev/null || return 0
+        sleep 0.2 2>/dev/null || { sleep 1; break; }
+        _kw=$((_kw + 1))
+    done
     kill -0 "$_p" 2>/dev/null && kill -9 "$_p" 2>/dev/null || true
 }
 
@@ -149,7 +154,7 @@ acquire_lock() {
             fi
         fi
         _i=$((_i + 1))
-        [ "$_i" -ge 120 ] && return 1
+        [ "$_i" -ge 40 ] && return 1
         sleep 0.5 2>/dev/null || sleep 1
     done
     echo "$$" > "$LOCK_DIR/pid.tmp.$$" && mv -f "$LOCK_DIR/pid.tmp.$$" "$LOCK_DIR/pid"
@@ -159,7 +164,8 @@ acquire_lock() {
 
 release_lock() {
     if [ "$LOCK_HELD" = 1 ]; then
-        rm -rf "$LOCK_DIR" 2>/dev/null
+        _own=$(cat "$LOCK_DIR/pid" 2>/dev/null || true)
+        [ -z "$_own" ] || [ "$_own" = "$$" ] && rm -rf "$LOCK_DIR" 2>/dev/null
         LOCK_HELD=0
     fi
 }
