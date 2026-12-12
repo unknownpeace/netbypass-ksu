@@ -136,10 +136,11 @@ print_status() {
 }
 
 net_probe_block() {
-    [ -x "$CURL_BIN" ] || { echo "NET_PROBE: NO_CURL | curl не найден"; return 0; }
-    _ru_code=$("$CURL_BIN" -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 3 "https://yandex.ru/generate_204" 2>/dev/null || echo "000")
+    _cb=$(find_curl || true)
+    [ -n "$_cb" ] && [ -x "$_cb" ] || { echo "NET_PROBE: NO_CURL | curl не найден"; return 0; }
+    _ru_code=$("$_cb" -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 3 "https://yandex.ru/generate_204" 2>/dev/null || echo "000")
     [ -n "$_ru_code" ] || _ru_code="000"
-    _cf_res=$("$CURL_BIN" -sS -o /dev/null -w "%{http_code} %{size_download} %{time_total}" --connect-timeout 3 --max-time 5 "https://speed.cloudflare.com/__down?bytes=40960" 2>/dev/null || echo "000 0 0")
+    _cf_res=$("$_cb" -sS -o /dev/null -w "%{http_code} %{size_download} %{time_total}" --connect-timeout 3 --max-time 5 "https://speed.cloudflare.com/__down?bytes=40960" 2>/dev/null || echo "000 0 0")
     set -- $_cf_res
     _cf_code="${1:-000}"; _cf_sz="${2:-0}"; _cf_t="${3:-0}"
     _ru_ok=0
