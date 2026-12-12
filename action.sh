@@ -161,9 +161,9 @@ net_probe_block() {
     _dns_doh=$("$_cb" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 3 "https://1.1.1.1/cdn-cgi/trace" 2>/dev/null || true)
     echo "NET_DNS: SYS=${_dns_sys:-000} | YANDEX=${_ru_code} | DOH=${_dns_doh:-000}"
 
-    _dc=$("$_cb" --dns-servers 77.88.8.8 -sS -o /dev/null -w "%{http_code}/%{time_total}s" --connect-timeout 2 --max-time 4 "https://discord.com/api/v10/gateway" 2>/dev/null || echo "000/0s")
-    _yt=$("$_cb" --dns-servers 77.88.8.8 -sS -o /dev/null -w "%{http_code}/%{time_total}s" --connect-timeout 2 --max-time 4 "https://www.youtube.com/generate_204" 2>/dev/null || echo "000/0s")
-    _tg=$("$_cb" --dns-servers 77.88.8.8 -sS -o /dev/null -w "%{http_code}/%{time_total}s" --connect-timeout 2 --max-time 4 "https://api.telegram.org" 2>/dev/null || echo "000/0s")
+    _dc=$("$_cb" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code}/%{time_total}s" --connect-timeout 3 --max-time 5 "https://discord.com/api/v10/gateway" 2>/dev/null || true); [ -n "$_dc" ] || _dc="000/0s"
+    _yt=$("$_cb" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code}/%{time_total}s" --connect-timeout 3 --max-time 5 "https://www.youtube.com/generate_204" 2>/dev/null || true); [ -n "$_yt" ] || _yt="000/0s"
+    _tg=$("$_cb" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code}/%{time_total}s" --connect-timeout 3 --max-time 5 "https://api.telegram.org" 2>/dev/null || true); [ -n "$_tg" ] || _tg="000/0s"
     echo "NET_SVC: DC=${_dc} | YT=${_yt} | TG=${_tg}"
 
     _mh_now="-"
@@ -760,6 +760,118 @@ case "$1" in
         [ "$WIFI_PRESET" = "$_pn" ] && conf_set WIFI_PRESET "$_fb" 1
         [ "$MOBILE_PRESET" = "$_pn" ] && conf_set MOBILE_PRESET "$_fb" 1
         echo "[OK] Удалена стратегия: $_pn"
+        ;;
+    backup-apply)
+        _b64="$2"
+        [ -n "$_b64" ] || { echo "[ERR] Пустой payload резервной копии"; exit 1; }
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        _tmp_bk="$RUN_DIR/bk_apply.$$.txt"
+        printf '%s' "$_b64" | base64 -d > "$_tmp_bk" 2>/dev/null || { rm -f "$_tmp_bk"; echo "[ERR] Ошибка декодирования резервной копии"; exit 1; }
+        while IFS= read -r _line || [ -n "$_line" ]; do
+            [ -n "$_line" ] || continue
+            _k="${_line%%=*}"
+            _v="${_line#*=}"
+            case "$_k" in
+                SUB_UA)
+                    case "$_v" in default|v2rayng|mihomo|clash-verge|hiddify) conf_set SUB_UA "$_v" 0; SUB_UA="$_v" ;; esac
+                    ;;
+                SUB_URL)
+                    if [ -n "$_v" ]; then
+                        printf '%s\n' "$_v" > "$SUB_FILE"
+                        chmod 0600 "$SUB_FILE" 2>/dev/null || true
+                    else
+                        rm -f "$SUB_FILE"
+                    fi
+                    ;;
+                NODES_B64)
+                    if [ -n "$_v" ]; then
+                        printf '%s' "$_v" | base64 -d | tr -d '\r' > "$NODES_FILE" 2>/dev/null || true
+                        chmod 0600 "$NODES_FILE" 2>/dev/null || true
+                        [ -s "$NODES_FILE" ] || rm -f "$NODES_FILE"
+                    else
+                        rm -f "$NODES_FILE"
+                    fi
+                    ;;
+                BOOT_MODE)
+                    case "$_v" in auto|none) conf_set BOOT_MODE "$_v" 0; BOOT_MODE="$_v" ;; esac
+                    ;;
+                AUTO_NET)
+                    case "$_v" in 0|1) conf_set AUTO_NET "$_v" 0; AUTO_NET="$_v" ;; esac
+                    ;;
+                WATCHDOG)
+                    case "$_v" in 0|1) conf_set WATCHDOG "$_v" 0; WATCHDOG="$_v" ;; esac
+                    ;;
+                Z2_ENABLED)
+                    case "$_v" in 0|1) conf_set Z2_ENABLED "$_v" 0; Z2_ENABLED="$_v" ;; esac
+                    ;;
+                Z2_VOICE_UDP)
+                    case "$_v" in 0|1) conf_set Z2_VOICE_UDP "$_v" 0; Z2_VOICE_UDP="$_v" ;; esac
+                    ;;
+                Z2_QUIC_BLOCK)
+                    case "$_v" in 0|1) conf_set Z2_QUIC_BLOCK "$_v" 0; Z2_QUIC_BLOCK="$_v" ;; esac
+                    ;;
+                WIFI_PRESET)
+                    if find_preset_file "$_v" >/dev/null 2>&1; then
+                        conf_set WIFI_PRESET "$_v" 0; WIFI_PRESET="$_v"
+                    fi
+                    ;;
+                MOBILE_PRESET)
+                    if find_preset_file "$_v" >/dev/null 2>&1; then
+                        conf_set MOBILE_PRESET "$_v" 0; MOBILE_PRESET="$_v"
+                    fi
+                    ;;
+                LP_EN)
+                    case "$_v" in 0|1) conf_set LOCAL_PROXY_ENABLED "$_v" 0; LOCAL_PROXY_ENABLED="$_v" ;; esac
+                    ;;
+                LP_ADDR)
+                    [ -n "$_v" ] && { conf_set LOCAL_PROXY_ADDR "$_v" 0; LOCAL_PROXY_ADDR="$_v"; }
+                    ;;
+                LP_PKG)
+                    conf_set LOCAL_PROXY_PKG "$_v" 0; LOCAL_PROXY_PKG="$_v"
+                    ;;
+                LP_USER)
+                    conf_set LOCAL_PROXY_USER "$_v" 0; LOCAL_PROXY_USER="$_v"
+                    ;;
+                LP_PASS)
+                    conf_set LOCAL_PROXY_PASS "$_v" 0; LOCAL_PROXY_PASS="$_v"
+                    ;;
+                AF_MODE)
+                    case "$_v" in off|exclude|include) conf_set APP_FILTER_MODE "$_v" 0; APP_FILTER_MODE="$_v" ;; esac
+                    ;;
+                AF_LIST)
+                    conf_set APP_FILTER_LIST "$_v" 0; APP_FILTER_LIST="$_v"
+                    ;;
+                CP_SAVE)
+                    _cp_name="${_v%%|*}"
+                    _cp_b64="${_v#*|}"
+                    _cp_name=$(printf '%s' "$_cp_name" | tr -cd 'a-zA-Z0-9._ -' | sed 's/^[. ]*//; s/[. ]*$//')
+                    case "$_cp_name" in ""|*..*|*/*) _cp_name="" ;; *.txt) ;; *) _cp_name="${_cp_name}.txt" ;; esac
+                    if [ -n "$_cp_name" ] && [ -n "$_cp_b64" ]; then
+                        mkdir -p "$CUSTOM_PRESETS_DIR"
+                        _tmp_cp="$RUN_DIR/bk_cp.$$.txt"
+                        _tmp_ca="$RUN_DIR/bk_cp.$$.args"
+                        _tmp_cl="$RUN_DIR/bk_cp.$$.log"
+                        if printf '%s' "$_cp_b64" | base64 -d > "$_tmp_cp" 2>/dev/null && z2_dry_run "$_tmp_cp" "$_tmp_ca" "$_tmp_cl"; then
+                            mv -f "$_tmp_cp" "$CUSTOM_PRESETS_DIR/$_cp_name"
+                            chmod 0644 "$CUSTOM_PRESETS_DIR/$_cp_name" 2>/dev/null || true
+                        else
+                            rm -f "$_tmp_cp"
+                        fi
+                        rm -f "$_tmp_ca" "$_tmp_cl"
+                    fi
+                    ;;
+            esac
+        done < "$_tmp_bk"
+        rm -f "$_tmp_bk"
+        if [ "$APP_FILTER_MODE" = "exclude" ] && [ -z "$APP_FILTER_LIST" ]; then
+            conf_set APP_FILTER_MODE "off" 0
+            APP_FILTER_MODE="off"
+        fi
+        conf_save
+        echo "[OK] Настройки из резервной копии применены"
+        if [ "$ENGINE_MODE" = "running" ] || mh_running || z2_running; then
+            start_engine
+        fi
         ;;
     autonet)
         case "$2" in

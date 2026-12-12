@@ -404,6 +404,7 @@ async function refresh() {
 
   fillSelect("wifiPreset", presets, state.wifiPreset);
   fillSelect("mobPreset", presets, state.mobPreset);
+  state.customPresets = customPresets;
   renderCustomPresets(customPresets);
 
   if (kv.TEST_STATE === "RUNNING") {
@@ -1463,11 +1464,16 @@ function bindEvents() {
   if ($("cpCloseBtn")) {
     $("cpCloseBtn").addEventListener("click", () => { $("customPresetModal").hidden = true; });
   }
+  if ($("customPresetModal")) {
+    $("customPresetModal").addEventListener("click", (e) => {
+      if (e.target === $("customPresetModal")) $("customPresetModal").hidden = true;
+    });
+  }
   if ($("cpValidateBtn")) {
     $("cpValidateBtn").addEventListener("click", async (e) => {
       const body = ($("cpBody").value || "").trim();
       if (!body) { showToast("Введите аргументы стратегии.", "err"); return; }
-      const b64 = toBase64Utf8(body + "\n");
+      const b64 = toBase64(body + "\n");
       const btn = e.currentTarget;
       btn.classList.add("loading");
       const res = await ksuExec(`${ACT} preset-validate '${escSh(b64)}'`, 15000);
@@ -1483,7 +1489,7 @@ function bindEvents() {
       const body = ($("cpBody").value || "").trim();
       if (!name) { showToast("Укажите название файла.", "err"); return; }
       if (!body) { showToast("Введите аргументы стратегии.", "err"); return; }
-      const b64 = toBase64Utf8(body + "\n");
+      const b64 = toBase64(body + "\n");
       const ok = await runAct(`preset-save '${escSh(name)}' '${escSh(b64)}'`, 20000, e.currentTarget, "idle");
       if (ok) $("customPresetModal").hidden = true;
     });
@@ -1760,57 +1766,58 @@ function bindEvents() {
     }
     setBusy(true, "restarting");
     try {
-      const steps = [];
-      if (data.subUa) steps.push(`sub-ua '${escSh(String(data.subUa))}'`);
-      if (typeof data.subUrl === "string") {
-        if (data.subUrl.trim()) steps.push(`sub '${escSh(data.subUrl.trim())}'`);
-        else steps.push("sub-clear");
+      const lines = [];
+      const cleanLine = (v) => String(v || "").replace(/[\r\n]+/g, " ").trim();
+      if (data.customPresets && typeof data.customPresets === "object") {
+        for (const [cname, cbody] of Object.entries(data.customPresets)) {
+          if (typeof cbody === "string" && cbody.trim()) {
+            lines.push(`CP_SAVE=${cleanLine(cname)}|${toBase64(cbody)}`);
+          }
+        }
       }
+      if (data.subUa) lines.push(`SUB_UA=${cleanLine(data.subUa)}`);
+      if (typeof data.subUrl === "string") lines.push(`SUB_URL=${cleanLine(data.subUrl)}`);
       if (typeof data.nodes === "string") {
-        const b64 = toBase64Utf8(data.nodes);
-        steps.push(`nodes-save '${escSh(b64)}'`);
+        const nt = data.nodes.trim();
+        lines.push(`NODES_B64=${nt ? toBase64(nt + "\n") : ""}`);
       }
-      if (data.bootMode === "auto" || data.bootMode === "none") steps.push(`boot-mode ${data.bootMode}`);
-      if (data.autoNet !== undefined) steps.push(`auto-net ${data.autoNet ? 1 : 0}`);
-      if (data.watchdog !== undefined) steps.push(`watchdog ${data.watchdog ? 1 : 0}`);
-      if (data.z2Enabled !== undefined) steps.push(`z2-enabled ${data.z2Enabled ? 1 : 0}`);
-      if (data.voiceUdp !== undefined) steps.push(`voice-udp ${data.voiceUdp ? 1 : 0}`);
-      if (data.quicBlock !== undefined) steps.push(`quic-block ${data.quicBlock ? 1 : 0}`);
-      if (data.wifiPreset) steps.push(`wifi-preset '${escSh(String(data.wifiPreset))}'`);
-      if (data.mobilePreset) steps.push(`mobile-preset '${escSh(String(data.mobilePreset))}'`);
+      if (data.bootMode === "auto" || data.bootMode === "none") lines.push(`BOOT_MODE=${data.bootMode}`);
+      if (data.autoNet !== undefined) lines.push(`AUTO_NET=${data.autoNet ? 1 : 0}`);
+      if (data.watchdog !== undefined) lines.push(`WATCHDOG=${data.watchdog ? 1 : 0}`);
+      if (data.z2Enabled !== undefined) lines.push(`Z2_ENABLED=${data.z2Enabled ? 1 : 0}`);
+      if (data.voiceUdp !== undefined) lines.push(`Z2_VOICE_UDP=${data.voiceUdp ? 1 : 0}`);
+      if (data.quicBlock !== undefined) lines.push(`Z2_QUIC_BLOCK=${data.quicBlock ? 1 : 0}`);
+      if (data.wifiPreset) lines.push(`WIFI_PRESET=${cleanLine(data.wifiPreset)}`);
+      if (data.mobilePreset) lines.push(`MOBILE_PRESET=${cleanLine(data.mobilePreset)}`);
       if (data.localProxy && typeof data.localProxy === "object") {
         const lp = data.localProxy;
-        const en = lp.enabled ? 1 : 0;
-        const addr = String(lp.addr || "127.0.0.1:1080");
-        const pkg = String(lp.pkg || "");
-        const user = String(lp.user || "");
-        const pass = String(lp.pass || "");
-        steps.push(`local-proxy ${en} '${escSh(addr)}' '${escSh(pkg)}' '${escSh(user)}' '${escSh(pass)}'`);
+        lines.push(`LP_EN=${lp.enabled ? 1 : 0}`);
+        lines.push(`LP_ADDR=${cleanLine(lp.addr || "127.0.0.1:1080")}`);
+        lines.push(`LP_PKG=${cleanLine(lp.pkg || "")}`);
+        lines.push(`LP_USER=${cleanLine(lp.user || "")}`);
+        lines.push(`LP_PASS=${cleanLine(lp.pass || "")}`);
       }
       if (data.appFilter && typeof data.appFilter === "object") {
         const af = data.appFilter;
         const mode = ["off", "exclude", "include"].includes(af.mode) ? af.mode : "off";
-        const list = String(af.list || "");
-        steps.push(`app-filter ${mode} '${escSh(list)}'`);
+        lines.push(`AF_MODE=${mode}`);
+        lines.push(`AF_LIST=${cleanLine(af.list || "")}`);
       }
-      const logs = [];
-      for (const cmd of steps) {
-        const r = await ksuExec(`${ACT} ${cmd}`, 60000);
-        const msg = (r.stdout || r.stderr || "").trim();
-        if (msg) logs.push(msg);
-      }
-      appendLog(logs.join("\n") || "[OK] Настройки восстановлены");
+      const payloadB64 = toBase64(lines.join("\n") + "\n");
+      const r = await ksuExec(`${ACT} backup-apply '${escSh(payloadB64)}'`, 45000);
+      const msg = (r.stdout || r.stderr || "").trim();
+      setOut(msg || "[OK] Настройки восстановлены");
       delete $("subUrl").dataset.dirty;
       delete $("customNodesBody").dataset.dirty;
       if ($("lpCard")) delete $("lpCard").dataset.dirty;
       ["lpAddr", "lpPkg", "lpUser", "lpPass"].forEach((id) => $(id) && delete $(id).dataset.dirty);
       if ($("sub-apps")) delete $("sub-apps").dataset.dirty;
-      showToast("Резервная копия восстановлена", "ok");
+      showToast(r.errno === 0 ? "Резервная копия восстановлена" : "Ошибка восстановления (см. Консоль)", r.errno === 0 ? "ok" : "err");
     } catch (err) {
       showToast("Ошибка восстановления: " + String(err), "err");
     } finally {
       setBusy(false);
-      await loadConfig(true);
+      await refresh();
     }
   }
 
@@ -1818,6 +1825,13 @@ function bindEvents() {
     setBusy(true);
     try {
       const res = await ksuExec(`${ACT} nodes-read`, 15000);
+      const customPresets = {};
+      if (state.customPresets && state.customPresets.length) {
+        for (const cp of state.customPresets) {
+          const cr = await ksuExec(`${ACT} preset-read '${escSh(cp)}'`, 8000);
+          if (cr.errno === 0 && cr.stdout) customPresets[cp] = cr.stdout;
+        }
+      }
       const backup = {
         schema: "netbypass-ksu-backup-v1",
         exportedAt: new Date().toISOString(),
@@ -1833,6 +1847,7 @@ function bindEvents() {
         wifiPreset: state.wifiPreset || "",
         mobilePreset: state.mobPreset || "",
         activePreset: state.preset || "",
+        customPresets,
         localProxy: {
           enabled: state.lpOn ? 1 : 0,
           addr: state.lpAddr || "127.0.0.1:1080",
@@ -1846,7 +1861,7 @@ function bindEvents() {
         }
       };
       const jsonStr = JSON.stringify(backup, null, 2);
-      const b64 = toBase64Utf8(jsonStr);
+      const b64 = toBase64(jsonStr);
       const saveRes = await ksuExec(`printf '%s' '${escSh(b64)}' | base64 -d > /sdcard/Download/netbypass_backup.json`, 10000);
       await copyText(jsonStr).catch(() => {});
       try {
@@ -1865,6 +1880,8 @@ function bindEvents() {
       } else {
         showToast("JSON скопирован в буфер обмена", "ok");
       }
+    } catch (err) {
+      showToast("Ошибка экспорта: " + String(err), "err");
     } finally {
       setBusy(false);
     }
