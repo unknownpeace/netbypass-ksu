@@ -720,3 +720,73 @@ html, body {
   border-color: rgba(251, 191, 36, 0.45);
   background: rgba(251, 191, 36, 0.08);
 }
+
+/* v2.30 Bridge App Picker */
+.lp-app-wrap {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.lp-app-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.lp-app-btn:active {
+  border-color: var(--accent);
+}
+.lp-app-chev {
+  color: var(--sub);
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.lp-app-clear {
+  flex-shrink: 0;
+  padding: 0 12px;
+  border-radius: 14px;
+  font-size: 16px;
+}
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(6, 9, 15, 0.72);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px;
+}
+.modal-backdrop[hidden] {
+  display: none;
+}
+.modal-sheet {
+  width: 100%;
+  max-width: 520px;
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border-hi);
+  border-radius: 20px;
+  padding: 14px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.48);
+}
+.modal-sheet .row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+.modal-sheet .app-list {
+  max-height: 44vh;
+}

@@ -12,6 +12,9 @@ const state = {
   autoNet: 1,
   z2Enabled: 1,
   voiceUdp: 0,
+  quicBlock: 0,
+  lpPickerCat: "user",
+  lpPickerSearch: "",
   boot: "none",
   net: "—",
   preset: "—",
@@ -137,7 +140,7 @@ function setBusy(busy, allowStopTest = false) {
   });
   const stopBtn = $("stopTestBtn");
   if (stopBtn) stopBtn.disabled = !(state.testing || allowStopTest);
-  [$("wdCard"), $("autoNetCard"), $("lpCard"), $("z2EnabledCard"), $("voiceUdpCard")].forEach((el) => {
+  [$("wdCard"), $("autoNetCard"), $("lpCard"), $("z2EnabledCard"), $("voiceUdpCard"), $("quicBlockCard")].forEach((el) => {
     if (el) el.setAttribute("aria-disabled", busy ? "true" : "false");
   });
   if (!busy) syncActionButtons();
@@ -266,6 +269,7 @@ async function refresh() {
   state.autoNet = kv.AUTO_NET !== undefined ? parseInt(kv.AUTO_NET, 10) : 1;
   state.z2Enabled = kv.Z2_ENABLED !== undefined ? (parseInt(kv.Z2_ENABLED, 10) ? 1 : 0) : 1;
   state.voiceUdp = parseInt(kv.Z2_VOICE_UDP || "0", 10) ? 1 : 0;
+  state.quicBlock = parseInt(kv.Z2_QUIC_BLOCK || "0", 10) ? 1 : 0;
   state.wifiPreset = kv.WIFI_PRESET || "";
   state.mobPreset = kv.MOBILE_PRESET || "";
   state.testLog = testLog;
@@ -321,6 +325,8 @@ async function refresh() {
   }
   $("voiceUdpCard").setAttribute("aria-checked", state.voiceUdp ? "true" : "false");
   $("voiceUdpLbl").textContent = state.voiceUdp ? "Вкл (3478-3481, 5349, 19294-19344, 50000-65535)" : "Выкл (только порт 443)";
+  if ($("quicBlockCard")) $("quicBlockCard").setAttribute("aria-checked", state.quicBlock ? "true" : "false");
+  if ($("quicBlockLbl")) $("quicBlockLbl").textContent = state.quicBlock ? "Вкл (мгновенный переход в TCP через REJECT)" : "Выкл (браузеры могут идти по UDP)";
 
   $("boot_none").classList.toggle("active", state.boot === "none");
   $("boot_auto").classList.toggle("active", state.boot !== "none");
@@ -378,7 +384,7 @@ async function refresh() {
     $("lpLbl").textContent = state.lpOn ? `Активен (${state.lpAddr})` : "Выключен (прямой выход нод)";
   }
   if ($("lpAddr") && document.activeElement !== $("lpAddr") && !$("lpAddr").dataset.dirty) $("lpAddr").value = state.lpAddr;
-  if ($("lpPkg") && document.activeElement !== $("lpPkg") && !$("lpPkg").dataset.dirty) $("lpPkg").value = state.lpPkg;
+  if ($("lpPkg") && !$("lpPkg").dataset.dirty) { $("lpPkg").value = state.lpPkg; renderLpAppPreview(); }
   if ($("lpUser") && document.activeElement !== $("lpUser") && !$("lpUser").dataset.dirty) $("lpUser").value = state.lpUser;
   if ($("lpPass") && document.activeElement !== $("lpPass") && !$("lpPass").dataset.dirty) $("lpPass").value = state.lpPass;
 
@@ -451,7 +457,7 @@ function getActionLabel(arg) {
   if (arg.startsWith("app-filter")) return "Применяю фильтр приложений...";
   if (arg === "fix-private-dns") return "Отключаю Частный DNS...";
   if (arg === "net-reset") return "Сбрасываю правила сети...";
-  if (arg.startsWith("preset") || arg.startsWith("netpreset") || arg.startsWith("voice-udp")) return "Применяю стратегию Zapret2...";
+  if (arg.startsWith("preset") || arg.startsWith("netpreset") || arg.startsWith("voice-udp") || arg.startsWith("quic-block")) return "Применяю настройки Zapret2...";
   return `Выполняю: ${arg}...`;
 }
 
@@ -527,6 +533,15 @@ function renderDiagSummary(text) {
     "Маршрутизация и NFQUEUE",
     `ip rule 5000: ${hasRule5000 ? "OK" : "Нет"} • ZAPRET2_POST: ${hasMangle ? "OK" : "Нет"}`
   ));
+  const probeLine = lines.find((l) => /^NET_PROBE:\s*/.test(l));
+  if (probeLine) {
+    const raw = probeLine.replace(/^NET_PROBE:\s*/, "");
+    const parts = raw.split("|").map((s) => s.trim());
+    const code = parts[0] || "";
+    const msg = parts.slice(1).join(" • ");
+    const cls = code === "OK" ? "ok" : (code === "OFFLINE" ? "err" : "warn");
+    box.appendChild(mkItem(cls, `Зонд ТСПУ / Белых списков (${code || "—"})`, msg));
+  }
 }
 
 function parseTop3(logText) {
@@ -918,11 +933,136 @@ async function loadInstalledApps(force) {
     });
     state.afAppsLoaded = true;
     renderAppList();
+    renderLpAppPreview();
+    if ($("lpPickerModal") && !$("lpPickerModal").hidden) renderLpPickerList();
   } catch (err) {
     if (box) box.innerHTML = `<div class="hint">Ошибка загрузки: ${escHtml(String(err))}</div>`;
   } finally {
     state.afAppsLoading = false;
   }
+}
+
+function renderLpAppPreview() {
+  const pkg = ($("lpPkg") ? $("lpPkg").value : state.lpPkg || "").trim();
+  const iconEl = $("lpAppIcon");
+  const nameEl = $("lpAppName");
+  const pkgEl = $("lpAppPkg");
+  const clrBtn = $("lpPkgClearBtn");
+  if (!nameEl || !pkgEl || !iconEl) return;
+  if (!pkg) {
+    iconEl.className = "app-icon-fb";
+    iconEl.innerHTML = "?";
+    nameEl.textContent = "Не выбрано";
+    pkgEl.textContent = "Нажмите, чтобы выбрать приложение из списка";
+    if (clrBtn) clrBtn.hidden = true;
+    return;
+  }
+  const found = (state.afApps || []).find((a) => a.pkg === pkg);
+  const label = found ? found.label : pkg;
+  nameEl.textContent = label;
+  pkgEl.textContent = pkg;
+  if (clrBtn) clrBtn.hidden = false;
+  const ch = (label || pkg || "?").charAt(0).toUpperCase();
+  if (found && found.hasIcon) {
+    iconEl.className = "app-icon";
+    iconEl.innerHTML = "";
+    const img = document.createElement("img");
+    img.className = "app-icon";
+    img.loading = "lazy";
+    img.src = `ksu://icon/${pkg}`;
+    img.onerror = () => {
+      iconEl.className = "app-icon-fb";
+      iconEl.textContent = ch;
+    };
+    iconEl.replaceWith(img);
+    img.id = "lpAppIcon";
+  } else {
+    if (iconEl.tagName === "IMG") {
+      const fb = document.createElement("span");
+      fb.id = "lpAppIcon";
+      fb.className = "app-icon-fb";
+      fb.textContent = ch;
+      iconEl.replaceWith(fb);
+    } else {
+      iconEl.className = "app-icon-fb";
+      iconEl.textContent = ch;
+    }
+  }
+}
+
+function renderLpPickerList() {
+  const box = $("lpPickerList");
+  if (!box) return;
+  if (!state.afAppsLoaded) {
+    box.innerHTML = '<div class="hint">Загружаю список приложений...</div>';
+    return;
+  }
+  const q = (state.lpPickerSearch || "").trim().toLowerCase();
+  const cat = state.lpPickerCat || "user";
+  const curPkg = ($("lpPkg") ? $("lpPkg").value : "").trim();
+  const items = state.afApps.filter((a) => {
+    if (cat === "user" && a.isSystem) return false;
+    if (cat === "work" && !a.users.has(10)) return false;
+    if (q && !a.label.toLowerCase().includes(q) && !a.pkg.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  if (!items.length) {
+    box.innerHTML = '<div class="hint">Приложения не найдены</div>';
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  for (const app of items.slice(0, 120)) {
+    const isSel = app.pkg === curPkg;
+    const row = document.createElement("div");
+    row.className = "app-row" + (isSel ? " selected" : "");
+    row.dataset.pkg = app.pkg;
+    row.setAttribute("role", "option");
+    row.setAttribute("aria-selected", isSel ? "true" : "false");
+
+    if (app.hasIcon) {
+      const img = document.createElement("img");
+      img.className = "app-icon";
+      img.loading = "lazy";
+      img.src = `ksu://icon/${app.pkg}`;
+      img.onerror = () => {
+        const fb = document.createElement("span");
+        fb.className = "app-icon-fb";
+        fb.textContent = (app.label || app.pkg || "?").charAt(0).toUpperCase();
+        img.replaceWith(fb);
+      };
+      row.appendChild(img);
+    } else {
+      const fb = document.createElement("span");
+      fb.className = "app-icon-fb";
+      fb.textContent = (app.label || app.pkg || "?").charAt(0).toUpperCase();
+      row.appendChild(fb);
+    }
+
+    const meta = document.createElement("div");
+    meta.className = "app-meta";
+    const nm = document.createElement("div");
+    nm.className = "app-name";
+    nm.textContent = app.label;
+    if (app.users.has(10)) {
+      const b = document.createElement("span");
+      b.className = "badge badge-muted";
+      b.textContent = "Work";
+      nm.appendChild(b);
+    }
+    const pk = document.createElement("div");
+    pk.className = "app-pkg";
+    pk.textContent = app.pkg;
+    meta.append(nm, pk);
+
+    const chk = document.createElement("span");
+    chk.className = "app-check";
+    chk.textContent = "✓";
+
+    row.append(meta, chk);
+    frag.appendChild(row);
+  }
+  box.innerHTML = "";
+  box.appendChild(frag);
 }
 
 function renderAppList() {
@@ -1175,6 +1315,7 @@ function bindEvents() {
   const toggleAutoNet = () => { if (!state.busy) runAct(`autonet ${state.autoNet ? 0 : 1}`, 20000); };
   const toggleZ2 = () => { if (!state.busy) runAct(`z2-enabled ${state.z2Enabled ? 0 : 1}`, 30000); };
   const toggleVoiceUdp = () => { if (!state.busy) runAct(`voice-udp ${state.voiceUdp ? 0 : 1}`, 30000); };
+  const toggleQuicBlock = () => { if (!state.busy) runAct(`quic-block ${state.quicBlock ? 0 : 1}`, 30000); };
 
   $("wdCard").addEventListener("click", toggleWd);
   $("wdCard").addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleWd(); } });
@@ -1184,6 +1325,10 @@ function bindEvents() {
   $("z2EnabledCard").addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleZ2(); } });
   $("voiceUdpCard").addEventListener("click", toggleVoiceUdp);
   $("voiceUdpCard").addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleVoiceUdp(); } });
+  if ($("quicBlockCard")) {
+    $("quicBlockCard").addEventListener("click", toggleQuicBlock);
+    $("quicBlockCard").addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleQuicBlock(); } });
+  }
 
   $("boot_none").addEventListener("click", (e) => runAct("boot none", 20000, e.currentTarget));
   $("boot_auto").addEventListener("click", (e) => runAct("boot auto", 20000, e.currentTarget));
@@ -1250,18 +1395,60 @@ function bindEvents() {
   lpCard.addEventListener("click", toggleLp);
   lpCard.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleLp(); } });
 
-  document.querySelectorAll(".lp-preset").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      $("lpAddr").value = btn.dataset.addr || "127.0.0.1:1080";
-      $("lpPkg").value = btn.dataset.pkg || "";
-      lpCard.setAttribute("aria-checked", "true");
-      lpCard.dataset.dirty = "1";
-      $("lpAddr").dataset.dirty = "1";
-      $("lpPkg").dataset.dirty = "1";
-      $("lpLbl").textContent = `Активен (${$("lpAddr").value})`;
-      showToast(`Подставлен пресет ${btn.textContent}. Нажмите «Применить мост».`, "ok");
+  const lpModal = $("lpPickerModal");
+  const setLpPkgVal = (pkg) => {
+    $("lpPkg").value = pkg || "";
+    $("lpPkg").dataset.dirty = "1";
+    renderLpAppPreview();
+  };
+  const closeLpPicker = () => { if (lpModal) lpModal.hidden = true; };
+  if ($("lpAppBtn") && lpModal) {
+    $("lpAppBtn").addEventListener("click", () => {
+      vib();
+      if ($("lpManualPkg")) $("lpManualPkg").value = $("lpPkg").value || "";
+      lpModal.hidden = false;
+      if (!state.afAppsLoaded) loadInstalledApps(false);
+      else renderLpPickerList();
     });
-  });
+    $("lpPickerCloseBtn").addEventListener("click", closeLpPicker);
+    lpModal.addEventListener("click", (e) => { if (e.target === lpModal) closeLpPicker(); });
+    $("lpPickerSearch").addEventListener("input", () => {
+      state.lpPickerSearch = $("lpPickerSearch").value || "";
+      renderLpPickerList();
+    });
+    $("lpPickerReloadBtn").addEventListener("click", () => { vib(); loadInstalledApps(true); });
+    $("lpPickerCatSeg").addEventListener("click", (e) => {
+      const btn = e.target.closest(".seg-btn");
+      if (!btn || !btn.dataset.lpCat) return;
+      vib();
+      state.lpPickerCat = btn.dataset.lpCat;
+      $("lpPickerCatSeg").querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      renderLpPickerList();
+    });
+    $("lpPickerList").addEventListener("click", (e) => {
+      const row = e.target.closest(".app-row");
+      if (!row || !row.dataset.pkg) return;
+      vib();
+      setLpPkgVal(row.dataset.pkg);
+      closeLpPicker();
+      showToast("Приложение выбрано. Нажмите «Применить мост».", "ok");
+    });
+    $("lpManualApplyBtn").addEventListener("click", () => {
+      const val = ($("lpManualPkg").value || "").trim();
+      if (val && /[^A-Za-z0-9._,]/.test(val)) {
+        showToast("Некорректное имя пакета", "err");
+        return;
+      }
+      setLpPkgVal(val);
+      closeLpPicker();
+    });
+  }
+  if ($("lpPkgClearBtn")) {
+    $("lpPkgClearBtn").addEventListener("click", () => {
+      vib();
+      setLpPkgVal("");
+    });
+  }
 
   ["lpAddr", "lpPkg", "lpUser", "lpPass"].forEach((id) => {
     $(id).addEventListener("input", (e) => { e.target.dataset.dirty = "1"; });
@@ -1436,6 +1623,7 @@ function bindEvents() {
       if (data.watchdog !== undefined) steps.push(`watchdog ${data.watchdog ? 1 : 0}`);
       if (data.z2Enabled !== undefined) steps.push(`z2-enabled ${data.z2Enabled ? 1 : 0}`);
       if (data.voiceUdp !== undefined) steps.push(`voice-udp ${data.voiceUdp ? 1 : 0}`);
+      if (data.quicBlock !== undefined) steps.push(`quic-block ${data.quicBlock ? 1 : 0}`);
       if (data.wifiPreset) steps.push(`wifi-preset '${escSh(String(data.wifiPreset))}'`);
       if (data.mobilePreset) steps.push(`mobile-preset '${escSh(String(data.mobilePreset))}'`);
       if (data.localProxy && typeof data.localProxy === "object") {
@@ -1489,6 +1677,7 @@ function bindEvents() {
         watchdog: state.wd ? 1 : 0,
         z2Enabled: state.z2Enabled ? 1 : 0,
         voiceUdp: state.voiceUdp ? 1 : 0,
+        quicBlock: state.quicBlock ? 1 : 0,
         wifiPreset: state.wifiPreset || "",
         mobilePreset: state.mobPreset || "",
         activePreset: state.preset || "",

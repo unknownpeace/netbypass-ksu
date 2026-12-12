@@ -25,6 +25,7 @@ MOBILE_PRESET="general ALT.txt"
 WATCHDOG=1
 Z2_ENABLED=1
 Z2_VOICE_UDP=0
+Z2_QUIC_BLOCK=0
 SUB_UA="default"
 QNUM=200
 FWMARK=0x40000000
@@ -131,6 +132,28 @@ print_status() {
         echo "RUNNING (MH=$MHP Z2=$Z2P) | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $_PR | WD: $WD_STR | Ver: $MOD_VER"
     else
         echo "STOPPED | Boot: $BOOT_MODE | Net: $NET_TYPE | Preset: $ACTIVE_PRESET | WD: $WD_STR | Ver: $MOD_VER"
+    fi
+}
+
+net_probe_block() {
+    [ -x "$CURL_BIN" ] || { echo "NET_PROBE: NO_CURL | curl не найден"; return 0; }
+    _ru_code=$("$CURL_BIN" -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 3 "https://yandex.ru/generate_204" 2>/dev/null || echo "000")
+    [ -n "$_ru_code" ] || _ru_code="000"
+    _cf_res=$("$CURL_BIN" -sS -o /dev/null -w "%{http_code} %{size_download} %{time_total}" --connect-timeout 3 --max-time 5 "https://speed.cloudflare.com/__down?bytes=40960" 2>/dev/null || echo "000 0 0")
+    set -- $_cf_res
+    _cf_code="${1:-000}"; _cf_sz="${2:-0}"; _cf_t="${3:-0}"
+    _ru_ok=0
+    case "$_ru_code" in 200|204|301|302) _ru_ok=1 ;; esac
+    if [ "$_ru_ok" -eq 0 ] && [ "$_cf_code" = "000" ]; then
+        echo "NET_PROBE: OFFLINE | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B) | Нет доступа к сети или DNS"
+    elif [ "$_cf_code" = "200" ] && [ "${_cf_sz:-0}" -ge 32768 ] 2>/dev/null; then
+        echo "NET_PROBE: OK | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B, ${_cf_t}s) | Полный доступ (>32 КБ без обрыва)"
+    elif [ "${_cf_sz:-0}" -gt 0 ] 2>/dev/null && [ "${_cf_sz:-0}" -lt 32768 ] 2>/dev/null; then
+        echo "NET_PROBE: TSPU_16KB | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B, ${_cf_t}s) | Обрыв/заморозка на ${_cf_sz} Б (ТСПУ)"
+    elif [ "$_ru_ok" -eq 1 ]; then
+        echo "NET_PROBE: WHITELIST | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B) | Работает только РФ/белый список — включите Мост или смените стратегию"
+    else
+        echo "NET_PROBE: PARTIAL | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B, ${_cf_t}s) | Нестандартный ответ сети"
     fi
 }
 
@@ -424,6 +447,7 @@ case "$1" in
             _zp=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2 || true)
             [ -n "$_mp" ] && echo "Mihomo RSS: $(proc_rss_kb "$_mp") kB"
             [ -n "$_zp" ] && echo "nfqws2 RSS: $(proc_rss_kb "$_zp") kB"
+            net_probe_block
             echo "--- ip rule (5000) ---"
             ip rule show 2>/dev/null | grep -E "5000:" || true
             ip -6 rule show 2>/dev/null | grep -E "5000:" || true
@@ -499,6 +523,7 @@ case "$1" in
         echo "WATCHDOG=$WATCHDOG"
         echo "Z2_ENABLED=$Z2_ENABLED"
         echo "Z2_VOICE_UDP=$Z2_VOICE_UDP"
+        echo "Z2_QUIC_BLOCK=$Z2_QUIC_BLOCK"
         echo "SUB_UA=$SUB_UA"
         echo "DNS_PORT=$DNS_PORT"
         echo "LOCAL_PROXY_ENABLED=$LOCAL_PROXY_ENABLED"
@@ -650,6 +675,27 @@ case "$1" in
             *) echo "Usage: $0 voice-udp {0|1}"; exit 1 ;;
         esac
         ;;
+    quic-block)
+        case "$2" in
+            0|1)
+                acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+                conf_set Z2_QUIC_BLOCK "$2" 0
+                Z2_QUIC_BLOCK="$2"
+                echo "[OK] Z2_QUIC_BLOCK=$2"
+                if [ "$ENGINE_MODE" = "running" ] || z2_running || mh_running; then
+                    /system/bin/sh "$FW" quic-sync >/dev/null 2>&1 || true
+                    if [ "$Z2_ENABLED" = 1 ] && z2_running; then
+                        reload_z2
+                    fi
+                fi
+                ;;
+            *) echo "Usage: $0 quic-block {0|1}"; exit 1 ;;
+        esac
+        ;;
+    net-probe)
+        net_probe_block
+        ;;
+
     watchdog)
         case "$2" in
             0|1)
@@ -783,7 +829,7 @@ case "$1" in
         fi
         ;;
     *)
-        echo "Usage: $0 {start|stop|toggle|status|reload-z2|bench-prep|sub|local-proxy|preset|netpreset|autonet|voice-udp|watchdog|boot|test|update}"
+        echo "Usage: $0 {start|stop|toggle|status|reload-z2|bench-prep|sub|local-proxy|preset|netpreset|autonet|voice-udp|quic-block|net-probe|watchdog|boot|test|update}"
         exit 1
         ;;
 esac

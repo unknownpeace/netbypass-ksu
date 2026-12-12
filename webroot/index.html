@@ -264,6 +264,13 @@
           </div>
           <div class="switch"><div class="switch-knob"></div></div>
         </div>
+        <div id="quicBlockCard" class="switch-row mt-10" role="switch" tabindex="0" aria-checked="false" aria-label="Блокировать QUIC (UDP 443)">
+          <div>
+            <div class="switch-title">Блокировать QUIC (UDP 443)</div>
+            <div id="quicBlockLbl" class="switch-sub">Выкл (браузеры могут идти по UDP)</div>
+          </div>
+          <div class="switch"><div class="switch-knob"></div></div>
+        </div>
       </section>
 
       <section class="card">
@@ -324,20 +331,24 @@
           </div>
           <div class="switch"><div class="switch-knob"></div></div>
         </div>
-        <div class="grid-3 mt-10">
-          <button type="button" class="btn btn-xs lp-preset" data-addr="127.0.0.1:1080" data-pkg="net.qwdtt.client">qWDTT</button>
-          <button type="button" class="btn btn-xs lp-preset" data-addr="127.0.0.1:1080" data-pkg="io.github.romanvht.byedpi">ByeDPI</button>
-          <button type="button" class="btn btn-xs lp-preset" data-addr="127.0.0.1:10808" data-pkg="com.v2ray.ang">v2rayNG</button>
+        <div class="field mt-10">
+          <label class="field-lbl" for="lpAddr">Адрес SOCKS5 (host:port)</label>
+          <input id="lpAddr" type="text" class="input" placeholder="127.0.0.1:1080" autocomplete="off" spellcheck="false">
         </div>
-        <div class="grid-2 mt-10">
-          <div class="field">
-            <label class="field-lbl" for="lpAddr">Адрес (host:port)</label>
-            <input id="lpAddr" type="text" class="input" placeholder="127.0.0.1:1080" autocomplete="off" spellcheck="false">
+        <div class="field mt-8">
+          <span class="field-lbl">Исключить из TUN (приложение-мост)</span>
+          <div class="lp-app-wrap">
+            <button id="lpAppBtn" type="button" class="lp-app-btn">
+              <span id="lpAppIcon" class="app-icon-fb">?</span>
+              <span class="app-meta">
+                <span id="lpAppName" class="app-name">Не выбрано</span>
+                <span id="lpAppPkg" class="app-pkg">Нажмите, чтобы выбрать приложение из списка</span>
+              </span>
+              <span class="lp-app-chev">▾</span>
+            </button>
+            <button id="lpPkgClearBtn" type="button" class="btn btn-sm btn-ghost lp-app-clear" title="Очистить" hidden>×</button>
           </div>
-          <div class="field">
-            <label class="field-lbl" for="lpPkg">Исключить из TUN</label>
-            <input id="lpPkg" type="text" class="input" placeholder="net.qwdtt.client" autocomplete="off" spellcheck="false">
-          </div>
+          <input id="lpPkg" type="hidden" value="">
         </div>
         <div class="grid-2 mt-8">
           <div class="field">
@@ -485,6 +496,32 @@
     <span>Система</span>
   </button>
 </nav>
+
+
+<div id="lpPickerModal" class="modal-backdrop" hidden>
+  <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="lpPickerTitle">
+    <div class="card-head">
+      <h2 id="lpPickerTitle" class="card-title">Приложение-мост</h2>
+      <button id="lpPickerCloseBtn" type="button" class="btn btn-xs btn-ghost">Закрыть</button>
+    </div>
+    <div class="row mt-8">
+      <input id="lpPickerSearch" type="search" class="input" placeholder="Поиск по названию или пакету..." autocomplete="off" spellcheck="false">
+      <button id="lpPickerReloadBtn" type="button" class="btn btn-sm btn-ghost" title="Обновить список">↻</button>
+    </div>
+    <div id="lpPickerCatSeg" class="seg seg-sm mt-8" role="tablist" aria-label="Категория приложений">
+      <button type="button" class="seg-btn active" data-lp-cat="user">Сторонние</button>
+      <button type="button" class="seg-btn" data-lp-cat="work">Work (10)</button>
+      <button type="button" class="seg-btn" data-lp-cat="all">Все</button>
+    </div>
+    <div id="lpPickerList" class="app-list mt-10">
+      <div class="hint">Загружаю список приложений...</div>
+    </div>
+    <div class="row mt-10">
+      <input id="lpManualPkg" type="text" class="input" placeholder="Или введите пакет вручную..." autocomplete="off" spellcheck="false">
+      <button id="lpManualApplyBtn" type="button" class="btn btn-sm btn-primary">Ок</button>
+    </div>
+  </div>
+</div>
 
 <script src="app.js"></script>
 </body>

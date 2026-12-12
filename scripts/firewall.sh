@@ -9,6 +9,7 @@ IPT_PRE="ZAPRET2_PRE"
 IPT_OUT="ZAPRET2_OUT"
 Z2_BYPASS_MARK="0x08000000"
 IPT_TETHER_DNS="MH_TETHER_DNS"
+IPT_QUIC="MH_QUIC_REJECT"
 IPT_WAIT="-w 5"
 
 QNUM=200
@@ -18,6 +19,7 @@ TCP_PORTS="80,443"
 UDP_PORTS="443"
 Z2_ENABLED=1
 Z2_VOICE_UDP=0
+Z2_QUIC_BLOCK=0
 DNS_PORT=10553
 [ -f "$CONF" ] && . "$CONF"
 [ "$Z2_VOICE_UDP" = 1 ] && [ "$UDP_PORTS" = "443" ] && UDP_PORTS="443,3478-3481,5349,19294-19344,50000-65535"
@@ -101,6 +103,51 @@ dns_guard_start() {
     iptables $IPT_WAIT -A MH_DNS_GUARD -p udp --dport "$DNS_PORT" -j DROP 2>/dev/null || true
     iptables $IPT_WAIT -A MH_DNS_GUARD -p tcp --dport "$DNS_PORT" -j DROP 2>/dev/null || true
     iptables $IPT_WAIT -C INPUT -j MH_DNS_GUARD 2>/dev/null || iptables $IPT_WAIT -I INPUT -j MH_DNS_GUARD 2>/dev/null || true
+}
+
+
+quic_reject_stop() {
+    for _qb in iptables ip6tables; do
+        command -v "$_qb" >/dev/null 2>&1 || continue
+        ipt_drop_chain "$_qb $IPT_WAIT" OUTPUT "$IPT_QUIC"
+        ipt_drop_chain "$_qb $IPT_WAIT" FORWARD "$IPT_QUIC"
+    done
+}
+
+quic_reject_one() {
+    _qb="$1"; _fam="$2"
+    command -v "$_qb" >/dev/null 2>&1 || return 0
+    _qt="$_qb $IPT_WAIT"
+    ipt_drop_chain "$_qt" OUTPUT "$IPT_QUIC"
+    ipt_drop_chain "$_qt" FORWARD "$IPT_QUIC"
+    $_qt -N "$IPT_QUIC" 2>/dev/null || return 0
+    $_qt -F "$IPT_QUIC" 2>/dev/null || true
+    $_qt -A "$IPT_QUIC" -o lo -j RETURN 2>/dev/null || true
+    for _iface in tun+ MetaTun dummy+; do
+        $_qt -A "$IPT_QUIC" -o "$_iface" -j RETURN 2>/dev/null || true
+    done
+    _qnets="$NETS4"
+    [ "$_fam" = 6 ] && _qnets="$NETS6"
+    for _qn in $_qnets; do
+        $_qt -A "$IPT_QUIC" -d "$_qn" -j RETURN 2>/dev/null || true
+    done
+    $_qt -A "$IPT_QUIC" -m mark --mark "$FWMARK/$FWMARK" -j RETURN 2>/dev/null || true
+    $_qt -A "$IPT_QUIC" -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN 2>/dev/null || true
+    $_qt -A "$IPT_QUIC" -m connmark --mark "$Z2_BYPASS_MARK/$Z2_BYPASS_MARK" -j RETURN 2>/dev/null || true
+    if [ "$_fam" = 6 ]; then
+        $_qt -A "$IPT_QUIC" -p udp --dport 443 -j REJECT --reject-with icmp6-port-unreachable 2>/dev/null             || $_qt -A "$IPT_QUIC" -p udp --dport 443 -j DROP 2>/dev/null || true
+    else
+        $_qt -A "$IPT_QUIC" -p udp --dport 443 -j REJECT --reject-with icmp-port-unreachable 2>/dev/null             || $_qt -A "$IPT_QUIC" -p udp --dport 443 -j DROP 2>/dev/null || true
+    fi
+    $_qt -C OUTPUT -j "$IPT_QUIC" 2>/dev/null || $_qt -I OUTPUT -j "$IPT_QUIC" 2>/dev/null || true
+    $_qt -C FORWARD -j "$IPT_QUIC" 2>/dev/null || $_qt -I FORWARD -j "$IPT_QUIC" 2>/dev/null || true
+}
+
+quic_reject_start() {
+    quic_reject_stop
+    [ "${Z2_QUIC_BLOCK:-0}" = 1 ] || return 0
+    quic_reject_one iptables 4
+    quic_reject_one ip6tables 6
 }
 
 tether_stop() {
@@ -329,6 +376,7 @@ ipt_apply_one() {
     IFS=","
     for p in $UDP_PORTS; do
         IFS="$_old_ifs"
+        [ "$Z2_QUIC_BLOCK" = 1 ] && [ "$p" = "443" ] && continue
         [ -n "$p" ] && { $T -A "$IPT_POST" -p udp --dport "$(ipt_port "$p")" $CB_OUT \
             -j NFQUEUE --queue-num "$QNUM" --queue-bypass || return 1; }
     done
@@ -395,6 +443,7 @@ case "$1" in
             ipt_clear_one iptables
             ipt_clear_one ip6tables
         fi
+        quic_reject_start
         dns_guard_start
         ipv6_guard_start
         fwmark_sync
@@ -402,6 +451,7 @@ case "$1" in
     stop)
         ip_rule_del_pref 5000
         while ip -6 rule del pref 5000 2>/dev/null; do :; done
+        quic_reject_stop
         tether_stop
         dns_guard_stop
         ipt_clear_one iptables
@@ -420,8 +470,12 @@ case "$1" in
         tether_ensure
         ;;
     z2-stop)
+        quic_reject_stop
         ipt_clear_one iptables
         ipt_clear_one ip6tables
+        ;;
+    quic-sync)
+        quic_reject_start
         ;;
     fwmark-sync)
         fwmark_sync
