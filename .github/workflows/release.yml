@@ -23,24 +23,32 @@ jobs:
           cp -r action.sh customize.sh module.prop service.sh uninstall.sh update.sh META-INF scripts webroot build/
           cp config/config.template.yaml config/zapret2.conf config/test_domains.conf build/config/
 
-          MH_TAG=$(curl -fsSL https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
+          gh_latest_tag() {
+            _repo="$1"
+            _t=$(curl -fsSL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" "https://api.github.com/repos/${_repo}/releases/latest" 2>/dev/null | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
+            [ -n "$_t" ] || _t=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${_repo}/releases/latest" | awk -F/ '{print $NF}')
+            [ -n "$_t" ] && [ "$_t" != "latest" ] || { echo "Failed tag $_repo" >&2; return 1; }
+            printf '%s\n' "$_t"
+          }
+
+          MH_TAG=$(gh_latest_tag "MetaCubeX/mihomo")
           curl -fsSL "https://github.com/MetaCubeX/mihomo/releases/download/${MH_TAG}/mihomo-android-arm64-v8-${MH_TAG}.gz" | gzip -dc > build/bin/mihomo
           chmod +x build/bin/mihomo
 
-          ZASH_TAG=$(curl -fsSL https://api.github.com/repos/Zephyruso/zashboard/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
+          ZASH_TAG=$(gh_latest_tag "Zephyruso/zashboard")
           curl -fsSL "https://github.com/Zephyruso/zashboard/releases/download/${ZASH_TAG}/dist.zip" -o /tmp/zash.zip
           mkdir -p /tmp/zash && unzip -oq /tmp/zash.zip -d /tmp/zash
           ZASH_ROOT=$(dirname "$(find /tmp/zash -maxdepth 3 -name index.html -type f | head -n1)")
           cp -r "$ZASH_ROOT"/. build/config/ui/
           printf '%s\n' "$ZASH_TAG" > build/config/ui/.version
 
-          Z2_TAG=$(curl -fsSL https://api.github.com/repos/bol-van/zapret2/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
+          Z2_TAG=$(gh_latest_tag "bol-van/zapret2")
           curl -fsSL "https://github.com/bol-van/zapret2/releases/download/${Z2_TAG}/zapret2-${Z2_TAG}.tar.gz" -o /tmp/z2.tar.gz
           mkdir -p /tmp/z2 && tar -xzf /tmp/z2.tar.gz -C /tmp/z2
           cp "$(find /tmp/z2 -path '*/binaries/android-arm64/nfqws2' | head -n1)" build/bin/nfqws2
           chmod +x build/bin/nfqws2
 
-          CURL_TAG=$(curl -fsSL https://api.github.com/repos/stunnel/static-curl/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
+          CURL_TAG=$(gh_latest_tag "stunnel/static-curl")
           curl -fsSL "https://github.com/stunnel/static-curl/releases/download/${CURL_TAG}/curl-linux-aarch64-musl-${CURL_TAG}.tar.xz" -o /tmp/curl.tar.xz
           mkdir -p /tmp/curl && tar -xJf /tmp/curl.tar.xz -C /tmp/curl
           cp "$(find /tmp/curl -name curl -type f | head -n1)" build/bin/curl
