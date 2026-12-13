@@ -23,9 +23,9 @@ Z2_VOICE_UDP=0
 Z2_QUIC_BLOCK=0
 DNS_PORT=10553
 [ -f "$CONF" ] && . "$CONF"
-if [ "$Z2_VOICE_UDP" = 1 ] && [ "$UDP_PORTS" = "443" ]; then
+if [ "$Z2_VOICE_UDP" = 1 ] && { [ "$UDP_PORTS" = "443" ] || [ "$UDP_PORTS" = "443,19294-19344,50000-65535" ]; }; then
     UDP_PORTS="443,3478-3481,5349,19294-19344,50000-65535"
-elif [ "$Z2_VOICE_UDP" = 0 ] && [ "$UDP_PORTS" = "443,19294-19344,50000-65535" ]; then
+elif [ "$Z2_VOICE_UDP" = 0 ] && { [ "$UDP_PORTS" = "443,19294-19344,50000-65535" ] || [ "$UDP_PORTS" = "443,3478-3481,5349,19294-19344,50000-65535" ]; }; then
     UDP_PORTS="443"
 fi
 
@@ -89,6 +89,8 @@ ipv6_guard_start() {
     ip6tables $IPT_WAIT -A MH_BLOCK6 -d fc00::/7 -j RETURN 2>/dev/null || true
     ip6tables $IPT_WAIT -A MH_BLOCK6 -d ff00::/8 -j RETURN 2>/dev/null || true
     ip6tables $IPT_WAIT -A MH_BLOCK6 -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN 2>/dev/null || true
+    ip6tables $IPT_WAIT -A MH_BLOCK6 -m mark --mark "$Z2_PROXY_MARK/$Z2_PROXY_MARK" -j RETURN 2>/dev/null || true
+    ip6tables $IPT_WAIT -A MH_BLOCK6 -m mark --mark "$FWMARK/$FWMARK" -j RETURN 2>/dev/null || true
     ip6tables $IPT_WAIT -A MH_BLOCK6 -j REJECT --reject-with icmp6-adm-prohibited 2>/dev/null || ip6tables $IPT_WAIT -A MH_BLOCK6 -j DROP 2>/dev/null || true
     ip6tables $IPT_WAIT -C OUTPUT -j MH_BLOCK6 2>/dev/null || ip6tables $IPT_WAIT -I OUTPUT -j MH_BLOCK6 2>/dev/null || true
 }
@@ -180,7 +182,8 @@ tether_add_return_rule() {
         ip rule del pref 5050 to "$_net" 2>/dev/null || true
         ip rule add pref 5050 to "$_net" goto 9010 2>/dev/null \
             || ip rule add pref 5050 to "$_net" lookup "$_if" 2>/dev/null \
-            || ip rule add pref 5050 to "$_net" lookup local_network 2>/dev/null || true
+            || ip rule add pref 5050 to "$_net" lookup local_network 2>/dev/null \
+            || ip rule add pref 5050 to "$_net" lookup main 2>/dev/null || true
     done
 }
 
@@ -278,6 +281,14 @@ tether_ensure() {
         || ! iptables $IPT_WAIT -t nat -C PREROUTING -j "$IPT_TETHER_DNS" 2>/dev/null; then
         tether_start
         return 0
+    fi
+    if command -v ip6tables >/dev/null 2>&1 && ! ip6tables $IPT_WAIT -C FORWARD -j MH_TETHER6 2>/dev/null; then
+        tether_start; return 0
+    fi
+    if ! iptables $IPT_WAIT -t mangle -C FORWARD -j MH_TETHER_MSS 2>/dev/null; then
+        if probe_mangle_rule iptables -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu; then
+            tether_start; return 0
+        fi
     fi
 
     if ! iptables $IPT_WAIT -L FORWARD -n --line-numbers 2>/dev/null | awk '$1==1 && $2=="MH_TETHER"{ok=1} END{exit !ok}'; then
@@ -426,27 +437,25 @@ ipt_apply_one() {
     $T -C PREROUTING -j "$IPT_PRE" 2>/dev/null || $T -I PREROUTING -j "$IPT_PRE" || return 1
 
     ipt_bypass_rules "$T" "$IPT_POST" -o -d "$FAM" || return 1
-    _old_ifs="$IFS"; IFS=","
-    for p in $TCP_PORTS; do
-        IFS="$_old_ifs"
-        [ -n "$p" ] && { $T -A "$IPT_POST" -p tcp --dport "$(ipt_port "$p")" $CB_OUT \
-            -j NFQUEUE --queue-num "$QNUM" --queue-bypass || return 1; }
-    done
+    _old_ifs="$IFS"
     IFS=","
+    for p in $TCP_PORTS; do
+        [ -n "$p" ] && { $T -A "$IPT_POST" -p tcp --dport "$(ipt_port "$p")" $CB_OUT \
+            -j NFQUEUE --queue-num "$QNUM" --queue-bypass || { IFS="$_old_ifs"; return 1; }; }
+    done
     for p in $UDP_PORTS; do
-        IFS="$_old_ifs"
         [ "$Z2_QUIC_BLOCK" = 1 ] && [ "$p" = "443" ] && continue
         [ -n "$p" ] && { $T -A "$IPT_POST" -p udp --dport "$(ipt_port "$p")" $CB_OUT \
-            -j NFQUEUE --queue-num "$QNUM" --queue-bypass || return 1; }
+            -j NFQUEUE --queue-num "$QNUM" --queue-bypass || { IFS="$_old_ifs"; return 1; }; }
     done
+
     IFS="$_old_ifs"
 
     ipt_bypass_rules "$T" "$IPT_PRE" -i -s "$FAM" || return 1
     IFS=","
     for p in $TCP_PORTS; do
-        IFS="$_old_ifs"
         [ -n "$p" ] && { $T -A "$IPT_PRE" -p tcp --sport "$(ipt_port "$p")" $CB_IN \
-            -j NFQUEUE --queue-num "$QNUM" --queue-bypass || return 1; }
+            -j NFQUEUE --queue-num "$QNUM" --queue-bypass || { IFS="$_old_ifs"; return 1; }; }
     done
     IFS="$_old_ifs"
     return 0

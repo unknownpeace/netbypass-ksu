@@ -101,8 +101,17 @@ rotate_log() {
 }
 
 escape_cgroup() {
+    _cg_roots=""
+    if [ -r /proc/mounts ]; then
+        _cg_roots=$(awk '$3 ~ /^cgroup2?$/ && !seen[$2]++ {print $2}' /proc/mounts 2>/dev/null)
+    fi
+    [ -n "$_cg_roots" ] || _cg_roots="/sys/fs/cgroup /dev/memcg /dev/cpuset /dev/stune /dev/blkio"
     for _p in "$@"; do
-        [ -n "$_p" ] && [ -w /sys/fs/cgroup/cgroup.procs ] && echo "$_p" > /sys/fs/cgroup/cgroup.procs 2>/dev/null || true
+        [ -n "$_p" ] || continue
+        for _cg in $_cg_roots; do
+            [ -w "$_cg/cgroup.procs" ] && echo "$_p" > "$_cg/cgroup.procs" 2>/dev/null || true
+        done
+        [ -w /sys/fs/cgroup/cgroup.procs ] && echo "$_p" > /sys/fs/cgroup/cgroup.procs 2>/dev/null || true
     done
 }
 
