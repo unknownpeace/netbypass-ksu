@@ -9,9 +9,10 @@ Context for AI agents working on `netbypass-ksu` (KernelSU / APatch module for A
   - `scripts/mihomo.sh` — `render_mh_cfg()`, `mh_hot_reload [--skip-render]`, geo tag catalog sync (`geo_tags_sync`), CRUD for custom groups/rules/apps/domains.
   - `scripts/firewall.sh` — `ZAPRET2_POST`, `MH_DNS_GUARD` (`INPUT`), `MH_LOCAL_DNS`, `MH_BLOCK6`, `MH_TETHER*`, `fwmark-sync`, `tether-start`/`tether-stop`/`tether-ensure`/`z2-stop`/`quic-sync`.
   - `scripts/watchdog.sh` — event-driven (`ip monitor link rule` via FIFO) Wi-Fi ↔ LTE preset switching, core recovery, `fwmark-sync`, `tether-ensure`/`tether-stop`.
-  - `scripts/test_strategies.sh` — DPI strategy benchmark. When Mihomo is running and `busybox setuidgid` + `bin/curl` are available, runs in **BYPASS mode** (isolated `nfqws2` on `NFQUEUE 201` + `uid 9998:3003` + `ip rule pref 8989`) so the live tunnel and main `nfqws2` never stop.
+  - `scripts/test_strategies.sh` — DPI strategy benchmark. When Mihomo is running and `busybox setuidgid` + `bin/curl` are available, runs in **BYPASS mode** (isolated `nfqws2` on `NFQUEUE 201` + `uid 9998:3003` + `ip rule pref 8989`, plus `RETURN` for `uid 9998` at the top of `ZAPRET2_POST` to avoid double-queueing `201 → 200`) so the live tunnel and main `nfqws2` never stop.
   - `scripts/common.sh` — shared helpers (`wifi_active`, `has_tether_iface`, `find_busybox`, `find_curl`, `acquire_lock`, `rotate_log`).
-  - `webroot/` — pure HTML/CSS/JS WebUI (`Tactical Aurora OLED`), 3 bottom tabs (`Обзор`, `Сеть` with 5 subtabs `Узлы`/`Правила`/`DPI`/`Мост`/`Приложения`, `Система`).
+  - `webroot/` — pure HTML/CSS/JS WebUI (`Tactical Aurora OLED`), 3 bottom tabs (`Обзор`, `Сеть` with 5 subtabs `Узлы`/`Правила`/`DPI`/`Мост`/`Приложения`, `Система`). Client-side `localStorage` stores `nb_fav_presets` (starred DPI strategies `★`) and `nb_preset_aliases` (custom display names `✎`).
+  - Backup v2 export/import (`webroot/app.js`) includes `proxyDoh`, `directDoh`, `favPresets`, and `presetAliases` alongside groups, rules, nodes, DPI profiles, bridge, and app filter.
 
 ## Runtime State (survives OTA & ZIP reinstalls)
 All user data lives in `/data/adb/netbypass_ksu/` (`0700`, files `0600`):
