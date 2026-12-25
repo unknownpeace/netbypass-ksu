@@ -183,8 +183,46 @@ render_mh_cfg() {
 
     _tun_filter_yaml=$(build_tun_filter_yaml)
     _dns_port="${DNS_PORT:-10553}"
-    sed -e "s|__SUB_URL__|$ESC_URL|g" -e "s|__DNS_PORT__|$_dns_port|g" "$TPL" | SUB_UA_HDR="$_sub_ua_hdr" LP_USER="$_lp_user" LP_PASS="$_lp_pass" TUN_FILTER_YAML="$_tun_filter_yaml" awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" -v lp_en="$_lp_en" -v lp_host="$_lp_host" -v lp_port="$_lp_port" -v lp_pkgs="$_lp_pkgs" '
-    BEGIN { in_prov = 0; in_main = 0; skip_grp = 0 }
+    _proxy_doh="${PROXY_DOH:-}"
+    _direct_doh="${DIRECT_DOH:-}"
+    sed -e "s|__SUB_URL__|$ESC_URL|g" -e "s|__DNS_PORT__|$_dns_port|g" "$TPL" | SUB_UA_HDR="$_sub_ua_hdr" LP_USER="$_lp_user" LP_PASS="$_lp_pass" TUN_FILTER_YAML="$_tun_filter_yaml" PROXY_DOH="$_proxy_doh" DIRECT_DOH="$_direct_doh" awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" -v lp_en="$_lp_en" -v lp_host="$_lp_host" -v lp_port="$_lp_port" -v lp_pkgs="$_lp_pkgs" '
+    BEGIN { in_prov = 0; in_main = 0; skip_grp = 0; in_dns_d = 0; in_dns_p = 0 }
+    ENVIRON["DIRECT_DOH"] != "" && $0 == "  direct-nameserver:" {
+        in_dns_d = 1
+        print $0
+        n = split(ENVIRON["DIRECT_DOH"], arr, ",")
+        for (i = 1; i <= n; i++) {
+            v = arr[i]; gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+            if (v == "") continue
+            if (index(v, "#") == 0) v = v "#DIRECT"
+            print "    - " v
+        }
+        next
+    }
+    in_dns_d == 1 {
+        if ($0 ~ /^    - /) { next }
+        in_dns_d = 0
+    }
+    ENVIRON["PROXY_DOH"] != "" && $0 == "  nameserver:" {
+        in_dns_p = 1
+        print $0
+        n = split(ENVIRON["PROXY_DOH"], arr, ",")
+        for (i = 1; i <= n; i++) {
+            v = arr[i]; gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+            if (v == "") continue
+            if (lp_en == 1) {
+                if (index(v, "#") == 0) v = v "#🔗 Мост&disable-qtype-65=true"
+            } else {
+                if (index(v, "#") == 0) v = v "#disable-qtype-65=true"
+            }
+            print "    - " v
+        }
+        next
+    }
+    in_dns_p == 1 {
+        if ($0 ~ /^    - /) { next }
+        in_dns_p = 0
+    }
     has_sub == 0 && has_nodes == 0 && $0 == "proxy-providers:" {
         in_prov = 1; next
     }

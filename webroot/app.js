@@ -2666,3 +2666,57 @@ refresh();
     if (document.visibilityState === "visible" && state.tab === "overview") pollTether();
   }, 5000);
 })();
+
+// ---- Custom DoH / DNS Settings ----
+(function initDnsSettings() {
+  const pSel = $("proxyDohPreset");
+  const pInp = $("proxyDohInput");
+  const dSel = $("directDohPreset");
+  const dInp = $("directDohInput");
+  const saveBtn = $("saveDnsBtn");
+  if (!pSel || !pInp || !dSel || !dInp || !saveBtn) return;
+
+  const DEF_PROXY = "https://dns.google/dns-query,https://cloudflare-dns.com/dns-query";
+  const DEF_DIRECT = "https://common.dot.dns.yandex.net/dns-query,77.88.8.8";
+
+  function syncSelect(sel, val) {
+    const hasOpt = Array.from(sel.options).some((o) => o.value === val);
+    sel.value = hasOpt ? val : "custom";
+  }
+
+  async function loadDns() {
+    const res = await ksuExec(`${ACT} dns-get`, 6000);
+    let pd = "";
+    let dd = "";
+    String(res.stdout || "").split(/\r?\n/).forEach((l) => {
+      if (l.startsWith("PROXY_DOH=")) pd = l.slice(10).trim();
+      if (l.startsWith("DIRECT_DOH=")) dd = l.slice(11).trim();
+    });
+    const pVal = pd || DEF_PROXY;
+    const dVal = dd || DEF_DIRECT;
+    pInp.value = pVal;
+    dInp.value = dVal;
+    syncSelect(pSel, pVal);
+    syncSelect(dSel, dVal);
+  }
+
+  pSel.addEventListener("change", () => {
+    if (pSel.value !== "custom") pInp.value = pSel.value;
+    else pInp.focus();
+  });
+  dSel.addEventListener("change", () => {
+    if (dSel.value !== "custom") dInp.value = dSel.value;
+    else dInp.focus();
+  });
+  pInp.addEventListener("input", () => syncSelect(pSel, pInp.value.trim()));
+  dInp.addEventListener("input", () => syncSelect(dSel, dInp.value.trim()));
+
+  saveBtn.addEventListener("click", async () => {
+    const pd = pInp.value.trim();
+    const dd = dInp.value.trim();
+    const ok = await runAct(`dns-set '${escSh(pd)}' '${escSh(dd)}'`, 30000, saveBtn, "restarting");
+    if (ok) await loadDns();
+  });
+
+  loadDns();
+})();

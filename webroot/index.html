@@ -536,6 +536,42 @@
 
     <section class="card">
       <div class="card-head">
+        <div>
+          <h2 class="card-title">DNS / DoH</h2>
+          <div class="switch-sub">Раздельные резолверы для зарубежного трафика и DIRECT</div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-lbl" for="proxyDohPreset">Для зарубежного трафика (прокси)</label>
+        <select id="proxyDohPreset" class="select">
+          <option value="https://dns.google/dns-query,https://cloudflare-dns.com/dns-query">Google + Cloudflare (по умолч.)</option>
+          <option value="https://cloudflare-dns.com/dns-query">Cloudflare 1.1.1.1 (скорость)</option>
+          <option value="https://dns.quad9.net/dns-query">Quad9 (Швейцария, приватность)</option>
+          <option value="https://security.cloudflare-dns.com/dns-query">Cloudflare 1.1.1.2 (анти-фишинг)</option>
+          <option value="https://dns.adguard-dns.com/dns-query">AdGuard DNS (блок рекламы)</option>
+          <option value="custom">Свой DoH (NextDNS / URL)</option>
+        </select>
+        <input id="proxyDohInput" type="text" class="input mono mt-6" placeholder="https://dns.google/dns-query,https://cloudflare-dns.com/dns-query" autocomplete="off" spellcheck="false">
+      </div>
+
+      <div class="field mt-10">
+        <label class="field-lbl" for="directDohPreset">Для прямого трафика (DIRECT / РФ)</label>
+        <select id="directDohPreset" class="select">
+          <option value="https://common.dot.dns.yandex.net/dns-query,77.88.8.8">Яндекс DoH + 77.88.8.8 (по умолч.)</option>
+          <option value="https://cloudflare-dns.com/dns-query">Cloudflare 1.1.1.1</option>
+          <option value="https://dns.google/dns-query">Google dns.google</option>
+          <option value="https://dns.quad9.net/dns-query">Quad9 dns.quad9.net</option>
+          <option value="custom">Свой DoH / IP</option>
+        </select>
+        <input id="directDohInput" type="text" class="input mono mt-6" placeholder="https://common.dot.dns.yandex.net/dns-query,77.88.8.8" autocomplete="off" spellcheck="false">
+      </div>
+
+      <button id="saveDnsBtn" type="button" class="btn btn-primary btn-block mt-10" data-mutating="1">Применить DNS</button>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
         <h2 class="card-title">Обновления модуля</h2>
         <button id="updCheckBtn" type="button" class="btn btn-xs btn-ghost" data-mutating="1">Проверить</button>
       </div>

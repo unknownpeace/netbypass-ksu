@@ -609,6 +609,36 @@ case "$1" in
             mh_hot_reload
         fi
         ;;
+    dns-get)
+        echo "PROXY_DOH=${PROXY_DOH:-}"
+        echo "DIRECT_DOH=${DIRECT_DOH:-}"
+        ;;
+    dns-set)
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        _old_pd="${PROXY_DOH:-}"
+        _old_dd="${DIRECT_DOH:-}"
+        _new_pd=$(printf '%s' "${2:-}" | tr -d '\r\n"' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+        _new_dd=$(printf '%s' "${3:-}" | tr -d '\r\n"' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+        conf_set PROXY_DOH "$_new_pd" 1
+        conf_set DIRECT_DOH "$_new_dd" 1
+        PROXY_DOH="$_new_pd"
+        DIRECT_DOH="$_new_dd"
+        _chk_log="$RUN_DIR/mihomo_check.log"
+        if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$_chk_log" 2>&1; then
+            conf_set PROXY_DOH "$_old_pd" 1
+            conf_set DIRECT_DOH "$_old_dd" 1
+            PROXY_DOH="$_old_pd"
+            DIRECT_DOH="$_old_dd"
+            render_mh_cfg >/dev/null 2>&1 || true
+            echo "[ERR] Ошибка валидации Mihomo для DNS/DoH"
+            tail -n 6 "$_chk_log" 2>/dev/null || true
+            exit 1
+        fi
+        echo "[OK] DNS / DoH обновлён"
+        if [ "$ENGINE_MODE" = "running" ] || mh_running; then
+            mh_hot_reload --skip-render
+        fi
+        ;;
     reload-sub)
         mh_reload_sub
         ;;
@@ -1101,6 +1131,12 @@ case "$1" in
                     ;;
                 AF_LIST)
                     conf_set APP_FILTER_LIST "$_v" 1; APP_FILTER_LIST="$_v"
+                    ;;
+                PROXY_DOH)
+                    conf_set PROXY_DOH "$_v" 1; PROXY_DOH="$_v"
+                    ;;
+                DIRECT_DOH)
+                    conf_set DIRECT_DOH "$_v" 1; DIRECT_DOH="$_v"
                     ;;
                 CP_SAVE)
                     _cp_name=$(printf "%s" "$_v" | cut -d"|" -f1)
