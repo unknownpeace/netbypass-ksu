@@ -246,8 +246,8 @@ render_mh_cfg() {
         in_psn = 0
     }
     lp_en == 1 && index($0, "#disable-qtype-65=true") > 0 {
-        gsub(/#disable-qtype-65=true/, "#🔗 Мост\&disable-qtype-65=true")
-        print
+        p = index($0, "#disable-qtype-65=true")
+        print substr($0, 1, p - 1) "#🔗 Мост&disable-qtype-65=true" substr($0, p + 22)
         next
     }
     has_sub == 1 && $0 == "    interval: 21600" {
