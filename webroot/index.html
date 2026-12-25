@@ -285,7 +285,6 @@
           <div id="geoResults" class="app-list mt-8">
             <div class="hint">Введите запрос или нажмите ↻ для загрузки каталога</div>
           </div>
-          <button id="geApplyTagsBtn" type="button" class="btn btn-primary btn-block mt-10" disabled data-mutating="1">Добавить выбранные теги (0)</button>
         </div>
 
         <!-- Mode 2: Multi-select installed apps -->
@@ -302,7 +301,6 @@
           <div id="geAppsList" class="app-list mt-8">
             <div class="hint">Загрузка списка приложений...</div>
           </div>
-          <button id="geApplyAppsBtn" type="button" class="btn btn-primary btn-block mt-10" disabled data-mutating="1">Добавить выбранные приложения (0)</button>
         </div>
 
         <!-- Mode 3: Manual domains / IP / CIDR -->
@@ -311,8 +309,9 @@
             <label class="field-lbl" for="geDomainInput">Домены или IP/CIDR (по одному на строку или через запятую)</label>
             <textarea id="geDomainInput" class="textarea" rows="4" placeholder="example.com&#10;*.my-site.org&#10;10.20.0.0/16&#10;1.2.3.4" spellcheck="false"></textarea>
           </div>
-          <button id="geApplyDomainsBtn" type="button" class="btn btn-primary btn-block mt-10" data-mutating="1">Добавить домены / IP</button>
         </div>
+
+        <button id="geSaveAllBtn" type="button" class="btn btn-primary btn-block mt-12" disabled data-mutating="1">Ничего не выбрано</button>
       </section>
     </div>
 

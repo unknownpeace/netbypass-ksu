@@ -2004,7 +2004,6 @@ refresh();
   const modeAppsEl = $("geModeApps");
   const modeDomainsEl = $("geModeDomains");
   const domainInputEl = $("geDomainInput");
-  const applyDomainsBtn = $("geApplyDomainsBtn");
   const badgeEl = $("geoRulesBadge");
   const arModeBadgeEl = $("appRulesModeBadge");
   const cgBadgeEl = $("customGroupsBadge");
@@ -2012,13 +2011,12 @@ refresh();
   const searchEl = $("geoSearchInput");
   const syncBtn = $("geoSyncBtn");
   const resultsEl = $("geoResults");
-  const applyTagsBtn = $("geApplyTagsBtn");
 
   const appSearchEl = $("geAppSearch");
   const appReloadBtn = $("geAppReloadBtn");
   const appCatSegEl = $("geAppCatSeg");
   const appsListEl = $("geAppsList");
-  const applyAppsBtn = $("geApplyAppsBtn");
+  const saveAllBtn = $("geSaveAllBtn");
 
   const modalEl = $("newGroupModal");
   const ngCloseBtn = $("ngCloseBtn");
@@ -2061,14 +2059,29 @@ refresh();
     return [...BASE_GROUPS, ...customGroups.map((g) => ({ ...g, builtin: false, meta: g.filter ? `${g.type} · ${g.filter}` : g.type }))];
   }
 
+  function parsePendingDomains() {
+    if (!domainInputEl) return [];
+    return domainInputEl.value
+      .split(/[\s,;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
   function updateBatchButtons() {
-    if (applyTagsBtn) {
-      applyTagsBtn.textContent = `Добавить выбранные теги (${selectedTags.size})`;
-      applyTagsBtn.disabled = selectedTags.size === 0;
-    }
-    if (applyAppsBtn) {
-      applyAppsBtn.textContent = `Добавить выбранные приложения (${selectedApps.size})`;
-      applyAppsBtn.disabled = selectedApps.size === 0;
+    if (!saveAllBtn) return;
+    const t = selectedTags.size;
+    const a = selectedApps.size;
+    const d = parsePendingDomains().length;
+    const parts = [];
+    if (t > 0) parts.push(`${t} тег.`);
+    if (a > 0) parts.push(`${a} прил.`);
+    if (d > 0) parts.push(`${d} дом.`);
+    if (!parts.length) {
+      saveAllBtn.textContent = "Ничего не выбрано";
+      saveAllBtn.disabled = true;
+    } else {
+      saveAllBtn.textContent = `Добавить в «${activeGroup}» (${parts.join(" · ")})`;
+      saveAllBtn.disabled = false;
     }
   }
 
@@ -2436,45 +2449,48 @@ refresh();
     });
   }
 
-  if (applyTagsBtn) {
-    applyTagsBtn.addEventListener("click", async () => {
-      if (!selectedTags.size) return;
-      const csv = Array.from(selectedTags).join(",");
-      const ok = await runAct(`rules-add-batch '${escSh(csv)}' '${escSh(activeGroup)}'`, 45000, applyTagsBtn, "restarting");
-      if (ok) {
+  if (domainInputEl) {
+    domainInputEl.addEventListener("input", () => updateBatchButtons());
+  }
+
+  if (saveAllBtn) {
+    saveAllBtn.addEventListener("click", async () => {
+      const doms = parsePendingDomains();
+      if (!selectedTags.size && !selectedApps.size && !doms.length) return;
+      const cmds = [];
+      if (selectedTags.size) {
+        cmds.push(`rules-add-batch '${escSh(Array.from(selectedTags).join(","))}' '${escSh(activeGroup)}'`);
+      }
+      if (selectedApps.size) {
+        cmds.push(`app-rules-add-batch '${escSh(Array.from(selectedApps).join(","))}' '${escSh(activeGroup)}'`);
+      }
+      if (doms.length) {
+        cmds.push(`domain-rules-add-batch '${escSh(doms.join(","))}' '${escSh(activeGroup)}'`);
+      }
+      const prevTxt = saveAllBtn.textContent;
+      saveAllBtn.disabled = true;
+      saveAllBtn.textContent = "Сохраняю...";
+      let okAll = true;
+      const logs = [];
+      for (const c of cmds) {
+        const res = await ksuExec(`${ACT} ${c}`, 45000);
+        const msg = (res.stdout || res.stderr || "").trim();
+        if (msg) logs.push(msg);
+        if (res.errno !== 0) {
+          okAll = false;
+          break;
+        }
+      }
+      setOut(logs.join("\n") || (okAll ? "[OK]" : "[ERR]"));
+      showToast(okAll ? `Добавлено в «${activeGroup}»` : "Ошибка сохранения (см. Консоль)", okAll ? "ok" : "err");
+      if (okAll) {
         selectedTags.clear();
-        updateBatchButtons();
-        await refreshAll();
-      }
-    });
-  }
-
-  if (applyAppsBtn) {
-    applyAppsBtn.addEventListener("click", async () => {
-      if (!selectedApps.size) return;
-      const csv = Array.from(selectedApps).join(",");
-      const ok = await runAct(`app-rules-add-batch '${escSh(csv)}' '${escSh(activeGroup)}'`, 45000, applyAppsBtn, "restarting");
-      if (ok) {
         selectedApps.clear();
-        updateBatchButtons();
+        if (domainInputEl) domainInputEl.value = "";
         await refreshAll();
       }
-    });
-  }
-
-  if (applyDomainsBtn && domainInputEl) {
-    applyDomainsBtn.addEventListener("click", async () => {
-      const raw = domainInputEl.value.trim();
-      if (!raw) {
-        toast("Введите хотя бы один домен или IP", "err");
-        return;
-      }
-      const csv = raw.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean).join(",");
-      const ok = await runAct(`domain-rules-add-batch '${escSh(csv)}' '${escSh(activeGroup)}'`, 45000, applyDomainsBtn, "restarting");
-      if (ok) {
-        domainInputEl.value = "";
-        await refreshAll();
-      }
+      saveAllBtn.textContent = prevTxt;
+      updateBatchButtons();
     });
   }
 
