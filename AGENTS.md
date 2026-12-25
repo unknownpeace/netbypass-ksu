@@ -1,0 +1,50 @@
+# AGENTS.md — NetBypass KSU
+
+Context for AI agents working on `netbypass-ksu` (KernelSU / APatch module for Android).
+
+## Architecture (at a glance)
+- **Dual engine:** `Mihomo Meta` (`MetaTun` 198.18.0.1/30, DNS on `0.0.0.0:10553`, API on `127.0.0.1:9090`, no VPN key icon) + `Zapret2` (`nfqws2` on `NFQUEUE 200`, `fwmark 0x40000000`).
+- **Entry points:**
+  - `action.sh` — CLI/WebUI dispatcher (all backend commands, `diag`, `tether-info`, `tether-stop`, `bridge-check`, `groups-*`, `rules-*`, `app-rules-*`, `domain-rules-*`, `dns-get`/`dns-set`, `logs-tail`/`logs-clear`, `backup-apply`).
+  - `scripts/mihomo.sh` — `render_mh_cfg()`, `mh_hot_reload [--skip-render]`, geo tag catalog sync (`geo_tags_sync`), CRUD for custom groups/rules/apps/domains.
+  - `scripts/firewall.sh` — `ZAPRET2_POST`, `MH_DNS_GUARD` (`INPUT`), `MH_LOCAL_DNS`, `MH_BLOCK6`, `MH_TETHER*`, `fwmark-sync`, `tether-start`/`tether-stop`/`tether-ensure`/`z2-stop`/`quic-sync`.
+  - `scripts/watchdog.sh` — event-driven (`ip monitor link rule` via FIFO) Wi-Fi ↔ LTE preset switching, core recovery, `fwmark-sync`, `tether-ensure`/`tether-stop`.
+  - `scripts/test_strategies.sh` — DPI strategy benchmark. When Mihomo is running and `busybox setuidgid` + `bin/curl` are available, runs in **BYPASS mode** (isolated `nfqws2` on `NFQUEUE 201` + `uid 9998:3003` + `ip rule pref 8989`) so the live tunnel and main `nfqws2` never stop.
+  - `scripts/common.sh` — shared helpers (`wifi_active`, `has_tether_iface`, `find_busybox`, `find_curl`, `acquire_lock`, `rotate_log`).
+  - `webroot/` — pure HTML/CSS/JS WebUI (`Tactical Aurora OLED`), 3 bottom tabs (`Обзор`, `Сеть` with 5 subtabs `Узлы`/`Правила`/`DPI`/`Мост`/`Приложения`, `Система`).
+
+## Runtime State (survives OTA & ZIP reinstalls)
+All user data lives in `/data/adb/netbypass_ksu/` (`0700`, files `0600`):
+- `sub.url`, `nodes.txt`, `config.yaml` (rendered), `geo_tags.cache`
+- `custom_groups.conf` (`name|type|filter`)
+- `custom_rules.conf` (`geosite|geoip|tag|target`)
+- `app_rules.conf` (`package|target`) — `find-process-mode` is automatically `strict` when non-empty and `off` when empty
+- `domain_rules.conf` (`DOMAIN-SUFFIX|IP-CIDR|value|target`)
+- Logs: `mihomo.log` (`log-level: error`), `mihomo_check.log` (`mihomo -t` output — NEVER overwrite `mihomo.log` with `mihomo -t`), `zapret2.log`, `watchdog.log`, `service.log`, `update.log`, `test.log`, `dryrun.log`.
+
+## Clean Defaults & Rule Hierarchy (top → bottom, first match wins)
+`config/config.template.yaml` intentionally ships **minimal** (no hardcoded RU lists or thematic proxy groups):
+1. `geoip-private`, `geosite-private`, subscription host → `DIRECT`
+2. `hagezi-pro` → `🛡 Фильтр` (`REJECT` / `PASS`)
+3. User `domain_rules.conf` (`DOMAIN-SUFFIX`, `IP-CIDR` with `no-resolve`)
+4. User `app_rules.conf` (`PROCESS-NAME`)
+5. User `custom_rules.conf` (`RULE-SET,custom-...`)
+6. `MATCH,🌍 Мир`
+
+All HTTP `rule-providers` include `proxy: "🌍 Мир"`. `⚡ Auto-Best` excludes specialty nodes (`🇷🇺|RU|RUS|Russia|Россия|🎮|Gaming|🤖|🎵|TikTok|🧲|Torrent|Торренты|⛔️|📰|Новости|Бот:|Автовыбор`).
+
+## Key Gotchas (learned on Android 16 / mksh / toybox)
+- **Hot-reload `SAFE_PATHS`:** Mihomo rejects `PUT /configs?force=true` on `/data/adb/netbypass_ksu/config.yaml`. `mh_hot_reload()` copies it temporarily to `$CFG_DIR/.runtime_reload.yaml` (`0600`), calls the API, and deletes the copy immediately.
+- **mksh `IFS=","`:** never leave `IFS=","` active when expanding multi-word commands like `$T` (`iptables -w 5 -t mangle`). Use `tr ',' ' '` instead.
+- **awk `gsub` and `&`:** avoid `&` inside `gsub()` replacements (it expands the matched text across `awk` variants). Use `index()` + `substr()` instead (see bridge DoH rewrite in `scripts/mihomo.sh`).
+- **`has_tether_iface()`:** do NOT test `[ -d /sys/class/net/rndis* ]` alone — `rndis0` can stay `DOWN` with no IPv4 after disabling USB tether. Always check for an active IPv4 address (`ip -4 -o addr show dev ... | grep -q 'inet '`).
+- **`update.sh` ordering:** in `all` mode, run `update_presets` **first** (before stopping `mihomo`/`nfqws2`), otherwise `git.zapret.moe` may fail without tunnel bypass. Keep `scripts/mihomo.sh` in the archive integrity check.
+- **Hot-reload vs `watchdog.sh`:** after editing `scripts/common.sh`, restart `watchdog.sh` so the long-running process picks up new helper functions.
+- **Termux environment:** no `python3` or `node` by default; use `sh -n`, `awk`/`grep`/`comm` for local checks. CI (`.github/workflows/ci.yml`) runs `sh -n` + LF check, `node --check webroot/app.js`, and `mihomo -t`.
+- **HTML/JS IDs:** keep all `id="..."` referenced by `$("...")` in `webroot/app.js`. Verify with `comm` after editing `webroot/index.html`.
+- **POSIX `sh` scoping:** no `local` keyword — prefix temp variables in helpers to avoid clobbering callers (e.g., `render_mh_cfg()`).
+
+## Git & Release Conventions
+- **Never commit or print:** subscription URLs/tokens, `sub.url`, `nodes.txt`, `config.yaml`, `config/cache.db` (gitignored), GitHub PATs, or proxy credentials.
+- Release workflow (`.github/workflows/release.yml`) triggers on `v*` tags and builds `netbypass_ksu.zip`, `netbypass_scripts.tar.gz`, and `update.json` using the latest upstream `mihomo`, `zashboard`, `nfqws2`, `curl`, and presets.
+- Always keep `module.prop` (`version` / `versionCode`) in sync with released tags so OTA updates never downgrade newer local scripts.
