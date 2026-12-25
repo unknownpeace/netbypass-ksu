@@ -1996,6 +1996,7 @@ refresh();
   const chipsEl = $("geGroupChips");
   const selTitleEl = $("geSelTitle");
   const selMetaEl = $("geSelMeta");
+  const editGroupBtn = $("geEditGroupBtn");
   const delGroupBtn = $("geDelGroupBtn");
   const membersEl = $("geMembersList");
   const modeSegEl = $("gePickerModeSeg");
@@ -2110,6 +2111,12 @@ refresh();
     addChip.textContent = "+ Группа";
     addChip.addEventListener("click", () => {
       if (modalEl) {
+        const titleEl = $("ngModalTitle");
+        if (titleEl) titleEl.textContent = "Новая группа";
+        if (cgAddBtn) cgAddBtn.textContent = "Создать группу";
+        if (cgNameEl) { cgNameEl.value = ""; cgNameEl.readOnly = false; }
+        if (cgTypeEl) cgTypeEl.value = "select";
+        if (cgFilterEl) cgFilterEl.value = "";
         modalEl.hidden = false;
         setTimeout(() => { if (cgNameEl) cgNameEl.focus(); }, 60);
       }
@@ -2121,6 +2128,7 @@ refresh();
     const grp = getAllGroups().find((g) => g.name === activeGroup) || BASE_GROUPS[0];
     if (selTitleEl) selTitleEl.textContent = grp.name;
     if (selMetaEl) selMetaEl.textContent = grp.meta || grp.type;
+    if (editGroupBtn) editGroupBtn.hidden = !!grp.builtin;
     if (delGroupBtn) delGroupBtn.hidden = !!grp.builtin;
 
     const myTags = tagRules.filter((r) => r.target === grp.name);
@@ -2490,9 +2498,31 @@ refresh();
     });
   }
 
+  if (editGroupBtn) {
+    editGroupBtn.addEventListener("click", () => {
+      const grp = customGroups.find((g) => g.name === activeGroup);
+      if (!grp || !modalEl) return;
+      const titleEl = $("ngModalTitle");
+      if (titleEl) titleEl.textContent = `Редактировать: ${grp.name}`;
+      if (cgAddBtn) cgAddBtn.textContent = "Сохранить";
+      if (cgNameEl) { cgNameEl.value = grp.name; cgNameEl.readOnly = true; }
+      if (cgTypeEl) cgTypeEl.value = grp.type || "select";
+      if (cgFilterEl) cgFilterEl.value = grp.filter || "";
+      modalEl.hidden = false;
+    });
+  }
+
   if (ngCloseBtn && modalEl) {
-    ngCloseBtn.addEventListener("click", () => { modalEl.hidden = true; });
-    modalEl.addEventListener("click", (e) => { if (e.target === modalEl) modalEl.hidden = true; });
+    ngCloseBtn.addEventListener("click", () => {
+      modalEl.hidden = true;
+      if (cgNameEl) cgNameEl.readOnly = false;
+    });
+    modalEl.addEventListener("click", (e) => {
+      if (e.target === modalEl) {
+        modalEl.hidden = true;
+        if (cgNameEl) cgNameEl.readOnly = false;
+      }
+    });
   }
 
   if (cgAddBtn && cgNameEl && cgTypeEl) {
@@ -2507,6 +2537,7 @@ refresh();
       const ok = await runAct(`groups-add '${escSh(name)}' '${escSh(type)}' '${escSh(flt)}'`, 30000, cgAddBtn, "restarting");
       if (ok) {
         cgNameEl.value = "";
+        cgNameEl.readOnly = false;
         if (cgFilterEl) cgFilterEl.value = "";
         if (modalEl) modalEl.hidden = true;
         activeGroup = name;
