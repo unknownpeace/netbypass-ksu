@@ -162,89 +162,6 @@ proxy-groups:
     lazy: true
     exclude-filter: "(?i)(🇷🇺|\\bRU\\b|\\bRUS\\b|Russia|Россия|🎮|Gaming|🤖|🎵|TikTok|🧲|Torrent|Торренты|⛔️|📰|Новости|Бот:|Автовыбор)"
 
-  - name: "🤖 Auto-AI"
-    type: url-test
-    use:
-      - main-sub
-    url: https://www.gstatic.com/generate_204
-    interval: 1800
-    tolerance: 50
-    timeout: 3000
-    lazy: true
-    filter: "(?i)^🤖 AI\\b"
-
-  - name: "🧲 Auto-Torrent"
-    type: url-test
-    use:
-      - main-sub
-    url: https://www.gstatic.com/generate_204
-    interval: 1800
-    tolerance: 50
-    timeout: 3000
-    lazy: true
-    filter: "(?i)^🧲 Torrent\\b"
-
-  - name: "🎮 Auto-Game"
-    type: url-test
-    use:
-      - main-sub
-    url: https://www.gstatic.com/generate_204
-    interval: 1800
-    tolerance: 50
-    timeout: 3000
-    lazy: true
-    filter: "(?i)🎮"
-    exclude-filter: "(?i)(🇷🇺|\\bRU\\b|Россия)"
-
-  - name: "🤖 ИИ"
-    type: select
-    proxies:
-      - "🤖 Auto-AI"
-      - "⚡ Auto-Best"
-      - "⚡ Zapret2"
-    use:
-      - main-sub
-
-  - name: "📺 Видео"
-    type: select
-    proxies:
-      - "⚡ Auto-Best"
-      - "🌍 Мир"
-      - "⚡ Zapret2"
-    use:
-      - main-sub
-
-  - name: "💬 Дискорд"
-    type: select
-    proxies:
-      - "⚡ Auto-Best"
-      - "🌍 Мир"
-      - "⚡ Zapret2"
-      - "🎮 Auto-Game"
-    use:
-      - main-sub
-
-  - name: "🎮 Игры"
-    type: select
-    proxies:
-      - "🎮 Auto-Game"
-      - "⚡ Auto-Best"
-      - "🌍 Мир"
-      - "⚡ Zapret2"
-      - DIRECT
-    use:
-      - main-sub
-
-  - name: "🧲 Торрент"
-    type: select
-    proxies:
-      - DIRECT
-      - "🧲 Auto-Torrent"
-      - "⚡ Auto-Best"
-      - "⚡ Zapret2"
-    use:
-      - main-sub
-
 rule-providers:
   geosite-private:
     type: http
@@ -263,24 +180,6 @@ rule-providers:
     behavior: domain
     format: mrs
     url: https://cdn.jsdelivr.net/gh/MiHomoer/MiHomo-Hagezi@release/HageziPro.mrs
-    interval: 259200
-  ai-services:
-    type: http
-    behavior: domain
-    format: mrs
-    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/category-ai-!cn.mrs
-    interval: 259200
-  youtube:
-    type: http
-    behavior: domain
-    format: mrs
-    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/youtube.mrs
-    interval: 259200
-  twitch:
-    type: http
-    behavior: domain
-    format: mrs
-    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/twitch.mrs
     interval: 259200
   google:
     type: http
@@ -305,24 +204,6 @@ rule-providers:
     behavior: domain
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/whatsapp.mrs
-    interval: 259200
-  discord:
-    type: http
-    behavior: domain
-    format: mrs
-    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/discord.mrs
-    interval: 259200
-  discord-voice:
-    type: http
-    behavior: ipcidr
-    format: mrs
-    url: https://raw.githubusercontent.com/legiz-ru/mihomo-rule-sets/main/other/discord-voice-ip-list.mrs
-    interval: 86400
-  roblox:
-    type: http
-    behavior: domain
-    format: mrs
-    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/roblox.mrs
     interval: 259200
   russia-inside:
     type: http
@@ -374,25 +255,12 @@ rules:
   - RULE-SET,hagezi-pro,🛡 Фильтр
   - RULE-SET,ru-app-list,DIRECT
   - RULE-SET,games-direct,DIRECT
-  - RULE-SET,ai-services,🤖 ИИ
-  - AND,((NETWORK,udp),(DST-PORT,443),(RULE-SET,youtube)),REJECT-DROP
-  - RULE-SET,youtube,📺 Видео
-  - AND,((NETWORK,udp),(DST-PORT,443),(RULE-SET,twitch)),REJECT-DROP
-  - RULE-SET,twitch,📺 Видео
   - RULE-SET,google,🌍 Мир
   - RULE-SET,telegram-domain,🌍 Мир
   - RULE-SET,telegram-ip,🌍 Мир,no-resolve
   - RULE-SET,whatsapp,🌍 Мир
-  - AND,((NETWORK,udp),(DST-PORT,443),(RULE-SET,discord)),REJECT-DROP
-  - RULE-SET,discord,💬 Дискорд
-  - RULE-SET,discord-voice,💬 Дискорд,no-resolve
-  - AND,((NETWORK,udp),(DST-PORT,19294-19344)),💬 Дискорд
-  - AND,((NETWORK,udp),(DST-PORT,50000-50100)),💬 Дискорд
   - DOMAIN-SUFFIX,anilibria.top,🌍 Мир
   - DOMAIN-SUFFIX,aniliberty.top,🌍 Мир
-  - RULE-SET,roblox,🎮 Игры
-  - DOMAIN,roblox-api.arkoselabs.com,🎮 Игры
-  - IP-CIDR,128.116.0.0/17,🎮 Игры,no-resolve
   - RULE-SET,russia-inside,🌍 Мир
   - DOMAIN-SUFFIX,ru,DIRECT
   - DOMAIN-SUFFIX,su,DIRECT

@@ -3,11 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
   <title>NetBypass KSU</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <div class="ambient" id="ambientGlow" aria-hidden="true"></div>
+<div class="grid-bg" aria-hidden="true"></div>
 
 <div class="app">
   <header class="topbar">
@@ -20,13 +22,18 @@
       </div>
       <div class="brand-text">
         <span class="brand-name">NetBypass</span>
-        <span id="modVer" class="badge badge-muted">...</span>
+        <span id="modVer" class="badge badge-muted mono">...</span>
       </div>
     </div>
     <div class="topbar-right">
       <span id="netBadge" class="badge badge-net">—</span>
+      <button id="refreshBtn" type="button" class="icon-btn" aria-label="Обновить статус" title="Обновить статус">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>
+        </svg>
+      </button>
       <button id="themeBtn" type="button" class="icon-btn" aria-label="Сменить тему" title="Сменить тему">
-        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <circle cx="12" cy="12" r="4"/>
           <path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4l1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4l1.4-1.4"/>
         </svg>
@@ -43,6 +50,7 @@
   <main id="tab-overview" class="panel active" role="tabpanel" aria-labelledby="nav-overview">
     <section class="orb-stage">
       <button id="btn_primary" type="button" class="power-orb" data-mutating="1" aria-label="Запустить или остановить NetBypass">
+        <span class="orb-orbit" aria-hidden="true"></span>
         <span class="orb-ring" aria-hidden="true"></span>
         <span class="orb-core">
           <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
@@ -67,22 +75,16 @@
           </svg>
           <span>Перезапуск</span>
         </button>
-        <button id="openUiBtn" type="button" class="pill-btn" data-mutating="1">
+        <button id="openUiBtn" type="button" class="pill-btn pill-accent" data-mutating="1">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18"/><path d="M14 9l3 3-3 3"/>
           </svg>
           <span>Zashboard</span>
         </button>
-        <button id="refreshBtn" type="button" class="pill-btn" title="Обновить статус">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="9"/><path d="M12 8v4l2.5 2.5"/>
-          </svg>
-          <span>Статус</span>
-        </button>
       </div>
     </section>
 
-    <section class="bento-4">
+    <section class="bento-4" aria-label="Состояние подсистем">
       <div class="bento-tile">
         <span class="bento-lbl">Mihomo</span>
         <span id="stMh" class="bento-val">—</span>
@@ -97,12 +99,12 @@
       </div>
       <div class="bento-tile">
         <span class="bento-lbl">Память</span>
-        <span id="hlRam" class="bento-val">—</span>
+        <span id="hlRam" class="bento-val mono">—</span>
       </div>
     </section>
 
     <section id="pdnsWarnCard" class="card warn-card" hidden>
-      <div class="card-head">
+      <div class="card-head mb-0">
         <div>
           <h2 class="card-title">Включён Частный DNS</h2>
           <div id="pdnsWarnLbl" class="switch-sub">Может ломать интернет и DNS при работе MetaTun</div>
@@ -111,11 +113,11 @@
       </div>
     </section>
 
-    <section id="onboardCard" class="card" hidden>
+    <section id="onboardCard" class="card accent-card" hidden>
       <div class="card-head">
         <div>
           <h2 class="card-title">Быстрый старт</h2>
-          <div class="switch-sub">Подписка и ноды не добавлены — сейчас работает только обход DPI (Zapret2)</div>
+          <div class="switch-sub">Подписка и ноды не добавлены — работает только обход DPI (Zapret2)</div>
         </div>
       </div>
       <div class="grid-2">
@@ -127,20 +129,19 @@
     <section class="card">
       <div class="card-head">
         <h2 class="card-title">Автоматика</h2>
-        <span id="ovDns" class="badge badge-muted">DNS 10553</span>
       </div>
       <div class="stack">
         <div id="wdCard" class="switch-row" role="switch" tabindex="0" aria-checked="true" aria-label="Watchdog">
           <div>
             <div class="switch-title">Watchdog</div>
-            <div id="wdLbl" class="switch-sub">Авто-подъём и ip rule 5000</div>
+            <div id="wdLbl" class="switch-sub">Автоподъём туннеля и маршрутов</div>
           </div>
           <div class="switch"><div class="switch-knob"></div></div>
         </div>
         <div id="autoNetCard" class="switch-row" role="switch" tabindex="0" aria-checked="true" aria-label="Auto-Net">
           <div>
             <div class="switch-title">Auto-Net</div>
-            <div id="autoNetLbl" class="switch-sub">Авто-смена профиля Wi-Fi ↔ LTE</div>
+            <div id="autoNetLbl" class="switch-sub">Автосмена профиля Wi-Fi ↔ LTE</div>
           </div>
           <div class="switch"><div class="switch-knob"></div></div>
         </div>
@@ -154,24 +155,17 @@
         </div>
       </div>
     </section>
-
-    <section class="card">
-      <div class="card-head">
-        <h2 class="card-title">Обновления</h2>
-        <button id="updCheckBtn" type="button" class="btn btn-xs btn-ghost" data-mutating="1">Проверить</button>
-      </div>
-      <div class="grid-2">
-        <button id="updModBtn" type="button" class="btn btn-sm" data-mutating="1">Только скрипты</button>
-        <button id="updAllBtn" type="button" class="btn btn-sm btn-primary" data-mutating="1">Обновить всё</button>
-      </div>
-    </section>
   </main>
 
   <!-- TAB 2: NETWORK -->
   <main id="tab-network" class="panel" role="tabpanel" aria-labelledby="nav-network">
     <div class="subtabs" role="tablist" aria-label="Настройки сети">
       <button type="button" class="subtab active" data-subtab="nodes">Узлы</button>
-      <button type="button" class="subtab" data-subtab="dpi">DPI / Профили</button>
+      <button type="button" class="subtab" data-subtab="rules">
+        <span>Правила</span>
+        <span id="geoRulesBadge" class="badge badge-muted">0</span>
+      </button>
+      <button type="button" class="subtab" data-subtab="dpi">DPI</button>
       <button type="button" class="subtab" data-subtab="bridge">
         <span>Мост</span>
         <span id="lpBadge" class="badge badge-muted">Выкл</span>
@@ -190,14 +184,14 @@
           <span id="subStatusPill" class="badge badge-muted">Не задана</span>
         </div>
         <div class="field">
-          <label class="field-lbl" for="subUrl">URL подписки (http:// или https://)</label>
+          <label class="field-lbl" for="subUrl">URL подписки</label>
           <input id="subUrl" type="url" class="input" placeholder="https://example.com/sub" autocomplete="off" spellcheck="false">
         </div>
         <div class="field mt-10">
-          <label class="field-lbl" for="subUa">User-Agent для загрузки подписки</label>
+          <label class="field-lbl" for="subUa">User-Agent</label>
           <select id="subUa" class="select">
             <option value="default">По умолчанию (Mihomo)</option>
-            <option value="v2rayng">v2rayNG (для XHTTP / Vitu.AI)</option>
+            <option value="v2rayng">v2rayNG (XHTTP / Vitu.AI)</option>
             <option value="happ">Happ (Xray / белые списки)</option>
             <option value="clashmeta">ClashMetaForAndroid</option>
             <option value="flclash">FlClash</option>
@@ -213,17 +207,17 @@
       <section class="card">
         <div class="card-head">
           <div>
-            <h2 class="card-title">Пользовательские узлы</h2>
-            <div class="switch-sub">Ссылки (vless://, trojan://, hy2://) или Xray JSON (in-c)</div>
+            <h2 class="card-title">Свои узлы</h2>
+            <div class="switch-sub">Ссылки vless://, trojan://, hy2:// или Xray JSON</div>
           </div>
-          <span id="nodesCntBadge" class="badge badge-muted">0</span>
+          <span id="nodesCntBadge" class="badge badge-muted mono">0</span>
         </div>
         <div class="row-end row-gap">
           <button id="importJsonBtn" type="button" class="btn btn-xs btn-accent">Импорт Xray JSON</button>
           <button id="loadNodesBtn" type="button" class="btn btn-xs btn-ghost">Загрузить</button>
         </div>
         <div class="field mt-8">
-          <textarea id="customNodesBody" class="textarea" placeholder="Вставьте ссылки (по одной на строку) или Xray JSON из in-c / Happ..."></textarea>
+          <textarea id="customNodesBody" class="textarea" placeholder="Вставьте ссылки (по одной на строку) или Xray JSON..."></textarea>
         </div>
         <div class="grid-2 mt-10">
           <button id="saveNodesBtn" type="button" class="btn btn-primary" data-mutating="1">Сохранить ноды</button>
@@ -232,7 +226,73 @@
       </section>
     </div>
 
-    <!-- Subtab 2: DPI & Presets -->
+    <!-- Subtab 2: Unified Groups & Rules Editor -->
+    <div id="sub-rules" class="subpanel">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Группы и правила</h2>
+            <div class="switch-sub">Выберите группу — внутри её теги (.mrs) и приложения</div>
+          </div>
+          <span id="appRulesModeBadge" class="badge badge-muted mono" title="find-process-mode">off</span>
+        </div>
+        <div id="geGroupChips" class="group-chips"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div style="min-width:0">
+            <h2 id="geSelTitle" class="card-title">🌍 Мир</h2>
+            <div id="geSelMeta" class="switch-sub">Базовая группа</div>
+          </div>
+          <div class="ge-head-actions">
+            <span id="customGroupsBadge" class="badge badge-muted mono" hidden>0</span>
+            <button id="geDelGroupBtn" type="button" class="btn btn-xs btn-danger" hidden data-mutating="1">Удалить</button>
+          </div>
+        </div>
+
+        <div class="section-label">Внутри группы</div>
+        <div id="geMembersList" class="rule-chips mt-6">
+          <div class="hint">Пока пусто — добавьте теги или приложения ниже</div>
+        </div>
+
+        <div id="gePickerModeSeg" class="seg mt-12" role="tablist" aria-label="Что добавить в группу">
+          <button type="button" class="seg-btn active" data-ge-mode="tags">Теги .mrs</button>
+          <button type="button" class="seg-btn" data-ge-mode="apps">Приложения</button>
+        </div>
+
+        <!-- Mode 1: Multi-select .mrs tags -->
+        <div id="geModeTags" class="mt-10">
+          <div class="row">
+            <input id="geoSearchInput" type="search" class="input" placeholder="Поиск: spotify, openai, netflix, steam..." autocomplete="off" spellcheck="false">
+            <button id="geoSyncBtn" type="button" class="btn btn-sm btn-ghost" title="Обновить каталог тегов">↻</button>
+          </div>
+          <div id="geoResults" class="app-list mt-8">
+            <div class="hint">Введите запрос или нажмите ↻ для загрузки каталога</div>
+          </div>
+          <button id="geApplyTagsBtn" type="button" class="btn btn-primary btn-block mt-10" disabled data-mutating="1">Добавить выбранные теги (0)</button>
+        </div>
+
+        <!-- Mode 2: Multi-select installed apps -->
+        <div id="geModeApps" class="mt-10" hidden>
+          <div class="row">
+            <input id="geAppSearch" type="search" class="input" placeholder="Поиск приложения по имени или пакету..." autocomplete="off" spellcheck="false">
+            <button id="geAppReloadBtn" type="button" class="btn btn-sm btn-ghost" title="Обновить список приложений">↻</button>
+          </div>
+          <div id="geAppCatSeg" class="seg seg-sm mt-8" role="tablist" aria-label="Категория приложений">
+            <button type="button" class="seg-btn active" data-ge-cat="user">Сторонние</button>
+            <button type="button" class="seg-btn" data-ge-cat="work">Work (10)</button>
+            <button type="button" class="seg-btn" data-ge-cat="all">Все</button>
+          </div>
+          <div id="geAppsList" class="app-list mt-8">
+            <div class="hint">Загрузка списка приложений...</div>
+          </div>
+          <button id="geApplyAppsBtn" type="button" class="btn btn-primary btn-block mt-10" disabled data-mutating="1">Добавить выбранные приложения (0)</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Subtab 3: DPI & Presets -->
     <div id="sub-dpi" class="subpanel">
       <section class="card">
         <div class="card-head">
@@ -242,7 +302,7 @@
         <div id="z2EnabledCard" class="switch-row" role="switch" tabindex="0" aria-checked="true" aria-label="Zapret2 (nfqws2)">
           <div>
             <div class="switch-title">Zapret2 (nfqws2)</div>
-            <div id="z2EnabledLbl" class="switch-sub">Вкл (обход DPI на уровне ядра)</div>
+            <div id="z2EnabledLbl" class="switch-sub">Обход DPI на уровне ядра</div>
           </div>
           <div class="switch"><div class="switch-knob"></div></div>
         </div>
@@ -257,23 +317,25 @@
           </div>
         </div>
         <div class="grid-2 mt-10">
-          <button id="saveNetPresetsBtn" type="button" class="btn btn-primary" data-mutating="1">Применить профили</button>
+          <button id="saveNetPresetsBtn" type="button" class="btn btn-primary" data-mutating="1">Применить</button>
           <button id="openCustomPresetBtn" type="button" class="btn" data-mutating="1">+ Своя стратегия</button>
         </div>
         <div id="customPresetsWrap" class="stack mt-10" hidden></div>
-        <div id="voiceUdpCard" class="switch-row mt-10" role="switch" tabindex="0" aria-checked="false" aria-label="Голосовые UDP-порты">
-          <div>
-            <div class="switch-title">Голосовые UDP-порты (Discord/WebRTC)</div>
-            <div id="voiceUdpLbl" class="switch-sub">Выкл (только порт 443)</div>
+        <div class="stack mt-10">
+          <div id="voiceUdpCard" class="switch-row" role="switch" tabindex="0" aria-checked="false" aria-label="Голосовые UDP-порты">
+            <div>
+              <div class="switch-title">Голосовые UDP-порты</div>
+              <div id="voiceUdpLbl" class="switch-sub">Discord / WebRTC (выкл — только 443)</div>
+            </div>
+            <div class="switch"><div class="switch-knob"></div></div>
           </div>
-          <div class="switch"><div class="switch-knob"></div></div>
-        </div>
-        <div id="quicBlockCard" class="switch-row mt-10" role="switch" tabindex="0" aria-checked="false" aria-label="Блокировать QUIC (UDP 443)">
-          <div>
-            <div class="switch-title">Блокировать QUIC (UDP 443)</div>
-            <div id="quicBlockLbl" class="switch-sub">Выкл (браузеры могут идти по UDP)</div>
+          <div id="quicBlockCard" class="switch-row" role="switch" tabindex="0" aria-checked="false" aria-label="Блокировать QUIC (UDP 443)">
+            <div>
+              <div class="switch-title">Блокировать QUIC (UDP 443)</div>
+              <div id="quicBlockLbl" class="switch-sub">Заставить браузеры идти по TCP</div>
+            </div>
+            <div class="switch"><div class="switch-knob"></div></div>
           </div>
-          <div class="switch"><div class="switch-knob"></div></div>
         </div>
       </section>
 
@@ -316,7 +378,7 @@
       </section>
     </div>
 
-    <!-- Subtab 3: Local Proxy Bridge -->
+    <!-- Subtab 4: Local Proxy Bridge -->
     <div id="sub-bridge" class="subpanel">
       <section class="card">
         <div class="card-head">
@@ -334,7 +396,7 @@
         </div>
         <div class="field mt-10">
           <label class="field-lbl" for="lpAddr">Адрес SOCKS5 (host:port)</label>
-          <input id="lpAddr" type="text" class="input" placeholder="127.0.0.1:1080" autocomplete="off" spellcheck="false">
+          <input id="lpAddr" type="text" class="input mono" placeholder="127.0.0.1:1080" autocomplete="off" spellcheck="false">
         </div>
         <div class="field mt-8">
           <span class="field-lbl">Исключить из TUN (приложение-мост)</span>
@@ -365,7 +427,7 @@
       </section>
     </div>
 
-    <!-- Subtab 4: Per-App Filter -->
+    <!-- Subtab 5: Per-App Filter -->
     <div id="sub-apps" class="subpanel">
       <section class="card">
         <div class="card-head">
@@ -373,13 +435,13 @@
             <h2 class="card-title">Фильтр приложений</h2>
             <div id="afSubLbl" class="switch-sub">Какие приложения идут через MetaTun</div>
           </div>
-          <span id="afCountBadge" class="badge badge-muted">0</span>
+          <span id="afCountBadge" class="badge badge-muted mono">0</span>
         </div>
 
         <div id="afModeSeg" class="seg" role="tablist" aria-label="Режим фильтра">
           <button type="button" class="seg-btn active" data-af-mode="off">Все</button>
-          <button type="button" class="seg-btn" data-af-mode="exclude">В обход модуля</button>
-          <button type="button" class="seg-btn" data-af-mode="include">Только выбранные</button>
+          <button type="button" class="seg-btn" data-af-mode="exclude">В обход</button>
+          <button type="button" class="seg-btn" data-af-mode="include">Только эти</button>
         </div>
 
         <div class="row mt-10">
@@ -406,31 +468,34 @@
     </div>
   </main>
 
-  <!-- TAB 3: DIAGNOSTICS -->
+  <!-- TAB 3: SYSTEM -->
   <main id="tab-diagnostics" class="panel" role="tabpanel" aria-labelledby="nav-diagnostics">
-    <section class="bento-4">
+    <section class="bento-4" aria-label="Телеметрия ядра">
       <div class="bento-tile">
         <span class="bento-lbl">Mihomo RSS</span>
-        <span id="monMhRam" class="bento-val">—</span>
+        <span id="monMhRam" class="bento-val mono">—</span>
       </div>
       <div class="bento-tile">
         <span class="bento-lbl">nfqws2 RSS</span>
-        <span id="monZ2Ram" class="bento-val">—</span>
+        <span id="monZ2Ram" class="bento-val mono">—</span>
       </div>
       <div class="bento-tile">
         <span class="bento-lbl">API :9090</span>
-        <span id="monApi" class="bento-val">—</span>
+        <span id="monApi" class="bento-val mono">—</span>
       </div>
       <div class="bento-tile">
         <span class="bento-lbl">Сессии</span>
-        <span id="monConns" class="bento-val">—</span>
+        <span id="monConns" class="bento-val mono">—</span>
       </div>
     </section>
 
     <section class="card">
       <div class="card-head">
         <h2 class="card-title">Проверка системы</h2>
-        <button id="monRefreshBtn" type="button" class="btn btn-xs btn-ghost">Обновить</button>
+        <div class="row-gap">
+          <span id="ovDns" class="badge badge-muted mono">DNS 10553</span>
+          <button id="monRefreshBtn" type="button" class="btn btn-xs btn-ghost">Обновить</button>
+        </div>
       </div>
       <div class="grid-3">
         <button id="runDiagBtn" type="button" class="btn btn-primary" data-mutating="1">Диагностика</button>
@@ -438,7 +503,18 @@
         <button id="netResetBtn" type="button" class="btn btn-danger" data-mutating="1">Сброс сети</button>
       </div>
       <div id="diagSummary" class="stack mt-10">
-        <div class="empty-note">Нажмите «Полная диагностика», чтобы проверить Mihomo, Zapret2, ip rule 5000 и iptables.</div>
+        <div class="empty-note">Нажмите «Диагностика», чтобы проверить Mihomo, Zapret2, маршруты и iptables.</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2 class="card-title">Обновления модуля</h2>
+        <button id="updCheckBtn" type="button" class="btn btn-xs btn-ghost" data-mutating="1">Проверить</button>
+      </div>
+      <div class="grid-2">
+        <button id="updModBtn" type="button" class="btn btn-sm" data-mutating="1">Только скрипты</button>
+        <button id="updAllBtn" type="button" class="btn btn-sm btn-primary" data-mutating="1">Обновить всё</button>
       </div>
     </section>
 
@@ -446,7 +522,7 @@
       <div class="card-head">
         <div>
           <h2 class="card-title">Резервная копия</h2>
-          <div class="switch-sub">Подписка, User-Agent, ноды, профили Zapret2, Мост и Приложения</div>
+          <div class="switch-sub">Подписка, User-Agent, ноды, профили DPI, Мост и Приложения</div>
         </div>
       </div>
       <div class="grid-3">
@@ -469,7 +545,7 @@
         </div>
       </div>
       <pre id="out" class="console-box" aria-live="polite">Ожидание команды...</pre>
-      <pre id="logsBox" class="console-box" hidden>Нажмите «Обновить логи» для чтения последних записей mihomo.log, zapret2.log, watchdog.log и service.log.</pre>
+      <pre id="logsBox" class="console-box" hidden>Нажмите «Обновить логи» для чтения mihomo.log, zapret2.log, watchdog.log и service.log.</pre>
     </section>
   </main>
 </div>
@@ -497,7 +573,6 @@
     <span>Система</span>
   </button>
 </nav>
-
 
 <div id="lpPickerModal" class="modal-backdrop" hidden>
   <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="lpPickerTitle">
@@ -543,6 +618,31 @@
       <button id="cpValidateBtn" type="button" class="btn" data-mutating="1">Проверить (--dry-run)</button>
       <button id="cpSaveBtn" type="button" class="btn btn-primary" data-mutating="1">Сохранить</button>
     </div>
+  </div>
+</div>
+<div id="newGroupModal" class="modal-backdrop" hidden>
+  <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="ngModalTitle">
+    <div class="card-head">
+      <h2 id="ngModalTitle" class="card-title">Новая группа</h2>
+      <button id="ngCloseBtn" type="button" class="btn btn-xs btn-ghost">Закрыть</button>
+    </div>
+    <div class="field mt-8">
+      <label class="field-lbl" for="cgNameInput">Название группы</label>
+      <input id="cgNameInput" type="text" class="input" placeholder="Например: ИИ, Кино, Работа" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field mt-8">
+      <label class="field-lbl" for="cgTypeSel">Тип</label>
+      <select id="cgTypeSel" class="select">
+        <option value="select">Выбор вручную (select)</option>
+        <option value="url-test">Авто по пингу (url-test)</option>
+        <option value="fallback">Резерв (fallback)</option>
+      </select>
+    </div>
+    <div class="field mt-8">
+      <label class="field-lbl" for="cgFilterInput">Фильтр нод (regex, необязательно)</label>
+      <input id="cgFilterInput" type="text" class="input mono" placeholder="(?i)(DE|NL|FI)" autocomplete="off" spellcheck="false">
+    </div>
+    <button id="cgAddBtn" type="button" class="btn btn-primary btn-block mt-12" data-mutating="1">Создать группу</button>
   </div>
 </div>
 <script src="app.js"></script>

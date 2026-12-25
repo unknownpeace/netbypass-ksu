@@ -295,7 +295,78 @@ case "$1" in
         rm -f "$SUB_FILE"
         echo "[OK] Подписка удалена"
         if [ "$ENGINE_MODE" = "running" ] || mh_running; then
-            start_engine
+            mh_hot_reload
+        fi
+        ;;
+    geo-sync)
+        geo_tags_sync
+        ;;
+    geo-search)
+        geo_tags_search "${2:-}"
+        ;;
+    rules-list)
+        custom_rules_list
+        ;;
+    rules-add)
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        custom_rules_add "${2:-}" "${3:-}" "${4:-}" || exit 1
+        if [ "$ENGINE_MODE" = "running" ] || mh_running; then
+            mh_hot_reload
+        fi
+        ;;
+    rules-del)
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        custom_rules_del "${2:-}" "${3:-}"
+        if [ "$ENGINE_MODE" = "running" ] || mh_running; then
+            mh_hot_reload
+        fi
+        ;;
+    groups-list)
+        custom_groups_list
+        ;;
+    groups-add)
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        custom_groups_add "${2:-}" "${3:-select}" "${4:-}" || exit 1
+        if [ "$ENGINE_MODE" = "running" ] || mh_running; then
+            mh_hot_reload
+        fi
+        ;;
+    rules-add-batch)
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        custom_rules_add_batch "${2:-}" "${3:-}" || exit 1
+        if [ "$ENGINE_MODE" = "running" ] || mh_running; then
+            mh_hot_reload
+        fi
+        ;;
+    groups-del)
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        custom_groups_del "${2:-}" "${3:-}" || exit 1
+        if [ "$ENGINE_MODE" = "running" ] || mh_running; then
+            mh_hot_reload
+        fi
+        ;;
+    app-rules-list)
+        app_rules_list
+        ;;
+    app-rules-add)
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        app_rules_add "${2:-}" "${3:-}" || exit 1
+        if [ "$ENGINE_MODE" = "running" ] || mh_running; then
+            mh_hot_reload
+        fi
+        ;;
+    app-rules-add-batch)
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        app_rules_add_batch "${2:-}" "${3:-}" || exit 1
+        if [ "$ENGINE_MODE" = "running" ] || mh_running; then
+            mh_hot_reload
+        fi
+        ;;
+    app-rules-del)
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        app_rules_del "${2:-}"
+        if [ "$ENGINE_MODE" = "running" ] || mh_running; then
+            mh_hot_reload
         fi
         ;;
     sub-ua)
@@ -316,7 +387,7 @@ case "$1" in
         rm -f "$CFG_DIR/cache.db" "$CFG_DIR/proxy_providers"/* 2>/dev/null || true
         echo "[OK] User-Agent подписки: $SUB_UA"
         if [ "$ENGINE_MODE" = "running" ] || mh_running; then
-            start_engine
+            mh_hot_reload
         fi
         ;;
     sub)
@@ -347,7 +418,7 @@ case "$1" in
         rm -f "$CFG_DIR/cache.db"
         echo "[OK] Subscription saved to $SUB_FILE"
         if [ "$ENGINE_MODE" = "running" ] || mh_running; then
-            start_engine
+            mh_hot_reload
         fi
         ;;
     nodes-read)
@@ -379,7 +450,7 @@ case "$1" in
             rm -f "$TMP_N.clean" "$NODES_FILE" "$NODES_CFG"
             echo "[OK] Все ноды удалены"
             if [ "$ENGINE_MODE" = "running" ] || mh_running; then
-                start_engine
+                mh_hot_reload
             fi
             exit 0
         fi
@@ -403,7 +474,7 @@ case "$1" in
         [ -s "$NODES_FILE" ] && _ncnt=$(wc -l < "$NODES_FILE" 2>/dev/null || echo 0)
         echo "[OK] Сохранено нод: $_ncnt"
         if [ "$ENGINE_MODE" = "running" ] || mh_running; then
-            start_engine
+            mh_hot_reload
         fi
         ;;
     app-list)
@@ -463,7 +534,7 @@ case "$1" in
         APP_FILTER_LIST="$_af_clean"
         echo "[OK] Фильтр приложений: $_af_mode${_af_clean:+ ($_af_clean)}"
         if [ "$ENGINE_MODE" = "running" ] || mh_running; then
-            start_engine
+            mh_hot_reload
         fi
         ;;
     local-proxy)
@@ -511,7 +582,7 @@ case "$1" in
         LOCAL_PROXY_PASS="$_lp_pass"
         echo "[OK] Local proxy: $([ "$_lp_en" = 1 ] && echo "ON ($_lp_addr)" || echo "OFF")${_lp_pkg:+ | exclude: $_lp_pkg}"
         if [ "$ENGINE_MODE" = "running" ] || mh_running; then
-            start_engine
+            mh_hot_reload
         fi
         ;;
     reload-sub)

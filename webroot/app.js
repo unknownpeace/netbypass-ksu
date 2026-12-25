@@ -1948,3 +1948,491 @@ try {
 
 bindEvents();
 refresh();
+
+// ---- Unified Groups, .mrs Tags & Apps Editor ----
+(function initRulesEditor() {
+  const chipsEl = $("geGroupChips");
+  const selTitleEl = $("geSelTitle");
+  const selMetaEl = $("geSelMeta");
+  const delGroupBtn = $("geDelGroupBtn");
+  const membersEl = $("geMembersList");
+  const modeSegEl = $("gePickerModeSeg");
+  const modeTagsEl = $("geModeTags");
+  const modeAppsEl = $("geModeApps");
+  const badgeEl = $("geoRulesBadge");
+  const arModeBadgeEl = $("appRulesModeBadge");
+  const cgBadgeEl = $("customGroupsBadge");
+
+  const searchEl = $("geoSearchInput");
+  const syncBtn = $("geoSyncBtn");
+  const resultsEl = $("geoResults");
+  const applyTagsBtn = $("geApplyTagsBtn");
+
+  const appSearchEl = $("geAppSearch");
+  const appReloadBtn = $("geAppReloadBtn");
+  const appCatSegEl = $("geAppCatSeg");
+  const appsListEl = $("geAppsList");
+  const applyAppsBtn = $("geApplyAppsBtn");
+
+  const modalEl = $("newGroupModal");
+  const ngCloseBtn = $("ngCloseBtn");
+  const cgNameEl = $("cgNameInput");
+  const cgTypeEl = $("cgTypeSel");
+  const cgFilterEl = $("cgFilterInput");
+  const cgAddBtn = $("cgAddBtn");
+
+  if (!chipsEl || !membersEl || !resultsEl) return;
+
+  const BASE_GROUPS = [
+    { name: "🌍 Мир", type: "select", filter: "", builtin: true, meta: "Базовая группа (весь прокси-трафик)" },
+    { name: "DIRECT", type: "direct", filter: "", builtin: true, meta: "Прямой выход мимо туннеля" },
+    { name: "⚡ Zapret2", type: "direct", filter: "", builtin: true, meta: "Обход DPI (nfqws2)" },
+    { name: "🛡 Фильтр", type: "select", filter: "", builtin: true, meta: "Фильтр рекламы / блокировка" },
+    { name: "REJECT", type: "reject", filter: "", builtin: true, meta: "Полная блокировка" },
+  ];
+
+  let customGroups = [];
+  let tagRules = []; // { type, tag, target }
+  let appRules = []; // { pkg, target }
+  let activeGroup = "🌍 Мир";
+  let pickerMode = "tags";
+  let appCat = "user";
+  let lastTagItems = [];
+  const selectedTags = new Set();
+  const selectedApps = new Set();
+  let searchTimer = null;
+
+  function renderHint(container, text) {
+    container.innerHTML = "";
+    const d = document.createElement("div");
+    d.className = "hint";
+    d.textContent = text;
+    container.appendChild(d);
+  }
+
+  function getAllGroups() {
+    return [...BASE_GROUPS, ...customGroups.map((g) => ({ ...g, builtin: false, meta: g.filter ? `${g.type} · ${g.filter}` : g.type }))];
+  }
+
+  function updateBatchButtons() {
+    if (applyTagsBtn) {
+      applyTagsBtn.textContent = `Добавить выбранные теги (${selectedTags.size})`;
+      applyTagsBtn.disabled = selectedTags.size === 0;
+    }
+    if (applyAppsBtn) {
+      applyAppsBtn.textContent = `Добавить выбранные приложения (${selectedApps.size})`;
+      applyAppsBtn.disabled = selectedApps.size === 0;
+    }
+  }
+
+  function renderGroupChips() {
+    const all = getAllGroups();
+    if (!all.some((g) => g.name === activeGroup)) activeGroup = "🌍 Мир";
+    chipsEl.innerHTML = "";
+    for (const g of all) {
+      const cnt =
+        tagRules.filter((r) => r.target === g.name).length +
+        appRules.filter((r) => r.target === g.name).length;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "group-chip" + (g.name === activeGroup ? " active" : "");
+      const lbl = document.createElement("span");
+      lbl.textContent = g.name;
+      btn.appendChild(lbl);
+      if (cnt > 0) {
+        const c = document.createElement("span");
+        c.className = "group-chip-cnt";
+        c.textContent = String(cnt);
+        btn.appendChild(c);
+      }
+      btn.addEventListener("click", () => {
+        activeGroup = g.name;
+        selectedTags.clear();
+        selectedApps.clear();
+        updateBatchButtons();
+        renderGroupChips();
+        renderSelectedGroup();
+        renderTagResults();
+        renderAppPicker();
+      });
+      chipsEl.appendChild(btn);
+    }
+    const addChip = document.createElement("button");
+    addChip.type = "button";
+    addChip.className = "group-chip group-chip-add";
+    addChip.textContent = "+ Группа";
+    addChip.addEventListener("click", () => {
+      if (modalEl) {
+        modalEl.hidden = false;
+        setTimeout(() => { if (cgNameEl) cgNameEl.focus(); }, 60);
+      }
+    });
+    chipsEl.appendChild(addChip);
+  }
+
+  function renderSelectedGroup() {
+    const grp = getAllGroups().find((g) => g.name === activeGroup) || BASE_GROUPS[0];
+    if (selTitleEl) selTitleEl.textContent = grp.name;
+    if (selMetaEl) selMetaEl.textContent = grp.meta || grp.type;
+    if (delGroupBtn) delGroupBtn.hidden = !!grp.builtin;
+
+    const myTags = tagRules.filter((r) => r.target === grp.name);
+    const myApps = appRules.filter((r) => r.target === grp.name);
+    membersEl.innerHTML = "";
+    if (!myTags.length && !myApps.length) {
+      renderHint(membersEl, "Пока пусто — отметьте теги или приложения ниже");
+      return;
+    }
+    for (const r of myTags) {
+      const chip = document.createElement("span");
+      chip.className = "rule-chip";
+      const lbl = document.createElement("span");
+      lbl.className = "rule-chip-lbl";
+      lbl.textContent = `${r.type}:${r.tag}`;
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "rule-chip-del";
+      del.textContent = "×";
+      del.title = "Удалить тег";
+      del.addEventListener("click", async () => {
+        await runAct(`rules-del '${escSh(r.type)}' '${escSh(r.tag)}'`, 30000, del, "restarting");
+        await refreshAll();
+      });
+      chip.appendChild(lbl);
+      chip.appendChild(del);
+      membersEl.appendChild(chip);
+    }
+    for (const a of myApps) {
+      const chip = document.createElement("span");
+      chip.className = "rule-chip is-app";
+      const lbl = document.createElement("span");
+      lbl.className = "rule-chip-lbl";
+      const found = (state.afApps || []).find((x) => x.pkg === a.pkg);
+      lbl.textContent = found && found.label ? `${found.label}` : a.pkg;
+      lbl.title = a.pkg;
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "rule-chip-del";
+      del.textContent = "×";
+      del.title = "Удалить приложение";
+      del.addEventListener("click", async () => {
+        await runAct(`app-rules-del '${escSh(a.pkg)}'`, 30000, del, "restarting");
+        await refreshAll();
+      });
+      chip.appendChild(lbl);
+      chip.appendChild(del);
+      membersEl.appendChild(chip);
+    }
+  }
+
+  function renderTagResults() {
+    if (!lastTagItems.length) return;
+    const tagMap = new Map(tagRules.map((r) => [`${r.type}:${r.tag}`, r.target]));
+    resultsEl.innerHTML = "";
+    for (const item of lastTagItems) {
+      const row = document.createElement("div");
+      row.className = "app-row" + (selectedTags.has(item) ? " selected" : "");
+      const meta = document.createElement("div");
+      meta.className = "app-meta";
+      const name = document.createElement("div");
+      name.className = "app-name";
+      name.textContent = item;
+      meta.appendChild(name);
+      row.appendChild(meta);
+
+      const cur = tagMap.get(item);
+      if (cur) {
+        const b = document.createElement("span");
+        b.className = "assign-badge" + (cur === activeGroup ? " here" : "");
+        b.textContent = cur === activeGroup ? "в группе" : `→ ${cur}`;
+        row.appendChild(b);
+      }
+      const chk = document.createElement("div");
+      chk.className = "app-check";
+      chk.textContent = "✓";
+      row.appendChild(chk);
+
+      row.addEventListener("click", () => {
+        if (selectedTags.has(item)) selectedTags.delete(item);
+        else selectedTags.add(item);
+        row.classList.toggle("selected", selectedTags.has(item));
+        updateBatchButtons();
+      });
+      resultsEl.appendChild(row);
+    }
+  }
+
+  function renderAppPicker() {
+    if (!appsListEl) return;
+    const apps = state.afApps || [];
+    if (!apps.length) {
+      if (state.afAppsLoading) {
+        renderHint(appsListEl, "Загружаю список приложений...");
+      } else {
+        renderHint(appsListEl, "Нажмите ↻ для загрузки установленных приложений");
+      }
+      return;
+    }
+    const q = (appSearchEl ? appSearchEl.value : "").trim().toLowerCase();
+    const seen = new Set();
+    const dedup = [];
+    for (const a of apps) {
+      const isWork = Number(a.user) === 10;
+      if (appCat === "user" && (a.system || isWork)) continue;
+      if (appCat === "work" && !isWork) continue;
+      if (seen.has(a.pkg)) continue;
+      seen.add(a.pkg);
+      if (q) {
+        const hay = `${a.label || ""} ${a.pkg || ""}`.toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+      dedup.push(a);
+    }
+    if (!dedup.length) {
+      renderHint(appsListEl, "Ничего не найдено");
+      return;
+    }
+    const appMap = new Map(appRules.map((r) => [r.pkg, r.target]));
+    const limit = q ? 80 : 60;
+    appsListEl.innerHTML = "";
+    for (const a of dedup.slice(0, limit)) {
+      const row = document.createElement("div");
+      row.className = "app-row" + (selectedApps.has(a.pkg) ? " selected" : "");
+      if (typeof makeAppIcon === "function") {
+        row.appendChild(makeAppIcon(a));
+      } else {
+        const fb = document.createElement("span");
+        fb.className = "app-icon-fb";
+        fb.textContent = (a.label || a.pkg || "?").charAt(0).toUpperCase();
+        row.appendChild(fb);
+      }
+      const meta = document.createElement("div");
+      meta.className = "app-meta";
+      const nm = document.createElement("div");
+      nm.className = "app-name";
+      nm.textContent = a.label || a.pkg;
+      const pk = document.createElement("div");
+      pk.className = "app-pkg";
+      pk.textContent = a.pkg;
+      meta.appendChild(nm);
+      meta.appendChild(pk);
+      row.appendChild(meta);
+
+      const cur = appMap.get(a.pkg);
+      if (cur) {
+        const b = document.createElement("span");
+        b.className = "assign-badge" + (cur === activeGroup ? " here" : "");
+        b.textContent = cur === activeGroup ? "в группе" : `→ ${cur}`;
+        row.appendChild(b);
+      }
+      const chk = document.createElement("div");
+      chk.className = "app-check";
+      chk.textContent = "✓";
+      row.appendChild(chk);
+
+      row.addEventListener("click", () => {
+        if (selectedApps.has(a.pkg)) selectedApps.delete(a.pkg);
+        else selectedApps.add(a.pkg);
+        row.classList.toggle("selected", selectedApps.has(a.pkg));
+        updateBatchButtons();
+      });
+      appsListEl.appendChild(row);
+    }
+    if (dedup.length > limit) {
+      const more = document.createElement("div");
+      more.className = "hint";
+      more.textContent = `Показаны первые ${limit} из ${dedup.length} — уточните поиск`;
+      appsListEl.appendChild(more);
+    }
+  }
+
+  async function refreshAll() {
+    const [gRes, rRes, aRes] = await Promise.all([
+      ksuExec(`${ACT} groups-list`, 8000),
+      ksuExec(`${ACT} rules-list`, 8000),
+      ksuExec(`${ACT} app-rules-list`, 8000),
+    ]);
+    customGroups = String(gRes.stdout || "")
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l && l.includes("|"))
+      .map((l) => {
+        const p = l.split("|");
+        return { name: (p[0] || "").trim(), type: (p[1] || "select").trim(), filter: p.slice(2).join("|").trim() };
+      })
+      .filter((g) => g.name);
+    tagRules = String(rRes.stdout || "")
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l && l.includes("|"))
+      .map((l) => {
+        const p = l.split("|");
+        return { type: (p[0] || "").trim(), tag: (p[1] || "").trim(), target: p.slice(2).join("|").trim() };
+      })
+      .filter((r) => r.type && r.tag && r.target);
+    appRules = String(aRes.stdout || "")
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l && l.includes("|"))
+      .map((l) => {
+        const i = l.indexOf("|");
+        return { pkg: l.slice(0, i).trim(), target: l.slice(i + 1).trim() };
+      })
+      .filter((a) => a.pkg && a.target);
+
+    if (badgeEl) badgeEl.textContent = String(tagRules.length + appRules.length);
+    if (cgBadgeEl) cgBadgeEl.textContent = String(customGroups.length);
+    if (arModeBadgeEl) {
+      arModeBadgeEl.textContent = appRules.length ? "strict" : "off";
+      arModeBadgeEl.className = appRules.length ? "badge badge-ok mono" : "badge badge-muted mono";
+    }
+    renderGroupChips();
+    renderSelectedGroup();
+    renderTagResults();
+    renderAppPicker();
+  }
+
+  async function searchGeoTags(q) {
+    const res = await ksuExec(`${ACT} geo-search '${escSh(q || "")}'`, 8000);
+    const out = String(res.stdout || "").trim();
+    if (!out || out.startsWith("[EMPTY]")) {
+      lastTagItems = [];
+      renderHint(resultsEl, out.replace(/^\[EMPTY\]\s*/, "") || "Ничего не найдено");
+      return;
+    }
+    const items = out.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.includes(":"));
+    if (!items.length) {
+      lastTagItems = [];
+      renderHint(resultsEl, "Ничего не найдено");
+      return;
+    }
+    lastTagItems = items;
+    renderTagResults();
+  }
+
+  if (modeSegEl) {
+    modeSegEl.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-ge-mode]");
+      if (!btn) return;
+      pickerMode = btn.dataset.geMode;
+      modeSegEl.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.geMode === pickerMode));
+      if (modeTagsEl) modeTagsEl.hidden = pickerMode !== "tags";
+      if (modeAppsEl) modeAppsEl.hidden = pickerMode !== "apps";
+      if (pickerMode === "apps") {
+        if (!state.afAppsLoaded && !state.afAppsLoading && typeof loadInstalledApps === "function") {
+          renderHint(appsListEl, "Загружаю список приложений...");
+          await loadInstalledApps(false);
+        }
+        renderAppPicker();
+      }
+    });
+  }
+
+  if (appCatSegEl) {
+    appCatSegEl.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-ge-cat]");
+      if (!btn) return;
+      appCat = btn.dataset.geCat;
+      appCatSegEl.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.geCat === appCat));
+      renderAppPicker();
+    });
+  }
+
+  if (appSearchEl) appSearchEl.addEventListener("input", () => renderAppPicker());
+  if (appReloadBtn) {
+    appReloadBtn.addEventListener("click", async () => {
+      if (typeof loadInstalledApps === "function") {
+        renderHint(appsListEl, "Обновляю список...");
+        await loadInstalledApps(true);
+      }
+      renderAppPicker();
+    });
+  }
+
+  if (applyTagsBtn) {
+    applyTagsBtn.addEventListener("click", async () => {
+      if (!selectedTags.size) return;
+      const csv = Array.from(selectedTags).join(",");
+      const ok = await runAct(`rules-add-batch '${escSh(csv)}' '${escSh(activeGroup)}'`, 45000, applyTagsBtn, "restarting");
+      if (ok) {
+        selectedTags.clear();
+        updateBatchButtons();
+        await refreshAll();
+      }
+    });
+  }
+
+  if (applyAppsBtn) {
+    applyAppsBtn.addEventListener("click", async () => {
+      if (!selectedApps.size) return;
+      const csv = Array.from(selectedApps).join(",");
+      const ok = await runAct(`app-rules-add-batch '${escSh(csv)}' '${escSh(activeGroup)}'`, 45000, applyAppsBtn, "restarting");
+      if (ok) {
+        selectedApps.clear();
+        updateBatchButtons();
+        await refreshAll();
+      }
+    });
+  }
+
+  if (delGroupBtn) {
+    delGroupBtn.addEventListener("click", async () => {
+      const grp = customGroups.find((g) => g.name === activeGroup);
+      if (!grp) return;
+      const tCnt = tagRules.filter((r) => r.target === grp.name).length;
+      const aCnt = appRules.filter((r) => r.target === grp.name).length;
+      if (tCnt > 0 || aCnt > 0) {
+        const msg = `Удалить группу «${grp.name}» вместе со всеми правилами (${tCnt} тег., ${aCnt} прил.)?`;
+        if (!window.confirm(msg)) return;
+      }
+      const flag = tCnt > 0 || aCnt > 0 ? " --cascade" : "";
+      const ok = await runAct(`groups-del '${escSh(grp.name)}'${flag}`, 30000, delGroupBtn, "restarting");
+      if (ok) {
+        activeGroup = "🌍 Мир";
+        await refreshAll();
+      }
+    });
+  }
+
+  if (ngCloseBtn && modalEl) {
+    ngCloseBtn.addEventListener("click", () => { modalEl.hidden = true; });
+    modalEl.addEventListener("click", (e) => { if (e.target === modalEl) modalEl.hidden = true; });
+  }
+
+  if (cgAddBtn && cgNameEl && cgTypeEl) {
+    cgAddBtn.addEventListener("click", async () => {
+      const name = cgNameEl.value.trim();
+      const type = cgTypeEl.value || "select";
+      const flt = cgFilterEl ? cgFilterEl.value.trim() : "";
+      if (!name) {
+        toast("Введите название группы", "err");
+        return;
+      }
+      const ok = await runAct(`groups-add '${escSh(name)}' '${escSh(type)}' '${escSh(flt)}'`, 30000, cgAddBtn, "restarting");
+      if (ok) {
+        cgNameEl.value = "";
+        if (cgFilterEl) cgFilterEl.value = "";
+        if (modalEl) modalEl.hidden = true;
+        activeGroup = name;
+        await refreshAll();
+      }
+    });
+  }
+
+  if (syncBtn) {
+    syncBtn.addEventListener("click", async () => {
+      await runAct("geo-sync", 30000, syncBtn);
+      await searchGeoTags(searchEl ? searchEl.value.trim() : "");
+    });
+  }
+
+  if (searchEl) {
+    searchEl.addEventListener("input", () => {
+      if (searchTimer) clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => searchGeoTags(searchEl.value.trim()), 250);
+    });
+  }
+
+  refreshAll();
+  searchGeoTags("");
+})();

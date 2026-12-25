@@ -290,13 +290,13 @@ render_mh_cfg() {
         print ""
         next
     }
-    has_sub == 0 && has_nodes == 0 && $0 ~ /^  - name: "(⚡ Auto-Best|🤖 Auto-AI|🧲 Auto-Torrent|🎮 Auto-Game)"$/ {
+    has_sub == 0 && has_nodes == 0 && $0 == "  - name: \"⚡ Auto-Best\"" {
         skip_grp = 1; next
     }
     skip_grp == 1 {
         if ($0 ~ /^  - name:/ || $0 ~ /^[^ ]/) { skip_grp = 0 } else { next }
     }
-    has_sub == 0 && has_nodes == 0 && $0 ~ /^      - "(⚡ Auto-Best|🤖 Auto-AI|🧲 Auto-Torrent|🎮 Auto-Game)"$/ {
+    has_sub == 0 && has_nodes == 0 && $0 == "      - \"⚡ Auto-Best\"" {
         next
     }
     has_sub == 0 && has_nodes == 0 && ($0 == "    use:" || $0 == "      - main-sub") {
@@ -320,6 +320,136 @@ render_mh_cfg() {
             return 1
         fi
         mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG"
+    fi
+
+    _cr_file="${CUSTOM_RULES_FILE:-$RUN_DIR/custom_rules.conf}"
+    if [ -s "$_cr_file" ]; then
+        _prov_snip=""
+        _rule_snip=""
+        while IFS='|' read -r _ct _ctag _ctgt; do
+            _ct=$(printf '%s' "$_ct" | tr -d '[:space:]')
+            _ctag=$(printf '%s' "$_ctag" | tr -d '[:space:]')
+            _ctgt=$(printf '%s' "$_ctgt" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+            case "$_ct" in geosite|geoip) ;; *) continue ;; esac
+            case "$_ctag" in ''|*[!a-zA-Z0-9._!-]*) continue ;; esac
+            [ -n "$_ctgt" ] || continue
+            _pname="custom-${_ct}-${_ctag}"
+            if [ "$_ct" = "geoip" ]; then
+                _pbeh="ipcidr"
+                _pextra=",no-resolve"
+            else
+                _pbeh="domain"
+                _pextra=""
+            fi
+            _prov_snip="${_prov_snip}  ${_pname}:
+    type: http
+    behavior: ${_pbeh}
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/${_ct}/${_ctag}.mrs
+    interval: 259200
+    proxy: \"🌍 Мир\"
+"
+            _rule_snip="${_rule_snip}  - RULE-SET,${_pname},${_ctgt}${_pextra}
+"
+        done < "$_cr_file"
+        if [ -n "$_prov_snip" ]; then
+            if ! _PROV_SNIP="$_prov_snip" _RULE_SNIP="$_rule_snip" awk '
+                { print }
+                $0 == "rule-providers:" { printf "%s", ENVIRON["_PROV_SNIP"] }
+                $0 == "  - RULE-SET,hagezi-pro,🛡 Фильтр" { printf "%s", ENVIRON["_RULE_SNIP"] }
+            ' "$RUNTIME_CFG" > "$RUNTIME_CFG.tmp.$$"; then
+                rm -f "$RUNTIME_CFG.tmp.$$"
+                return 1
+            fi
+            mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG"
+        fi
+    fi
+
+    _cg_file="${CUSTOM_GROUPS_FILE:-$RUN_DIR/custom_groups.conf}"
+    if [ -s "$_cg_file" ]; then
+        _grp_snip=""
+        _use_snip=""
+        [ -n "$SUB_URL" ] && _use_snip="${_use_snip}      - main-sub
+"
+        [ "$HAS_NODES" = "1" ] && _use_snip="${_use_snip}      - custom-nodes
+"
+        while IFS='|' read -r _gn _gt _gf; do
+            _gn=$(printf '%s' "$_gn" | tr -d '\r\n"' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+            _gt=$(printf '%s' "$_gt" | tr -d '[:space:]')
+            _gf=$(printf '%s' "$_gf" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+            [ -n "$_gn" ] || continue
+            case "$_gt" in select|url-test|fallback) ;; *) continue ;; esac
+            _gf_esc=$(printf '%s' "$_gf" | sed 's/\\/\\\\/g; s/"/\\"/g')
+            if [ "$_gt" = "select" ]; then
+                _grp_snip="${_grp_snip}  - name: \"${_gn}\"
+    type: select
+    proxies:
+"
+                if [ -n "$_use_snip" ]; then
+                    _grp_snip="${_grp_snip}      - \"⚡ Auto-Best\"
+"
+                fi
+                _grp_snip="${_grp_snip}      - \"🌍 Мир\"
+      - \"⚡ Zapret2\"
+      - DIRECT
+"
+                if [ -n "$_use_snip" ]; then
+                    _grp_snip="${_grp_snip}    use:
+${_use_snip}"
+                    [ -n "$_gf_esc" ] && _grp_snip="${_grp_snip}    filter: \"${_gf_esc}\"
+"
+                fi
+            else
+                [ -n "$_use_snip" ] || continue
+                _grp_snip="${_grp_snip}  - name: \"${_gn}\"
+    type: ${_gt}
+    use:
+${_use_snip}    url: https://www.gstatic.com/generate_204
+    interval: 1800
+    tolerance: 50
+    timeout: 3000
+    lazy: true
+"
+                [ -n "$_gf_esc" ] && _grp_snip="${_grp_snip}    filter: \"${_gf_esc}\"
+"
+            fi
+            _grp_snip="${_grp_snip}
+"
+        done < "$_cg_file"
+        if [ -n "$_grp_snip" ]; then
+            if ! _GRP_SNIP="$_grp_snip" awk '
+                $0 == "rule-providers:" { printf "%s", ENVIRON["_GRP_SNIP"] }
+                { print }
+            ' "$RUNTIME_CFG" > "$RUNTIME_CFG.tmp.$$"; then
+                rm -f "$RUNTIME_CFG.tmp.$$"
+                return 1
+            fi
+            mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG"
+        fi
+    fi
+
+    _ar_file="${APP_RULES_FILE:-$RUN_DIR/app_rules.conf}"
+    if [ -s "$_ar_file" ]; then
+        _ar_snip=""
+        while IFS='|' read -r _apkg _atgt; do
+            _apkg=$(printf '%s' "$_apkg" | tr -d '[:space:]')
+            _atgt=$(printf '%s' "$_atgt" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+            case "$_apkg" in ''|*[!a-zA-Z0-9._-]*) continue ;; esac
+            [ -n "$_atgt" ] || continue
+            _ar_snip="${_ar_snip}  - PROCESS-NAME,${_apkg},${_atgt}
+"
+        done < "$_ar_file"
+        if [ -n "$_ar_snip" ]; then
+            if ! _AR_SNIP="$_ar_snip" awk '
+                $0 == "find-process-mode: off" { print "find-process-mode: strict"; next }
+                { print }
+                $0 == "  - RULE-SET,hagezi-pro,🛡 Фильтр" { printf "%s", ENVIRON["_AR_SNIP"] }
+            ' "$RUNTIME_CFG" > "$RUNTIME_CFG.tmp.$$"; then
+                rm -f "$RUNTIME_CFG.tmp.$$"
+                return 1
+            fi
+            mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG"
+        fi
     fi
     chmod 0600 "$RUNTIME_CFG" 2>/dev/null || true
 }
@@ -390,6 +520,34 @@ stop_mh() {
     kill_proc "$MH_PID" mihomo
 }
 
+mh_hot_reload() {
+    if ! mh_running; then
+        start_engine
+        return $?
+    fi
+    render_mh_cfg >/dev/null 2>&1 || { start_engine; return $?; }
+    _hr_cb=$(find_curl || true)
+    if [ -n "$_hr_cb" ]; then
+        _hr_tmp="$CFG_DIR/.runtime_reload.yaml"
+        if cp "$RUNTIME_CFG" "$_hr_tmp" 2>/dev/null; then
+            chmod 0600 "$_hr_tmp" 2>/dev/null || true
+            _hr_code=$("$_hr_cb" -sS -o /dev/null -w '%{http_code}' -m 15 \
+                -X PUT -H "Content-Type: application/json" \
+                -d "{\"path\":\"$_hr_tmp\"}" \
+                "http://127.0.0.1:9090/configs?force=true" 2>/dev/null || true)
+            rm -f "$_hr_tmp"
+            if [ "$_hr_code" = "204" ] || [ "$_hr_code" = "200" ]; then
+                echo "[OK] Применено мгновенно (hot-reload)"
+                return 0
+            fi
+        else
+            rm -f "$_hr_tmp"
+        fi
+    fi
+    echo "[WARN] Hot-reload недоступен (HTTP ${_hr_code:-err}), выполняю перезапуск..."
+    start_engine
+}
+
 mh_reload_sub() {
     if ! mh_running; then
         echo "[ERR] Mihomo не запущен"
@@ -424,4 +582,309 @@ mh_open_ui() {
     fi
     echo "[ERR] Не удалось открыть браузер. Откройте вручную: http://localhost:9090/ui/"
     return 1
+}
+
+geo_tags_sync() {
+    _cb=$(find_curl || true)
+    [ -n "$_cb" ] || { echo "[ERR] curl недоступен"; return 1; }
+    _cache="${GEO_TAGS_CACHE:-$RUN_DIR/geo_tags.cache}"
+    _tmp="$_cache.tmp.$$"
+    : > "$_tmp"
+    _geo_json=$("$_cb" -fsSL -m 15 -H "Accept: application/vnd.github+json" \
+        "https://api.github.com/repos/MetaCubeX/meta-rules-dat/contents/geo?ref=meta" 2>/dev/null) || {
+        rm -f "$_tmp"
+        echo "[ERR] Не удалось получить дерево geo (проверьте сеть/туннель)"
+        return 1
+    }
+    for _gt in geosite geoip; do
+        _sha=$(printf '%s\n' "$_geo_json" | awk -v name="$_gt" '
+            /"name"/ { found = ($0 ~ "\"" name "\"") }
+            found && /"sha"/ { split($0, a, "\""); print a[4]; exit }
+        ')
+        [ -n "$_sha" ] || continue
+        if ! "$_cb" -fsSL -m 20 -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/MetaCubeX/meta-rules-dat/git/trees/${_sha}" \
+            | awk -v t="$_gt" -F'"' '/"path"[[:space:]]*:[[:space:]]*"[^"]+\.mrs"/ {
+                p=$4; sub(/\.mrs$/, "", p); print t ":" p
+              }' >> "$_tmp"; then
+            rm -f "$_tmp"
+            echo "[ERR] Не удалось загрузить каталог ${_gt} (проверьте сеть/туннель)"
+            return 1
+        fi
+    done
+    if [ ! -s "$_tmp" ]; then
+        rm -f "$_tmp"
+        echo "[ERR] Получен пустой каталог тегов"
+        return 1
+    fi
+    sort -u "$_tmp" > "$_cache"
+    rm -f "$_tmp"
+    chmod 0644 "$_cache" 2>/dev/null || true
+    _cnt=$(wc -l < "$_cache" 2>/dev/null | tr -d ' ')
+    echo "[OK] Каталог тегов обновлён: ${_cnt:-0} шт."
+}
+
+geo_tags_search() {
+    _q=$(printf '%s' "${1:-}" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    _cache="${GEO_TAGS_CACHE:-$RUN_DIR/geo_tags.cache}"
+    if [ ! -s "$_cache" ]; then
+        echo "[EMPTY] Каталог не загружен — нажмите «Обновить каталог»"
+        return 0
+    fi
+    if [ -z "$_q" ]; then
+        head -n 40 "$_cache"
+    else
+        grep -iF "$_q" "$_cache" | head -n 40 || true
+    fi
+}
+
+custom_rules_list() {
+    _cr="${CUSTOM_RULES_FILE:-$RUN_DIR/custom_rules.conf}"
+    [ -f "$_cr" ] && cat "$_cr" || true
+}
+
+custom_rules_add() {
+    _ac_type=$(printf '%s' "${1:-}" | tr -d '[:space:]')
+    _ac_tag=$(printf '%s' "${2:-}" | tr -d '[:space:]')
+    _ac_tgt=$(printf '%s' "${3:-}" | tr -d '\r\n|' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    case "$_ac_type" in
+        geosite|geoip) ;;
+        *) echo "[ERR] Тип должен быть geosite или geoip"; return 1 ;;
+    esac
+    case "$_ac_tag" in
+        ''|*[!a-zA-Z0-9._!-]*) echo "[ERR] Некорректное имя тега: $_ac_tag"; return 1 ;;
+    esac
+    [ -n "$_ac_tgt" ] || { echo "[ERR] Не указана целевая группа"; return 1; }
+    _ac_cr="${CUSTOM_RULES_FILE:-$RUN_DIR/custom_rules.conf}"
+    _ac_bak="$_ac_cr.bak.$$"
+    [ -f "$_ac_cr" ] && cp "$_ac_cr" "$_ac_bak" || : > "$_ac_bak"
+    touch "$_ac_cr"
+    grep -v "^${_ac_type}|${_ac_tag}|" "$_ac_cr" > "$_ac_cr.tmp.$$" || true
+    printf '%s|%s|%s\n' "$_ac_type" "$_ac_tag" "$_ac_tgt" >> "$_ac_cr.tmp.$$"
+    mv -f "$_ac_cr.tmp.$$" "$_ac_cr"
+    chmod 0600 "$_ac_cr" 2>/dev/null || true
+    if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
+        mv -f "$_ac_bak" "$_ac_cr"
+        render_mh_cfg >/dev/null 2>&1 || true
+        echo "[ERR] Ошибка валидации Mihomo при добавлении ${_ac_type}:${_ac_tag}"
+        tail -n 5 "$MH_LOG" 2>/dev/null || true
+        return 1
+    fi
+    rm -f "$_ac_bak"
+    echo "[OK] Правило добавлено: ${_ac_type}:${_ac_tag} → ${_ac_tgt}"
+}
+
+custom_rules_del() {
+    _dc_type=$(printf '%s' "${1:-}" | tr -d '[:space:]')
+    _dc_tag=$(printf '%s' "${2:-}" | tr -d '[:space:]')
+    _dc_cr="${CUSTOM_RULES_FILE:-$RUN_DIR/custom_rules.conf}"
+    [ -f "$_dc_cr" ] || { echo "[OK] Правил нет"; return 0; }
+    grep -v "^${_dc_type}|${_dc_tag}|" "$_dc_cr" > "$_dc_cr.tmp.$$" || true
+    mv -f "$_dc_cr.tmp.$$" "$_dc_cr"
+    chmod 0600 "$_dc_cr" 2>/dev/null || true
+    render_mh_cfg >/dev/null 2>&1 || true
+    echo "[OK] Правило удалено: ${_dc_type}:${_dc_tag}"
+}
+
+custom_groups_list() {
+    _cg="${CUSTOM_GROUPS_FILE:-$RUN_DIR/custom_groups.conf}"
+    [ -f "$_cg" ] && cat "$_cg" || true
+}
+
+custom_groups_add() {
+    _ag_name=$(printf '%s' "${1:-}" | tr -d '\r\n|"' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | head -c 48)
+    _ag_type=$(printf '%s' "${2:-select}" | tr -d '[:space:]')
+    _ag_flt=$(printf '%s' "${3:-}" | tr -d '\r\n|' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | head -c 160)
+    [ -n "$_ag_name" ] || { echo "[ERR] Укажите название группы"; return 1; }
+    case "$_ag_name" in
+        "🌍 Мир"|"🛡 Фильтр"|"⚡ Auto-Best"|"⚡ Zapret2"|"🔗 Мост"|"DIRECT"|"REJECT"|"PASS"|"REJECT-DROP")
+            echo "[ERR] Это имя зарезервировано системой"; return 1 ;;
+    esac
+    case "$_ag_type" in
+        select|url-test|fallback) ;;
+        *) echo "[ERR] Тип должен быть select, url-test или fallback"; return 1 ;;
+    esac
+    _ag_cg="${CUSTOM_GROUPS_FILE:-$RUN_DIR/custom_groups.conf}"
+    _ag_bak="$_ag_cg.bak.$$"
+    [ -f "$_ag_cg" ] && cp "$_ag_cg" "$_ag_bak" || : > "$_ag_bak"
+    touch "$_ag_cg"
+    awk -F'|' -v n="$_ag_name" '$1 != n' "$_ag_cg" > "$_ag_cg.tmp.$$" || true
+    printf '%s|%s|%s\n' "$_ag_name" "$_ag_type" "$_ag_flt" >> "$_ag_cg.tmp.$$"
+    mv -f "$_ag_cg.tmp.$$" "$_ag_cg"
+    chmod 0600 "$_ag_cg" 2>/dev/null || true
+    if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
+        mv -f "$_ag_bak" "$_ag_cg"
+        render_mh_cfg >/dev/null 2>&1 || true
+        echo "[ERR] Ошибка валидации Mihomo при создании группы ${_ag_name}"
+        tail -n 5 "$MH_LOG" 2>/dev/null || true
+        return 1
+    fi
+    rm -f "$_ag_bak"
+    echo "[OK] Группа сохранена: ${_ag_name} (${_ag_type})"
+}
+
+custom_groups_del() {
+    _dg_name=$(printf '%s' "${1:-}" | tr -d '\r\n|"' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    _dg_mode="${2:-}"
+    [ -n "$_dg_name" ] || { echo "[ERR] Укажите название группы"; return 1; }
+    _dg_cr="${CUSTOM_RULES_FILE:-$RUN_DIR/custom_rules.conf}"
+    _dg_ar="${APP_RULES_FILE:-$RUN_DIR/app_rules.conf}"
+    _dg_has_cr=0
+    _dg_has_ar=0
+    [ -s "$_dg_cr" ] && awk -F'|' -v n="$_dg_name" '$3 == n { found=1; exit } END { exit !found }' "$_dg_cr" && _dg_has_cr=1
+    [ -s "$_dg_ar" ] && awk -F'|' -v n="$_dg_name" '$2 == n { found=1; exit } END { exit !found }' "$_dg_ar" && _dg_has_ar=1
+    if [ "$_dg_mode" != "--cascade" ]; then
+        if [ "$_dg_has_cr" = "1" ]; then
+            echo "[ERR] Группа «${_dg_name}» используется в своих правилах — сначала удалите или переназначьте их"
+            return 1
+        fi
+        if [ "$_dg_has_ar" = "1" ]; then
+            echo "[ERR] Группа «${_dg_name}» используется в правилах приложений — сначала удалите их"
+            return 1
+        fi
+    else
+        if [ "$_dg_has_cr" = "1" ]; then
+            awk -F'|' -v n="$_dg_name" '$3 != n' "$_dg_cr" > "$_dg_cr.tmp.$$" || true
+            mv -f "$_dg_cr.tmp.$$" "$_dg_cr"
+            chmod 0600 "$_dg_cr" 2>/dev/null || true
+        fi
+        if [ "$_dg_has_ar" = "1" ]; then
+            awk -F'|' -v n="$_dg_name" '$2 != n' "$_dg_ar" > "$_dg_ar.tmp.$$" || true
+            mv -f "$_dg_ar.tmp.$$" "$_dg_ar"
+            chmod 0600 "$_dg_ar" 2>/dev/null || true
+        fi
+    fi
+    _dg_cg="${CUSTOM_GROUPS_FILE:-$RUN_DIR/custom_groups.conf}"
+    if [ -f "$_dg_cg" ]; then
+        awk -F'|' -v n="$_dg_name" '$1 != n' "$_dg_cg" > "$_dg_cg.tmp.$$" || true
+        mv -f "$_dg_cg.tmp.$$" "$_dg_cg"
+        chmod 0600 "$_dg_cg" 2>/dev/null || true
+        rm -f "$_dg_cg.tmp.$$" 2>/dev/null || true
+    fi
+    render_mh_cfg >/dev/null 2>&1 || true
+    if [ "$_dg_mode" = "--cascade" ]; then
+        echo "[OK] Группа «${_dg_name}» и все её правила удалены"
+    else
+        echo "[OK] Группа удалена: ${_dg_name}"
+    fi
+}
+
+custom_rules_add_batch() {
+    _rb_list=$(printf '%s' "${1:-}" | tr ',\r\n' '   ')
+    _rb_tgt=$(printf '%s' "${2:-}" | tr -d '\r\n|' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    [ -n "$_rb_tgt" ] || { echo "[ERR] Не указана целевая группа"; return 1; }
+    _rb_cr="${CUSTOM_RULES_FILE:-$RUN_DIR/custom_rules.conf}"
+    _rb_bak="$_rb_cr.bak.$$"
+    [ -f "$_rb_cr" ] && cp "$_rb_cr" "$_rb_bak" || : > "$_rb_bak"
+    touch "$_rb_cr"
+    cp "$_rb_cr" "$_rb_cr.work.$$"
+    _rb_cnt=0
+    for _rb_item in $_rb_list; do
+        case "$_rb_item" in *:*) ;; *) continue ;; esac
+        _rb_t="${_rb_item%%:*}"
+        _rb_tag="${_rb_item#*:}"
+        case "$_rb_t" in geosite|geoip) ;; *) continue ;; esac
+        case "$_rb_tag" in ''|*[!a-zA-Z0-9._!-]*) continue ;; esac
+        grep -v "^${_rb_t}|${_rb_tag}|" "$_rb_cr.work.$$" > "$_rb_cr.tmp.$$" || true
+        printf '%s|%s|%s\n' "$_rb_t" "$_rb_tag" "$_rb_tgt" >> "$_rb_cr.tmp.$$"
+        mv -f "$_rb_cr.tmp.$$" "$_rb_cr.work.$$"
+        _rb_cnt=$((_rb_cnt + 1))
+    done
+    if [ "$_rb_cnt" -eq 0 ]; then
+        rm -f "$_rb_bak" "$_rb_cr.work.$$"
+        echo "[ERR] Нет валидных тегов для добавления"
+        return 1
+    fi
+    mv -f "$_rb_cr.work.$$" "$_rb_cr"
+    chmod 0600 "$_rb_cr" 2>/dev/null || true
+    if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
+        mv -f "$_rb_bak" "$_rb_cr"
+        render_mh_cfg >/dev/null 2>&1 || true
+        echo "[ERR] Ошибка валидации Mihomo при добавлении тегов в ${_rb_tgt}"
+        tail -n 5 "$MH_LOG" 2>/dev/null || true
+        return 1
+    fi
+    rm -f "$_rb_bak"
+    echo "[OK] Добавлено тегов: ${_rb_cnt} → ${_rb_tgt}"
+}
+
+app_rules_add_batch() {
+    _ab_list=$(printf '%s' "${1:-}" | tr ',\r\n' '   ')
+    _ab_tgt=$(printf '%s' "${2:-}" | tr -d '\r\n|' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    [ -n "$_ab_tgt" ] || { echo "[ERR] Не указана целевая группа"; return 1; }
+    _ab_f="${APP_RULES_FILE:-$RUN_DIR/app_rules.conf}"
+    _ab_bak="$_ab_f.bak.$$"
+    [ -f "$_ab_f" ] && cp "$_ab_f" "$_ab_bak" || : > "$_ab_bak"
+    touch "$_ab_f"
+    cp "$_ab_f" "$_ab_f.work.$$"
+    _ab_cnt=0
+    for _ab_pkg in $_ab_list; do
+        case "$_ab_pkg" in ''|*[!a-zA-Z0-9._-]*) continue ;; esac
+        awk -F'|' -v p="$_ab_pkg" '$1 != p' "$_ab_f.work.$$" > "$_ab_f.tmp.$$" || true
+        printf '%s|%s\n' "$_ab_pkg" "$_ab_tgt" >> "$_ab_f.tmp.$$"
+        mv -f "$_ab_f.tmp.$$" "$_ab_f.work.$$"
+        _ab_cnt=$((_ab_cnt + 1))
+    done
+    if [ "$_ab_cnt" -eq 0 ]; then
+        rm -f "$_ab_bak" "$_ab_f.work.$$"
+        echo "[ERR] Нет валидных пакетов для добавления"
+        return 1
+    fi
+    mv -f "$_ab_f.work.$$" "$_ab_f"
+    chmod 0600 "$_ab_f" 2>/dev/null || true
+    if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
+        mv -f "$_ab_bak" "$_ab_f"
+        render_mh_cfg >/dev/null 2>&1 || true
+        echo "[ERR] Ошибка валидации Mihomo при назначении приложений в ${_ab_tgt}"
+        tail -n 5 "$MH_LOG" 2>/dev/null || true
+        return 1
+    fi
+    rm -f "$_ab_bak"
+    echo "[OK] Назначено приложений: ${_ab_cnt} → ${_ab_tgt} (find-process-mode: strict)"
+}
+
+app_rules_list() {
+    _ar="${APP_RULES_FILE:-$RUN_DIR/app_rules.conf}"
+    [ -f "$_ar" ] && cat "$_ar" || true
+}
+
+app_rules_add() {
+    _aar_pkg=$(printf '%s' "${1:-}" | tr -d '[:space:]')
+    _aar_tgt=$(printf '%s' "${2:-}" | tr -d '\r\n|' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    case "$_aar_pkg" in
+        ''|*[!a-zA-Z0-9._-]*) echo "[ERR] Некорректное имя пакета: $_aar_pkg"; return 1 ;;
+    esac
+    [ -n "$_aar_tgt" ] || { echo "[ERR] Не указана целевая группа"; return 1; }
+    _aar_f="${APP_RULES_FILE:-$RUN_DIR/app_rules.conf}"
+    _aar_bak="$_aar_f.bak.$$"
+    [ -f "$_aar_f" ] && cp "$_aar_f" "$_aar_bak" || : > "$_aar_bak"
+    touch "$_aar_f"
+    awk -F'|' -v p="$_aar_pkg" '$1 != p' "$_aar_f" > "$_aar_f.tmp.$$" || true
+    printf '%s|%s\n' "$_aar_pkg" "$_aar_tgt" >> "$_aar_f.tmp.$$"
+    mv -f "$_aar_f.tmp.$$" "$_aar_f"
+    chmod 0600 "$_aar_f" 2>/dev/null || true
+    if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
+        mv -f "$_aar_bak" "$_aar_f"
+        render_mh_cfg >/dev/null 2>&1 || true
+        echo "[ERR] Ошибка валидации Mihomo для приложения ${_aar_pkg}"
+        tail -n 5 "$MH_LOG" 2>/dev/null || true
+        return 1
+    fi
+    rm -f "$_aar_bak"
+    echo "[OK] Приложение назначено: ${_aar_pkg} → ${_aar_tgt} (find-process-mode: strict)"
+}
+
+app_rules_del() {
+    _dar_pkg=$(printf '%s' "${1:-}" | tr -d '[:space:]')
+    _dar_f="${APP_RULES_FILE:-$RUN_DIR/app_rules.conf}"
+    [ -f "$_dar_f" ] || { echo "[OK] Правил нет"; return 0; }
+    awk -F'|' -v p="$_dar_pkg" '$1 != p' "$_dar_f" > "$_dar_f.tmp.$$" || true
+    mv -f "$_dar_f.tmp.$$" "$_dar_f"
+    chmod 0600 "$_dar_f" 2>/dev/null || true
+    render_mh_cfg >/dev/null 2>&1 || true
+    if [ -s "$_dar_f" ]; then
+        echo "[OK] Правило удалено: ${_dar_pkg}"
+    else
+        echo "[OK] Правило удалено: ${_dar_pkg} (find-process-mode: off)"
+    fi
 }
