@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-accent="purple">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="dark light">
+  <meta name="color-scheme" content="dark">
   <title>NetBypass KSU</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -32,7 +32,7 @@
           <path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>
         </svg>
       </button>
-      <button id="themeBtn" type="button" class="icon-btn" aria-label="Сменить тему" title="Сменить тему">
+      <button id="themeBtn" type="button" class="icon-btn" aria-label="Сменить тему" title="Сменить тему" hidden>
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <circle cx="12" cy="12" r="4"/>
           <path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4l1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4l1.4-1.4"/>
@@ -48,27 +48,24 @@
 
   <!-- TAB 1: OVERVIEW -->
   <main id="tab-overview" class="panel active" role="tabpanel" aria-labelledby="nav-overview">
-    <section class="orb-stage">
-      <button id="btn_primary" type="button" class="power-orb" data-mutating="1" aria-label="Запустить или остановить NetBypass">
-        <span class="orb-orbit" aria-hidden="true"></span>
-        <span class="orb-ring" aria-hidden="true"></span>
-        <span class="orb-core">
-          <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+    <section class="hero-luminous" aria-label="Статус и питание">
+      <div class="hero-top">
+        <div class="hero-info">
+          <div id="stateBadge" class="hero-status status-unknown" aria-live="polite">
+            <span class="hero-dot" aria-hidden="true"></span>
+            <span id="stateText" class="hero-title">Проверка...</span>
+          </div>
+          <div id="heroMeta" class="hero-meta mono">Стратегия: —</div>
+        </div>
+        <button id="btn_primary" type="button" class="hero-power-btn" data-mutating="1" aria-label="Запустить или остановить NetBypass">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
             <path d="M18.36 6.64a9 9 0 1 1-12.73 0"/>
             <line x1="12" y1="2" x2="12" y2="12"/>
           </svg>
-        </span>
-      </button>
-
-      <div class="orb-status">
-        <div id="stateBadge" class="status-pill status-unknown" aria-live="polite">
-          <span class="dot" aria-hidden="true"></span>
-          <span id="stateText">Проверка...</span>
-        </div>
-        <div id="heroMeta" class="hero-sub">Стратегия: —</div>
+        </button>
       </div>
 
-      <div class="quick-pills">
+      <div class="hero-actions">
         <button id="btn_restart" type="button" class="pill-btn" data-mutating="1">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>
@@ -86,20 +83,34 @@
 
     <section class="bento-4" aria-label="Состояние подсистем">
       <div class="bento-tile">
-        <span class="bento-lbl">Mihomo</span>
-        <span id="stMh" class="bento-val">—</span>
+        <div class="bento-text">
+          <span class="bento-lbl">Mihomo</span>
+          <span id="stMh" class="bento-val mono">—</span>
+        </div>
+        <span class="bento-dot" aria-hidden="true"></span>
       </div>
       <div class="bento-tile">
-        <span class="bento-lbl">Zapret2</span>
-        <span id="stZ2" class="bento-val">—</span>
+        <div class="bento-text">
+          <span class="bento-lbl">nfqws2</span>
+          <span id="stZ2" class="bento-val mono">—</span>
+        </div>
+        <span class="bento-dot" aria-hidden="true"></span>
       </div>
       <div class="bento-tile">
-        <span class="bento-lbl">TUN</span>
-        <span id="stTun" class="bento-val">—</span>
+        <div class="bento-text">
+          <span class="bento-lbl">TUN</span>
+          <span id="stTun" class="bento-val mono accent-val">—</span>
+        </div>
+        <span class="bento-dot" aria-hidden="true"></span>
       </div>
       <div class="bento-tile">
-        <span class="bento-lbl">Память</span>
-        <span id="hlRam" class="bento-val mono">—</span>
+        <div class="bento-text">
+          <span class="bento-lbl">Память</span>
+          <span id="hlRam" class="bento-val mono">—</span>
+        </div>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" class="bento-ico" aria-hidden="true">
+          <rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/>
+        </svg>
       </div>
     </section>
 
@@ -139,32 +150,71 @@
       </div>
     </section>
 
-    <section class="card">
-      <div class="card-head">
+    <section class="auto-section" aria-label="Быстрые переключатели">
+      <div class="auto-head">
         <h2 class="card-title">Автоматика</h2>
+        <span class="mono auto-count">Auto</span>
       </div>
-      <div class="stack">
-        <div id="wdCard" class="switch-row" role="switch" tabindex="0" aria-checked="true" aria-label="Watchdog">
-          <div>
-            <div class="switch-title">Watchdog</div>
-            <div id="wdLbl" class="switch-sub">Автоподъём туннеля и маршрутов</div>
+      <div class="quick-grid-3">
+        <div id="wdCard" class="quick-tile" role="switch" tabindex="0" aria-checked="true" aria-label="Watchdog">
+          <div class="qt-top">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" class="qt-ico" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            </svg>
+            <span class="qt-dot" aria-hidden="true"></span>
           </div>
-          <div class="switch"><div class="switch-knob"></div></div>
+          <div class="qt-body">
+            <div class="qt-title">Watchdog</div>
+            <div id="wdLbl" class="qt-sub mono">Вкл</div>
+          </div>
         </div>
-        <div id="autoNetCard" class="switch-row" role="switch" tabindex="0" aria-checked="true" aria-label="Auto-Net">
-          <div>
-            <div class="switch-title">Auto-Net</div>
-            <div id="autoNetLbl" class="switch-sub">Автосмена профиля Wi-Fi ↔ LTE</div>
+        <div id="autoNetCard" class="quick-tile" role="switch" tabindex="0" aria-checked="true" aria-label="Auto-Net">
+          <div class="qt-top">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" class="qt-ico" aria-hidden="true">
+              <path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/>
+            </svg>
+            <span class="qt-dot" aria-hidden="true"></span>
           </div>
-          <div class="switch"><div class="switch-knob"></div></div>
+          <div class="qt-body">
+            <div class="qt-title">Auto-Net</div>
+            <div id="autoNetLbl" class="qt-sub mono">Вкл</div>
+          </div>
+        </div>
+        <div class="quick-tile quick-tile-boot" role="group" aria-label="Автозапуск">
+          <div class="qt-top">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" class="qt-ico" aria-hidden="true">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+            </svg>
+            <span class="qt-dot" aria-hidden="true"></span>
+          </div>
+          <div class="qt-body">
+            <div class="qt-title">Автозапуск</div>
+            <div class="qt-boot-seg">
+              <button id="boot_auto" type="button" class="qt-boot-btn" data-mutating="1">Boot</button>
+              <button id="boot_none" type="button" class="qt-boot-btn" data-mutating="1">Выкл</button>
+            </div>
+          </div>
         </div>
       </div>
+    </section>
 
-      <div class="field mt-12">
-        <span class="field-lbl">Автозапуск при старте Android</span>
-        <div class="seg" role="group" aria-label="Автозапуск">
-          <button id="boot_none" type="button" class="seg-btn" data-mutating="1">Выключен</button>
-          <button id="boot_auto" type="button" class="seg-btn" data-mutating="1">Включён (Boot)</button>
+    <section class="card glass-card" aria-label="Сводка сети">
+      <div class="card-head">
+        <h2 class="card-title">Сводка сети</h2>
+        <span class="badge badge-accent mono">DNS :10553</span>
+      </div>
+      <div class="snap-list">
+        <div class="snap-row">
+          <span class="snap-lbl">Раздача (Hotspot / USB)</span>
+          <span class="snap-val mono">Авто</span>
+        </div>
+        <div class="snap-row">
+          <span class="snap-lbl">Блокировка рекламы</span>
+          <span class="snap-val mono accent-val">hagezi-pro</span>
+        </div>
+        <div class="snap-row">
+          <span class="snap-lbl">Шифрованный DNS</span>
+          <span class="snap-val mono accent-val">DoH</span>
         </div>
       </div>
     </section>
@@ -282,7 +332,7 @@
             <input id="geoSearchInput" type="search" class="input" placeholder="Поиск: spotify, openai, netflix, steam..." autocomplete="off" spellcheck="false">
             <button id="geoSyncBtn" type="button" class="btn btn-sm btn-ghost" title="Обновить каталог тегов">↻</button>
           </div>
-          <div id="geoResults" class="app-list mt-8">
+          <div id="geoResults" class="mrs-chips mt-8">
             <div class="hint">Введите запрос или нажмите ↻ для загрузки каталога</div>
           </div>
         </div>
@@ -497,22 +547,51 @@
 
   <!-- TAB 3: SYSTEM -->
   <main id="tab-diagnostics" class="panel" role="tabpanel" aria-labelledby="nav-diagnostics">
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Тема и акцент</h2>
+          <div class="switch-sub">5 палитр · сохраняется в бэкап</div>
+        </div>
+        <span id="accentNameBadge" class="badge badge-accent">Пурпурный</span>
+      </div>
+      <div id="accentSwatches" class="accent-dots-bar" role="radiogroup" aria-label="Акцентный цвет">
+        <button type="button" class="accent-dot-btn active" data-accent="purple" role="radio" aria-checked="true" aria-label="Пурпурный" style="--dot:#8b5cf6"><span>✓</span></button>
+        <button type="button" class="accent-dot-btn" data-accent="red" role="radio" aria-checked="false" aria-label="Красный" style="--dot:#ef4444"><span>✓</span></button>
+        <button type="button" class="accent-dot-btn" data-accent="yellow" role="radio" aria-checked="false" aria-label="Жёлтый" style="--dot:#eab308"><span>✓</span></button>
+        <button type="button" class="accent-dot-btn" data-accent="green" role="radio" aria-checked="false" aria-label="Зелёный" style="--dot:#10b981"><span>✓</span></button>
+        <button type="button" class="accent-dot-btn" data-accent="pink" role="radio" aria-checked="false" aria-label="Розовый" style="--dot:#ec4899"><span>✓</span></button>
+      </div>
+    </section>
+
     <section class="bento-4" aria-label="Телеметрия ядра">
       <div class="bento-tile">
-        <span class="bento-lbl">Mihomo RSS</span>
-        <span id="monMhRam" class="bento-val mono">—</span>
+        <div class="bento-text">
+          <span class="bento-lbl">Mihomo RSS</span>
+          <span id="monMhRam" class="bento-val mono">—</span>
+        </div>
+        <span class="bento-dot" aria-hidden="true"></span>
       </div>
       <div class="bento-tile">
-        <span class="bento-lbl">nfqws2 RSS</span>
-        <span id="monZ2Ram" class="bento-val mono">—</span>
+        <div class="bento-text">
+          <span class="bento-lbl">nfqws2 RSS</span>
+          <span id="monZ2Ram" class="bento-val mono">—</span>
+        </div>
+        <span class="bento-dot" aria-hidden="true"></span>
       </div>
       <div class="bento-tile">
-        <span class="bento-lbl">API :9090</span>
-        <span id="monApi" class="bento-val mono">—</span>
+        <div class="bento-text">
+          <span class="bento-lbl">API :9090</span>
+          <span id="monApi" class="bento-val mono accent-val">—</span>
+        </div>
+        <span class="bento-dot" aria-hidden="true"></span>
       </div>
       <div class="bento-tile">
-        <span class="bento-lbl">Сессии</span>
-        <span id="monConns" class="bento-val mono">—</span>
+        <div class="bento-text">
+          <span class="bento-lbl">Сессии</span>
+          <span id="monConns" class="bento-val mono">—</span>
+        </div>
+        <span class="bento-dot" aria-hidden="true"></span>
       </div>
     </section>
 

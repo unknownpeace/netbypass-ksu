@@ -184,8 +184,10 @@ function renderStatusBadge() {
     label = "Остановлен";
   }
 
-  badge.className = `status-pill ${cls}`;
+  badge.className = `hero-status ${cls}`;
   txt.textContent = label;
+  const pBtn = $("btn_primary");
+  if (pBtn) pBtn.classList.toggle("is-on", !!(state.running && !state.phase));
   if (glow) glow.className = glowCls;
 }
 
@@ -316,7 +318,7 @@ async function refresh() {
   const preM = st.match(/Preset:\s*([^|]+)/);
   const verM = st.match(/Ver:\s*(\S+)/);
   const bootM = st.match(/Boot:\s*(\S+)/);
-  const pidM = st.match(/MH=(\S+)\s+Z2=(\S+)/);
+  const pidM = st.match(/MH=([^\s)]+)\s+Z2=([^\s)]+)/);
 
   state.running = st.startsWith("RUNNING");
   if (state.phase === "error") state.phase = "idle";
@@ -365,7 +367,7 @@ async function refresh() {
   renderStatusBadge();
   syncActionButtons();
 
-  $("heroMeta").textContent = `${state.preset} • ${state.autoNet ? `Авто (${state.net})` : "Ручной"}`;
+  $("heroMeta").textContent = `${displayPresetName(state.preset)} • ${state.autoNet ? `Авто (${state.net})` : "Ручной"}`;
   $("stMh").textContent = state.running && state.mhPid !== "-" ? `PID ${state.mhPid}` : (state.running ? "ON" : "Выкл");
   $("stZ2").textContent = state.running && state.z2Pid !== "-" ? `PID ${state.z2Pid}` : (state.running ? "ON" : "Выкл");
   $("stTun").textContent = state.running ? "MetaTun" : "Выкл";
@@ -379,9 +381,9 @@ async function refresh() {
   $("ovPreset").textContent = state.preset;
 
   $("wdCard").setAttribute("aria-checked", state.wd ? "true" : "false");
-  $("wdLbl").textContent = state.wd ? "Авто-подъём и ip rule 5000 активны" : "Отключён (ручной контроль)";
+  $("wdLbl").textContent = state.wd ? "Вкл" : "Выкл";
   $("autoNetCard").setAttribute("aria-checked", state.autoNet ? "true" : "false");
-  $("autoNetLbl").textContent = state.autoNet ? "Авто-смена профиля Wi-Fi ↔ LTE" : "Ручной выбор профиля";
+  $("autoNetLbl").textContent = state.autoNet ? "Вкл" : "Выкл";
   $("z2EnabledCard").setAttribute("aria-checked", state.z2Enabled ? "true" : "false");
   if ($("z2EnabledLbl")) {
     if (!state.nfqOk) $("z2EnabledLbl").textContent = "Ядро без xt_NFQUEUE — работает только Mihomo";
@@ -1942,6 +1944,10 @@ function bindEvents() {
       if (data.presetAliases && typeof data.presetAliases === "object" && !Array.isArray(data.presetAliases)) {
         try { localStorage.setItem("nb_preset_aliases", JSON.stringify(data.presetAliases)); } catch (_) {}
       }
+      if (typeof data.accentTheme === "string" && ["purple", "red", "yellow", "green", "pink"].includes(data.accentTheme)) {
+        try { localStorage.setItem("nb_accent_theme", data.accentTheme); } catch (_) {}
+        if (typeof window.__nbApplyAccent === "function") window.__nbApplyAccent(data.accentTheme);
+      }
       const payloadB64 = toBase64(lines.join("\n") + "\n");
       const r = await ksuExec(`${ACT} backup-apply '${escSh(payloadB64)}'`, 45000);
       const msg = (r.stdout || r.stderr || "").trim();
@@ -1999,6 +2005,7 @@ function bindEvents() {
         directDoh: expDirectDoh,
         favPresets: Array.from(getFavPresets()),
         presetAliases: getPresetAliases(),
+        accentTheme: (function () { try { return localStorage.getItem("nb_accent_theme") || "purple"; } catch (_) { return "purple"; } })(),
         bootMode: state.boot || "none",
         autoNet: state.autoNet ? 1 : 0,
         watchdog: state.wd ? 1 : 0,
@@ -2345,35 +2352,47 @@ refresh();
     const tagMap = new Map(tagRules.map((r) => [`${r.type}:${r.tag}`, r.target]));
     resultsEl.innerHTML = "";
     for (const item of lastTagItems) {
-      const row = document.createElement("div");
-      row.className = "app-row" + (selectedTags.has(item) ? " selected" : "");
-      const meta = document.createElement("div");
-      meta.className = "app-meta";
-      const name = document.createElement("div");
-      name.className = "app-name";
-      name.textContent = item;
-      meta.appendChild(name);
-      row.appendChild(meta);
+      const sel = selectedTags.has(item);
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "mrs-chip mono" + (sel ? " selected" : "");
+      chip.setAttribute("aria-pressed", sel ? "true" : "false");
+
+      const lbl = document.createElement("span");
+      lbl.textContent = item;
+      chip.appendChild(lbl);
 
       const cur = tagMap.get(item);
       if (cur) {
         const b = document.createElement("span");
-        b.className = "assign-badge" + (cur === activeGroup ? " here" : "");
-        b.textContent = cur === activeGroup ? "в группе" : `→ ${cur}`;
-        row.appendChild(b);
+        b.className = "mrs-tag-target" + (cur === activeGroup ? " here" : "");
+        b.textContent = cur === activeGroup ? "✓" : `→ ${cur}`;
+        chip.appendChild(b);
+      } else if (sel) {
+        const chk = document.createElement("span");
+        chk.className = "mrs-chk";
+        chk.textContent = "✓";
+        chip.appendChild(chk);
       }
-      const chk = document.createElement("div");
-      chk.className = "app-check";
-      chk.textContent = "✓";
-      row.appendChild(chk);
 
-      row.addEventListener("click", () => {
-        if (selectedTags.has(item)) selectedTags.delete(item);
-        else selectedTags.add(item);
-        row.classList.toggle("selected", selectedTags.has(item));
+      chip.addEventListener("click", () => {
+        const on = !selectedTags.has(item);
+        if (on) selectedTags.add(item);
+        else selectedTags.delete(item);
+        chip.classList.toggle("selected", on);
+        chip.setAttribute("aria-pressed", on ? "true" : "false");
+        const oldChk = chip.querySelector(".mrs-chk");
+        if (on && !cur && !oldChk) {
+          const chk = document.createElement("span");
+          chk.className = "mrs-chk";
+          chk.textContent = "✓";
+          chip.appendChild(chk);
+        } else if (!on && oldChk) {
+          oldChk.remove();
+        }
         updateBatchButtons();
       });
-      resultsEl.appendChild(row);
+      resultsEl.appendChild(chip);
     }
   }
 
@@ -2392,8 +2411,8 @@ refresh();
     const seen = new Set();
     const dedup = [];
     for (const a of apps) {
-      const isWork = Number(a.user) === 10;
-      if (appCat === "user" && (a.system || isWork)) continue;
+      const isWork = !!(a.users && a.users.has(10));
+      if (appCat === "user" && a.isSystem) continue;
       if (appCat === "work" && !isWork) continue;
       if (seen.has(a.pkg)) continue;
       seen.add(a.pkg);
@@ -2413,8 +2432,18 @@ refresh();
     for (const a of dedup.slice(0, limit)) {
       const row = document.createElement("div");
       row.className = "app-row" + (selectedApps.has(a.pkg) ? " selected" : "");
-      if (typeof makeAppIcon === "function") {
-        row.appendChild(makeAppIcon(a));
+      if (a.hasIcon) {
+        const img = document.createElement("img");
+        img.className = "app-icon";
+        img.loading = "lazy";
+        img.src = `ksu://icon/${a.pkg}`;
+        img.onerror = () => {
+          const fb = document.createElement("span");
+          fb.className = "app-icon-fb";
+          fb.textContent = (a.label || a.pkg || "?").charAt(0).toUpperCase();
+          img.replaceWith(fb);
+        };
+        row.appendChild(img);
       } else {
         const fb = document.createElement("span");
         fb.className = "app-icon-fb";
@@ -2845,4 +2874,42 @@ refresh();
   });
 
   loadDns();
+})();
+
+// Obsidian 2026 — Live 5-accent color switcher
+(function initAccentTheme() {
+  const LABELS = {
+    purple: "Пурпурный",
+    red: "Красный",
+    yellow: "Жёлтый",
+    green: "Зелёный",
+    pink: "Розовый",
+  };
+  const VALID = Object.keys(LABELS);
+  const box = $("accentSwatches");
+  const nameBadge = $("accentNameBadge");
+  function apply(name) {
+    const t = VALID.includes(name) ? name : "purple";
+    document.documentElement.setAttribute("data-accent", t);
+    try { localStorage.setItem("nb_accent_theme", t); } catch (_) {}
+    if (nameBadge) nameBadge.textContent = LABELS[t];
+    if (box) {
+      box.querySelectorAll(".accent-dot-btn").forEach((btn) => {
+        const on = btn.dataset.accent === t;
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-checked", on ? "true" : "false");
+      });
+    }
+  }
+  window.__nbApplyAccent = apply;
+  let saved = "purple";
+  try { saved = localStorage.getItem("nb_accent_theme") || "purple"; } catch (_) {}
+  apply(saved);
+  if (box) {
+    box.addEventListener("click", (e) => {
+      const btn = e.target.closest(".accent-dot-btn");
+      if (!btn || !btn.dataset.accent) return;
+      apply(btn.dataset.accent);
+    });
+  }
 })();
