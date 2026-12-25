@@ -311,14 +311,14 @@ case "$1" in
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         custom_rules_add "${2:-}" "${3:-}" "${4:-}" || exit 1
         if [ "$ENGINE_MODE" = "running" ] || mh_running; then
-            mh_hot_reload
+            mh_hot_reload --skip-render
         fi
         ;;
     rules-del)
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         custom_rules_del "${2:-}" "${3:-}"
         if [ "$ENGINE_MODE" = "running" ] || mh_running; then
-            mh_hot_reload
+            mh_hot_reload --skip-render
         fi
         ;;
     groups-list)
@@ -328,21 +328,21 @@ case "$1" in
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         custom_groups_add "${2:-}" "${3:-select}" "${4:-}" || exit 1
         if [ "$ENGINE_MODE" = "running" ] || mh_running; then
-            mh_hot_reload
+            mh_hot_reload --skip-render
         fi
         ;;
     rules-add-batch)
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         custom_rules_add_batch "${2:-}" "${3:-}" || exit 1
         if [ "$ENGINE_MODE" = "running" ] || mh_running; then
-            mh_hot_reload
+            mh_hot_reload --skip-render
         fi
         ;;
     groups-del)
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         custom_groups_del "${2:-}" "${3:-}" || exit 1
         if [ "$ENGINE_MODE" = "running" ] || mh_running; then
-            mh_hot_reload
+            mh_hot_reload --skip-render
         fi
         ;;
     app-rules-list)
@@ -352,21 +352,38 @@ case "$1" in
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         app_rules_add "${2:-}" "${3:-}" || exit 1
         if [ "$ENGINE_MODE" = "running" ] || mh_running; then
-            mh_hot_reload
+            mh_hot_reload --skip-render
         fi
         ;;
     app-rules-add-batch)
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         app_rules_add_batch "${2:-}" "${3:-}" || exit 1
         if [ "$ENGINE_MODE" = "running" ] || mh_running; then
-            mh_hot_reload
+            mh_hot_reload --skip-render
         fi
         ;;
     app-rules-del)
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         app_rules_del "${2:-}"
         if [ "$ENGINE_MODE" = "running" ] || mh_running; then
-            mh_hot_reload
+            mh_hot_reload --skip-render
+        fi
+        ;;
+    domain-rules-list)
+        domain_rules_list
+        ;;
+    domain-rules-add-batch)
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        domain_rules_add_batch "${2:-}" "${3:-}" || exit 1
+        if [ "$ENGINE_MODE" = "running" ] || mh_running; then
+            mh_hot_reload --skip-render
+        fi
+        ;;
+    domain-rules-del)
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        domain_rules_del "${2:-}"
+        if [ "$ENGINE_MODE" = "running" ] || mh_running; then
+            mh_hot_reload --skip-render
         fi
         ;;
     sub-ua)
@@ -636,6 +653,56 @@ case "$1" in
         echo "=== service.log ==="
         tail -n 15 "$RUN_DIR/service.log" 2>/dev/null || true
         ;;
+    bench-z2)
+        NEW_P="$2"
+        case "$NEW_P" in ""|*/*|*..*|.*) exit 1 ;; esac
+        PRESET_PATH=$(find_preset_file "$NEW_P" || true)
+        [ -n "$PRESET_PATH" ] && [ -f "$PRESET_PATH" ] || exit 1
+        _bz_pid="$RUN_DIR/nfqws2_bench.pid"
+        _bz_args="$RUN_DIR/nfqws2_bench.args"
+        if [ -f "$_bz_pid" ]; then
+            IFS= read -r _zp < "$_bz_pid" 2>/dev/null || true
+            [ -n "$_zp" ] && kill -9 "$_zp" 2>/dev/null || true
+            rm -f "$_bz_pid"
+        fi
+        QNUM=201 z2_prep_args "$PRESET_PATH" "$_bz_args" || exit 1
+        sed -i "s/^--qnum=.*/--qnum=201/" "$_bz_args" 2>/dev/null || true
+        z2_exec "$_bz_args" --daemon --pidfile="$_bz_pid" >/dev/null 2>&1
+        _bw=0
+        while [ "$_bw" -lt 15 ]; do
+            [ -f "$_bz_pid" ] && kill -0 "$(cat "$_bz_pid" 2>/dev/null)" 2>/dev/null && break
+            _bw=$((_bw + 1))
+            sleep 0.1 2>/dev/null || sleep 1
+        done
+        [ -f "$_bz_pid" ] && kill -0 "$(cat "$_bz_pid" 2>/dev/null)" 2>/dev/null || exit 1
+        ;;
+    bench-z2-stop)
+        _bz_pid="$RUN_DIR/nfqws2_bench.pid"
+        if [ -f "$_bz_pid" ]; then
+            IFS= read -r _zp < "$_bz_pid" 2>/dev/null || true
+            [ -n "$_zp" ] && kill -9 "$_zp" 2>/dev/null || true
+            rm -f "$_bz_pid"
+        fi
+        rm -f "$RUN_DIR/nfqws2_bench.args"
+        ;;
+    bridge-check)
+        _bc_addr=$(printf '%s' "${2:-${LOCAL_PROXY_ADDR:-127.0.0.1:1080}}" | tr -d '[:space:]')
+        _bc_h="${_bc_addr%:*}"
+        _bc_p="${_bc_addr##*:}"
+        case "$_bc_p" in ''|*[!0-9]*) echo "[ERR] Некорректный порт в адресе: $_bc_addr"; exit 1 ;; esac
+        [ -n "$_bc_h" ] || { echo "[ERR] Не указан хост"; exit 1; }
+        _bc_bb=$(find_busybox || true)
+        if [ -n "$_bc_bb" ]; then
+            if "$_bc_bb" nc -z -w 2 "$_bc_h" "$_bc_p" >/dev/null 2>&1; then
+                echo "[OK] Мост доступен: ${_bc_addr}"
+                exit 0
+            fi
+            echo "[ERR] Мост не отвечает: ${_bc_addr} (проверьте, запущено ли приложение-мост)"
+            exit 1
+        fi
+        echo "[ERR] busybox недоступен для проверки порта"
+        exit 1
+        ;;
     preset-bench)
         NEW_P="$2"
         case "$NEW_P" in ""|*/*|*..*|.*) exit 1 ;; esac
@@ -882,6 +949,46 @@ case "$1" in
                         [ -s "$NODES_FILE" ] || rm -f "$NODES_FILE"
                     else
                         rm -f "$NODES_FILE"
+                    fi
+                    ;;
+                CUSTOM_GROUPS_B64)
+                    _cg_dst="${CUSTOM_GROUPS_FILE:-$RUN_DIR/custom_groups.conf}"
+                    if [ -n "$_v" ]; then
+                        printf '%s' "$_v" | base64 -d | tr -d '\r' > "$_cg_dst" 2>/dev/null || true
+                        chmod 0600 "$_cg_dst" 2>/dev/null || true
+                        [ -s "$_cg_dst" ] || rm -f "$_cg_dst"
+                    else
+                        rm -f "$_cg_dst"
+                    fi
+                    ;;
+                CUSTOM_RULES_B64)
+                    _cr_dst="${CUSTOM_RULES_FILE:-$RUN_DIR/custom_rules.conf}"
+                    if [ -n "$_v" ]; then
+                        printf '%s' "$_v" | base64 -d | tr -d '\r' > "$_cr_dst" 2>/dev/null || true
+                        chmod 0600 "$_cr_dst" 2>/dev/null || true
+                        [ -s "$_cr_dst" ] || rm -f "$_cr_dst"
+                    else
+                        rm -f "$_cr_dst"
+                    fi
+                    ;;
+                APP_RULES_B64)
+                    _ar_dst="${APP_RULES_FILE:-$RUN_DIR/app_rules.conf}"
+                    if [ -n "$_v" ]; then
+                        printf '%s' "$_v" | base64 -d | tr -d '\r' > "$_ar_dst" 2>/dev/null || true
+                        chmod 0600 "$_ar_dst" 2>/dev/null || true
+                        [ -s "$_ar_dst" ] || rm -f "$_ar_dst"
+                    else
+                        rm -f "$_ar_dst"
+                    fi
+                    ;;
+                DOMAIN_RULES_B64)
+                    _dr_dst="${DOMAIN_RULES_FILE:-$RUN_DIR/domain_rules.conf}"
+                    if [ -n "$_v" ]; then
+                        printf '%s' "$_v" | base64 -d | tr -d '\r' > "$_dr_dst" 2>/dev/null || true
+                        chmod 0600 "$_dr_dst" 2>/dev/null || true
+                        [ -s "$_dr_dst" ] || rm -f "$_dr_dst"
+                    else
+                        rm -f "$_dr_dst"
                     fi
                     ;;
                 BOOT_MODE)

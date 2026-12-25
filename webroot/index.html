@@ -259,6 +259,7 @@
         <div id="gePickerModeSeg" class="seg mt-12" role="tablist" aria-label="Что добавить в группу">
           <button type="button" class="seg-btn active" data-ge-mode="tags">Теги .mrs</button>
           <button type="button" class="seg-btn" data-ge-mode="apps">Приложения</button>
+          <button type="button" class="seg-btn" data-ge-mode="domains">Домены / IP</button>
         </div>
 
         <!-- Mode 1: Multi-select .mrs tags -->
@@ -288,6 +289,15 @@
             <div class="hint">Загрузка списка приложений...</div>
           </div>
           <button id="geApplyAppsBtn" type="button" class="btn btn-primary btn-block mt-10" disabled data-mutating="1">Добавить выбранные приложения (0)</button>
+        </div>
+
+        <!-- Mode 3: Manual domains / IP / CIDR -->
+        <div id="geModeDomains" class="mt-10" hidden>
+          <div class="field">
+            <label class="field-lbl" for="geDomainInput">Домены или IP/CIDR (по одному на строку или через запятую)</label>
+            <textarea id="geDomainInput" class="textarea" rows="4" placeholder="example.com&#10;*.my-site.org&#10;10.20.0.0/16&#10;1.2.3.4" spellcheck="false"></textarea>
+          </div>
+          <button id="geApplyDomainsBtn" type="button" class="btn btn-primary btn-block mt-10" data-mutating="1">Добавить домены / IP</button>
         </div>
       </section>
     </div>
@@ -423,7 +433,11 @@
             <input id="lpPass" type="password" class="input" placeholder="••••••" autocomplete="off" spellcheck="false">
           </div>
         </div>
-        <button id="saveLpBtn" type="button" class="btn btn-primary btn-block mt-10" data-mutating="1">Применить мост</button>
+        <div class="switch-sub mt-8">При включённом мосте QUIC/UDP-ноды (hysteria2, tuic, wireguard) автоматически скрываются, т. к. SOCKS5 их не передаёт.</div>
+        <div class="grid-2 mt-10">
+          <button id="checkLpBtn" type="button" class="btn">Проверить</button>
+          <button id="saveLpBtn" type="button" class="btn btn-primary" data-mutating="1">Применить мост</button>
+        </div>
       </section>
     </div>
 

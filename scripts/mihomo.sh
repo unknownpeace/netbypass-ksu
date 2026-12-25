@@ -451,6 +451,33 @@ ${_use_snip}    url: https://www.gstatic.com/generate_204
             mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG"
         fi
     fi
+
+    _dr_file="${DOMAIN_RULES_FILE:-$RUN_DIR/domain_rules.conf}"
+    if [ -s "$_dr_file" ]; then
+        _dr_snip=""
+        while IFS='|' read -r _dt _dv _dtgt; do
+            _dt=$(printf '%s' "$_dt" | tr -d '[:space:]')
+            _dv=$(printf '%s' "$_dv" | tr -d '[:space:]')
+            _dtgt=$(printf '%s' "$_dtgt" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+            [ -n "$_dv" ] && [ -n "$_dtgt" ] || continue
+            case "$_dt" in
+                DOMAIN-SUFFIX) _dr_snip="${_dr_snip}  - DOMAIN-SUFFIX,${_dv},${_dtgt}
+" ;;
+                IP-CIDR) _dr_snip="${_dr_snip}  - IP-CIDR,${_dv},${_dtgt},no-resolve
+" ;;
+            esac
+        done < "$_dr_file"
+        if [ -n "$_dr_snip" ]; then
+            if ! _DR_SNIP="$_dr_snip" awk '
+                { print }
+                $0 == "  - RULE-SET,hagezi-pro,🛡 Фильтр" { printf "%s", ENVIRON["_DR_SNIP"] }
+            ' "$RUNTIME_CFG" > "$RUNTIME_CFG.tmp.$$"; then
+                rm -f "$RUNTIME_CFG.tmp.$$"
+                return 1
+            fi
+            mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG"
+        fi
+    fi
     chmod 0600 "$RUNTIME_CFG" 2>/dev/null || true
 }
 
@@ -521,11 +548,15 @@ stop_mh() {
 }
 
 mh_hot_reload() {
+    _hr_skip_render=0
+    [ "${1:-}" = "--skip-render" ] && _hr_skip_render=1
     if ! mh_running; then
         start_engine
         return $?
     fi
-    render_mh_cfg >/dev/null 2>&1 || { start_engine; return $?; }
+    if [ "$_hr_skip_render" = "0" ]; then
+        render_mh_cfg >/dev/null 2>&1 || { start_engine; return $?; }
+    fi
     _hr_cb=$(find_curl || true)
     if [ -n "$_hr_cb" ]; then
         _hr_tmp="$CFG_DIR/.runtime_reload.yaml"
@@ -729,12 +760,15 @@ custom_groups_del() {
     [ -n "$_dg_name" ] || { echo "[ERR] Укажите название группы"; return 1; }
     _dg_cr="${CUSTOM_RULES_FILE:-$RUN_DIR/custom_rules.conf}"
     _dg_ar="${APP_RULES_FILE:-$RUN_DIR/app_rules.conf}"
+    _dg_dr="${DOMAIN_RULES_FILE:-$RUN_DIR/domain_rules.conf}"
     _dg_has_cr=0
     _dg_has_ar=0
+    _dg_has_dr=0
     [ -s "$_dg_cr" ] && awk -F'|' -v n="$_dg_name" '$3 == n { found=1; exit } END { exit !found }' "$_dg_cr" && _dg_has_cr=1
     [ -s "$_dg_ar" ] && awk -F'|' -v n="$_dg_name" '$2 == n { found=1; exit } END { exit !found }' "$_dg_ar" && _dg_has_ar=1
+    [ -s "$_dg_dr" ] && awk -F'|' -v n="$_dg_name" '$3 == n { found=1; exit } END { exit !found }' "$_dg_dr" && _dg_has_dr=1
     if [ "$_dg_mode" != "--cascade" ]; then
-        if [ "$_dg_has_cr" = "1" ]; then
+        if [ "$_dg_has_cr" = "1" ] || [ "$_dg_has_dr" = "1" ]; then
             echo "[ERR] Группа «${_dg_name}» используется в своих правилах — сначала удалите или переназначьте их"
             return 1
         fi
@@ -752,6 +786,11 @@ custom_groups_del() {
             awk -F'|' -v n="$_dg_name" '$2 != n' "$_dg_ar" > "$_dg_ar.tmp.$$" || true
             mv -f "$_dg_ar.tmp.$$" "$_dg_ar"
             chmod 0600 "$_dg_ar" 2>/dev/null || true
+        fi
+        if [ "$_dg_has_dr" = "1" ]; then
+            awk -F'|' -v n="$_dg_name" '$3 != n' "$_dg_dr" > "$_dg_dr.tmp.$$" || true
+            mv -f "$_dg_dr.tmp.$$" "$_dg_dr"
+            chmod 0600 "$_dg_dr" 2>/dev/null || true
         fi
     fi
     _dg_cg="${CUSTOM_GROUPS_FILE:-$RUN_DIR/custom_groups.conf}"
@@ -887,4 +926,73 @@ app_rules_del() {
     else
         echo "[OK] Правило удалено: ${_dar_pkg} (find-process-mode: off)"
     fi
+}
+
+domain_rules_list() {
+    _dr="${DOMAIN_RULES_FILE:-$RUN_DIR/domain_rules.conf}"
+    [ -f "$_dr" ] && cat "$_dr" || true
+}
+
+domain_rules_add_batch() {
+    _db_list=$(printf '%s' "${1:-}" | tr ',\r\n;' '    ')
+    _db_tgt=$(printf '%s' "${2:-}" | tr -d '\r\n|' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    [ -n "$_db_tgt" ] || { echo "[ERR] Не указана целевая группа"; return 1; }
+    _db_f="${DOMAIN_RULES_FILE:-$RUN_DIR/domain_rules.conf}"
+    _db_bak="$_db_f.bak.$$"
+    [ -f "$_db_f" ] && cp "$_db_f" "$_db_bak" || : > "$_db_bak"
+    touch "$_db_f"
+    cp "$_db_f" "$_db_f.work.$$"
+    _db_cnt=0
+    for _db_raw in $_db_list; do
+        _db_v=$(printf '%s' "$_db_raw" | sed 's|^https\?://||; s|^\*\.||; s|^\.||' | tr -d '[:space:]' | tr 'A-Z' 'a-z')
+        [ -n "$_db_v" ] || continue
+        _db_type=""
+        case "$_db_v" in
+            *[0-9].[0-9]*/[0-9]*)
+                case "$_db_v" in *[!0-9./]*) continue ;; esac
+                _db_type="IP-CIDR"
+                ;;
+            *[!0-9.]*)
+                _db_v=$(printf '%s' "$_db_v" | sed 's|/.*$||')
+                case "$_db_v" in *[!a-z0-9._-]*) continue ;; *.*) ;; *) continue ;; esac
+                _db_type="DOMAIN-SUFFIX"
+                ;;
+            *.*.*.*)
+                _db_v="${_db_v}/32"
+                _db_type="IP-CIDR"
+                ;;
+            *) continue ;;
+        esac
+        awk -F'|' -v v="$_db_v" '$2 != v' "$_db_f.work.$$" > "$_db_f.tmp.$$" || true
+        printf '%s|%s|%s\n' "$_db_type" "$_db_v" "$_db_tgt" >> "$_db_f.tmp.$$"
+        mv -f "$_db_f.tmp.$$" "$_db_f.work.$$"
+        _db_cnt=$((_db_cnt + 1))
+    done
+    if [ "$_db_cnt" -eq 0 ]; then
+        rm -f "$_db_bak" "$_db_f.work.$$"
+        echo "[ERR] Нет валидных доменов или IP/CIDR"
+        return 1
+    fi
+    mv -f "$_db_f.work.$$" "$_db_f"
+    chmod 0600 "$_db_f" 2>/dev/null || true
+    if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
+        mv -f "$_db_bak" "$_db_f"
+        render_mh_cfg >/dev/null 2>&1 || true
+        echo "[ERR] Ошибка валидации Mihomo для доменов/IP"
+        tail -n 5 "$MH_LOG" 2>/dev/null || true
+        return 1
+    fi
+    rm -f "$_db_bak"
+    echo "[OK] Добавлено доменов/IP: ${_db_cnt} → ${_db_tgt}"
+}
+
+domain_rules_del() {
+    _ddr_v=$(printf '%s' "${1:-}" | tr -d '[:space:]')
+    _ddr_f="${DOMAIN_RULES_FILE:-$RUN_DIR/domain_rules.conf}"
+    [ -f "$_ddr_f" ] || { echo "[OK] Правил нет"; return 0; }
+    awk -F'|' -v v="$_ddr_v" '$2 != v' "$_ddr_f" > "$_ddr_f.tmp.$$" || true
+    mv -f "$_ddr_f.tmp.$$" "$_ddr_f"
+    chmod 0600 "$_ddr_f" 2>/dev/null || true
+    render_mh_cfg >/dev/null 2>&1 || true
+    echo "[OK] Удалено: ${_ddr_v}"
 }

@@ -1,4 +1,5 @@
 config/ui/
+config/cache.db
 bin/
 zapret2/
 *.tmp

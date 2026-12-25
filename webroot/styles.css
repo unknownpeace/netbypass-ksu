@@ -964,9 +964,19 @@ html, body {
   gap: 6px;
   flex-shrink: 0;
 }
+.rule-chip.is-domain {
+  border-color: rgba(16, 227, 140, 0.34);
+  background: var(--ok-bg);
+  color: var(--ok);
+}
 #gePickerModeSeg {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
+}
+#gePickerModeSeg .seg-btn {
+  font-size: 11.5px;
+  padding: 8px 4px;
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1684,6 +1684,14 @@ function bindEvents() {
     });
   }
 
+  const checkLpBtn = $("checkLpBtn");
+  if (checkLpBtn) {
+    checkLpBtn.addEventListener("click", async () => {
+      const addr = ($("lpAddr") ? $("lpAddr").value : "").trim() || "127.0.0.1:1080";
+      await runAct(`bridge-check '${escSh(addr)}'`, 8000, checkLpBtn);
+    });
+  }
+
   $("saveLpBtn").addEventListener("click", async (e) => {
     const en = lpCard.getAttribute("aria-checked") === "true" ? 1 : 0;
     const addr = $("lpAddr").value.trim() || "127.0.0.1:1080";
@@ -1781,6 +1789,22 @@ function bindEvents() {
         const nt = data.nodes.trim();
         lines.push(`NODES_B64=${nt ? toBase64(nt + "\n") : ""}`);
       }
+      if (typeof data.customGroups === "string") {
+        const cg = data.customGroups.trim();
+        lines.push(`CUSTOM_GROUPS_B64=${cg ? toBase64(cg + "\n") : ""}`);
+      }
+      if (typeof data.customRules === "string") {
+        const cr = data.customRules.trim();
+        lines.push(`CUSTOM_RULES_B64=${cr ? toBase64(cr + "\n") : ""}`);
+      }
+      if (typeof data.appRules === "string") {
+        const ar = data.appRules.trim();
+        lines.push(`APP_RULES_B64=${ar ? toBase64(ar + "\n") : ""}`);
+      }
+      if (typeof data.domainRules === "string") {
+        const dr = data.domainRules.trim();
+        lines.push(`DOMAIN_RULES_B64=${dr ? toBase64(dr + "\n") : ""}`);
+      }
       if (data.bootMode === "auto" || data.bootMode === "none") lines.push(`BOOT_MODE=${data.bootMode}`);
       if (data.autoNet !== undefined) lines.push(`AUTO_NET=${data.autoNet ? 1 : 0}`);
       if (data.watchdog !== undefined) lines.push(`WATCHDOG=${data.watchdog ? 1 : 0}`);
@@ -1824,7 +1848,13 @@ function bindEvents() {
   $("exportBackupBtn").addEventListener("click", async () => {
     setBusy(true);
     try {
-      const res = await ksuExec(`${ACT} nodes-read`, 15000);
+      const [res, cgRes, crRes, arRes, drRes] = await Promise.all([
+        ksuExec(`${ACT} nodes-read`, 15000),
+        ksuExec(`${ACT} groups-list`, 8000),
+        ksuExec(`${ACT} rules-list`, 8000),
+        ksuExec(`${ACT} app-rules-list`, 8000),
+        ksuExec(`${ACT} domain-rules-list`, 8000),
+      ]);
       const customPresets = {};
       if (state.customPresets && state.customPresets.length) {
         for (const cp of state.customPresets) {
@@ -1833,11 +1863,15 @@ function bindEvents() {
         }
       }
       const backup = {
-        schema: "netbypass-ksu-backup-v1",
+        schema: "netbypass-ksu-backup-v2",
         exportedAt: new Date().toISOString(),
         subUrl: state.subUrl || "",
         subUa: state.subUa || "default",
         nodes: (res.stdout || "").trim(),
+        customGroups: (cgRes.stdout || "").trim(),
+        customRules: (crRes.stdout || "").trim(),
+        appRules: (arRes.stdout || "").trim(),
+        domainRules: (drRes.stdout || "").trim(),
         bootMode: state.boot || "none",
         autoNet: state.autoNet ? 1 : 0,
         watchdog: state.wd ? 1 : 0,
@@ -1959,6 +1993,9 @@ refresh();
   const modeSegEl = $("gePickerModeSeg");
   const modeTagsEl = $("geModeTags");
   const modeAppsEl = $("geModeApps");
+  const modeDomainsEl = $("geModeDomains");
+  const domainInputEl = $("geDomainInput");
+  const applyDomainsBtn = $("geApplyDomainsBtn");
   const badgeEl = $("geoRulesBadge");
   const arModeBadgeEl = $("appRulesModeBadge");
   const cgBadgeEl = $("customGroupsBadge");
@@ -1994,6 +2031,7 @@ refresh();
   let customGroups = [];
   let tagRules = []; // { type, tag, target }
   let appRules = []; // { pkg, target }
+  let domainRules = []; // { type, val, target }
   let activeGroup = "🌍 Мир";
   let pickerMode = "tags";
   let appCat = "user";
@@ -2032,7 +2070,8 @@ refresh();
     for (const g of all) {
       const cnt =
         tagRules.filter((r) => r.target === g.name).length +
-        appRules.filter((r) => r.target === g.name).length;
+        appRules.filter((r) => r.target === g.name).length +
+        domainRules.filter((r) => r.target === g.name).length;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "group-chip" + (g.name === activeGroup ? " active" : "");
@@ -2078,9 +2117,10 @@ refresh();
 
     const myTags = tagRules.filter((r) => r.target === grp.name);
     const myApps = appRules.filter((r) => r.target === grp.name);
+    const myDomains = domainRules.filter((r) => r.target === grp.name);
     membersEl.innerHTML = "";
-    if (!myTags.length && !myApps.length) {
-      renderHint(membersEl, "Пока пусто — отметьте теги или приложения ниже");
+    if (!myTags.length && !myApps.length && !myDomains.length) {
+      renderHint(membersEl, "Пока пусто — отметьте теги, приложения или домены ниже");
       return;
     }
     for (const r of myTags) {
@@ -2117,6 +2157,26 @@ refresh();
       del.title = "Удалить приложение";
       del.addEventListener("click", async () => {
         await runAct(`app-rules-del '${escSh(a.pkg)}'`, 30000, del, "restarting");
+        await refreshAll();
+      });
+      chip.appendChild(lbl);
+      chip.appendChild(del);
+      membersEl.appendChild(chip);
+    }
+    for (const d of myDomains) {
+      const chip = document.createElement("span");
+      chip.className = "rule-chip is-domain";
+      const lbl = document.createElement("span");
+      lbl.className = "rule-chip-lbl mono";
+      lbl.textContent = d.val;
+      lbl.title = d.type;
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "rule-chip-del";
+      del.textContent = "×";
+      del.title = "Удалить домен/IP";
+      del.addEventListener("click", async () => {
+        await runAct(`domain-rules-del '${escSh(d.val)}'`, 30000, del, "restarting");
         await refreshAll();
       });
       chip.appendChild(lbl);
@@ -2247,10 +2307,11 @@ refresh();
   }
 
   async function refreshAll() {
-    const [gRes, rRes, aRes] = await Promise.all([
+    const [gRes, rRes, aRes, dRes] = await Promise.all([
       ksuExec(`${ACT} groups-list`, 8000),
       ksuExec(`${ACT} rules-list`, 8000),
       ksuExec(`${ACT} app-rules-list`, 8000),
+      ksuExec(`${ACT} domain-rules-list`, 8000),
     ]);
     customGroups = String(gRes.stdout || "")
       .split(/\r?\n/)
@@ -2279,8 +2340,17 @@ refresh();
         return { pkg: l.slice(0, i).trim(), target: l.slice(i + 1).trim() };
       })
       .filter((a) => a.pkg && a.target);
+    domainRules = String(dRes.stdout || "")
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l && l.includes("|"))
+      .map((l) => {
+        const p = l.split("|");
+        return { type: (p[0] || "").trim(), val: (p[1] || "").trim(), target: p.slice(2).join("|").trim() };
+      })
+      .filter((d) => d.type && d.val && d.target);
 
-    if (badgeEl) badgeEl.textContent = String(tagRules.length + appRules.length);
+    if (badgeEl) badgeEl.textContent = String(tagRules.length + appRules.length + domainRules.length);
     if (cgBadgeEl) cgBadgeEl.textContent = String(customGroups.length);
     if (arModeBadgeEl) {
       arModeBadgeEl.textContent = appRules.length ? "strict" : "off";
@@ -2318,6 +2388,7 @@ refresh();
       modeSegEl.querySelectorAll(".seg-btn").forEach((b) => b.classList.toggle("active", b.dataset.geMode === pickerMode));
       if (modeTagsEl) modeTagsEl.hidden = pickerMode !== "tags";
       if (modeAppsEl) modeAppsEl.hidden = pickerMode !== "apps";
+      if (modeDomainsEl) modeDomainsEl.hidden = pickerMode !== "domains";
       if (pickerMode === "apps") {
         if (!state.afAppsLoaded && !state.afAppsLoading && typeof loadInstalledApps === "function") {
           renderHint(appsListEl, "Загружаю список приложений...");
@@ -2375,17 +2446,34 @@ refresh();
     });
   }
 
+  if (applyDomainsBtn && domainInputEl) {
+    applyDomainsBtn.addEventListener("click", async () => {
+      const raw = domainInputEl.value.trim();
+      if (!raw) {
+        toast("Введите хотя бы один домен или IP", "err");
+        return;
+      }
+      const csv = raw.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean).join(",");
+      const ok = await runAct(`domain-rules-add-batch '${escSh(csv)}' '${escSh(activeGroup)}'`, 45000, applyDomainsBtn, "restarting");
+      if (ok) {
+        domainInputEl.value = "";
+        await refreshAll();
+      }
+    });
+  }
+
   if (delGroupBtn) {
     delGroupBtn.addEventListener("click", async () => {
       const grp = customGroups.find((g) => g.name === activeGroup);
       if (!grp) return;
       const tCnt = tagRules.filter((r) => r.target === grp.name).length;
       const aCnt = appRules.filter((r) => r.target === grp.name).length;
-      if (tCnt > 0 || aCnt > 0) {
-        const msg = `Удалить группу «${grp.name}» вместе со всеми правилами (${tCnt} тег., ${aCnt} прил.)?`;
+      const dCnt = domainRules.filter((r) => r.target === grp.name).length;
+      if (tCnt > 0 || aCnt > 0 || dCnt > 0) {
+        const msg = `Удалить группу «${grp.name}» вместе со всеми правилами (${tCnt} тег., ${aCnt} прил., ${dCnt} дом.)?`;
         if (!window.confirm(msg)) return;
       }
-      const flag = tCnt > 0 || aCnt > 0 ? " --cascade" : "";
+      const flag = tCnt > 0 || aCnt > 0 || dCnt > 0 ? " --cascade" : "";
       const ok = await runAct(`groups-del '${escSh(grp.name)}'${flag}`, 30000, delGroupBtn, "restarting");
       if (ok) {
         activeGroup = "🌍 Мир";

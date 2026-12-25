@@ -92,6 +92,37 @@ FINISHED_ALL=0
 FINALIZED=0
 APPLIED_BEST=0
 
+# Isolated tunnel-bypass benchmark mode (keeps Mihomo + main nfqws2 running!)
+BYPASS_MODE=0
+BENCH_UID=9998
+BENCH_GID=3003
+BENCH_QNUM=201
+BENCH_PREF=8989
+BENCH_CURL="/data/local/tmp/.nb_bench_curl"
+if [ "$ORIG_ENGINE" != "none" ] && [ -n "$CURL_BIN" ] && [ -n "$BB" ] && "$BB" setuidgid "${BENCH_UID}:${BENCH_GID}" true 2>/dev/null; then
+    BYPASS_MODE=1
+fi
+
+bypass_setup() {
+    cp "$CURL_BIN" "$BENCH_CURL" || return 1
+    chmod 0755 "$BENCH_CURL" || return 1
+    ip rule del pref "$BENCH_PREF" uidrange "${BENCH_UID}-${BENCH_UID}" goto 9010 2>/dev/null || true
+    ip rule add pref "$BENCH_PREF" uidrange "${BENCH_UID}-${BENCH_UID}" goto 9010 || return 1
+    iptables -w 5 -t mangle -D OUTPUT -m owner --uid-owner "$BENCH_UID" -p tcp --dport 443 -j NFQUEUE --queue-num "$BENCH_QNUM" --queue-bypass 2>/dev/null || true
+    iptables -w 5 -t mangle -D OUTPUT -m owner --uid-owner "$BENCH_UID" -p udp --dport 443 -j NFQUEUE --queue-num "$BENCH_QNUM" --queue-bypass 2>/dev/null || true
+    iptables -w 5 -t mangle -I OUTPUT 1 -m owner --uid-owner "$BENCH_UID" -p tcp --dport 443 -j NFQUEUE --queue-num "$BENCH_QNUM" --queue-bypass || return 1
+    iptables -w 5 -t mangle -I OUTPUT 1 -m owner --uid-owner "$BENCH_UID" -p udp --dport 443 -j NFQUEUE --queue-num "$BENCH_QNUM" --queue-bypass || true
+    return 0
+}
+
+bypass_teardown() {
+    sh "$ACT" bench-z2-stop >/dev/null 2>&1 || true
+    iptables -w 5 -t mangle -D OUTPUT -m owner --uid-owner "$BENCH_UID" -p tcp --dport 443 -j NFQUEUE --queue-num "$BENCH_QNUM" --queue-bypass 2>/dev/null || true
+    iptables -w 5 -t mangle -D OUTPUT -m owner --uid-owner "$BENCH_UID" -p udp --dport 443 -j NFQUEUE --queue-num "$BENCH_QNUM" --queue-bypass 2>/dev/null || true
+    ip rule del pref "$BENCH_PREF" uidrange "${BENCH_UID}-${BENCH_UID}" goto 9010 2>/dev/null || true
+    rm -f "$BENCH_CURL"
+}
+
 finalize_results() {
     [ "$FINALIZED" = 1 ] && return 0
     FINALIZED=1
@@ -128,17 +159,21 @@ finalize_results() {
 
 cleanup() {
     finalize_results
-    if [ "$APPLIED_BEST" = 0 ]; then
-        sh "$ACT" netpreset-quiet wifi "$ORIG_WIFI" >/dev/null 2>&1 || true
-        sh "$ACT" netpreset-quiet mobile "$ORIG_MOBILE" >/dev/null 2>&1 || true
-        sh "$ACT" preset-quiet "$ORIG_ACTIVE" >/dev/null 2>&1 || true
-    fi
-    if [ "$ORIG_ENGINE" != "none" ]; then
-        sh "$ACT" start >/dev/null 2>&1 || true
+    if [ "$BYPASS_MODE" = 1 ]; then
+        bypass_teardown
     else
-        sh "$ACT" stop >/dev/null 2>&1 || true
+        if [ "$APPLIED_BEST" = 0 ]; then
+            sh "$ACT" netpreset-quiet wifi "$ORIG_WIFI" >/dev/null 2>&1 || true
+            sh "$ACT" netpreset-quiet mobile "$ORIG_MOBILE" >/dev/null 2>&1 || true
+            sh "$ACT" preset-quiet "$ORIG_ACTIVE" >/dev/null 2>&1 || true
+        fi
+        if [ "$ORIG_ENGINE" != "none" ]; then
+            sh "$ACT" start >/dev/null 2>&1 || true
+        else
+            sh "$ACT" stop >/dev/null 2>&1 || true
+        fi
     fi
-    for _wp in $(ps -ef 2>/dev/null | awk -v p="$$" '$3 == p && (/busybox wget/ || /curl -sS/) && !/awk/ {print $2}'); do kill -9 "$_wp" 2>/dev/null; done
+    for _wp in $(ps -ef 2>/dev/null | awk -v p="$$" '$3 == p && (/busybox wget/ || /curl -sS/ || /\.nb_bench_curl/) && !/awk/ {print $2}'); do kill -9 "$_wp" 2>/dev/null; done
     rm -f "$RUN_DIR"/wget.tmp.* "$RUN_DIR"/wbody.* "$RUN_DIR"/chk_*.* 2>/dev/null
     [ "$(cat "$TEST_PID" 2>/dev/null)" = "$$" ] && rm -f "$TEST_PID"
 }
@@ -199,6 +234,16 @@ check_url() {
     URL="$1"; _tag="$2"
     _need_32k=0
     case "$URL" in *__down?bytes=32768*) _need_32k=1 ;; esac
+    if [ "$BYPASS_MODE" = 1 ] && [ -x "$BENCH_CURL" ]; then
+        if [ "$_need_32k" = 1 ]; then
+            _sz=$("$BB" setuidgid "${BENCH_UID}:${BENCH_GID}" "$BENCH_CURL" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{size_download}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null || echo 0)
+            [ "${_sz:-0}" -ge 20480 ] && return 0
+            return 1
+        fi
+        _code=$("$BB" setuidgid "${BENCH_UID}:${BENCH_GID}" "$BENCH_CURL" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null)
+        case "$_code" in 200|204|301|302|303|307|308|400|403|404|405) return 0 ;; esac
+        return 1
+    fi
     if [ -n "$CURL_BIN" ]; then
         if [ "$_need_32k" = 1 ]; then
             _sz=$("$CURL_BIN" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{size_download}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null || echo 0)
@@ -231,12 +276,23 @@ check_url() {
     return 1
 }
 
-echo "=== Zapret2 Blockcheck v2.1 ($MODE: $TOTAL presets, $MAX_SCORE targets, ${TIMEOUT_SEC}s) ==="
+echo "=== Zapret2 Blockcheck v2.2 ($MODE: $TOTAL presets, $MAX_SCORE targets, ${TIMEOUT_SEC}s) ==="
 [ -n "$CUSTOM_DOMAINS" ] && echo "Custom domains:$CUSTOM_DOMAINS"
-if [ "$ORIG_ENGINE" != "none" ]; then
-    echo "Pausing Mihomo temporarily for accurate DPI testing..."
+if [ "$BYPASS_MODE" = 1 ]; then
+    if bypass_setup; then
+        echo "Mode: BYPASS (tunnel & main Zapret2 stay running, queue $BENCH_QNUM, uid $BENCH_UID)"
+    else
+        echo "[WARN] Bypass setup failed, falling back to pause mode"
+        bypass_teardown
+        BYPASS_MODE=0
+    fi
 fi
-sh "$ACT" bench-prep >/dev/null 2>&1 || true
+if [ "$BYPASS_MODE" = 0 ]; then
+    if [ "$ORIG_ENGINE" != "none" ]; then
+        echo "Pausing Mihomo temporarily for accurate DPI testing..."
+    fi
+    sh "$ACT" bench-prep >/dev/null 2>&1 || true
+fi
 
 IDX=0
 IFS='
@@ -247,10 +303,14 @@ for p in $PRESETS_LIST; do
     find_preset_file "$p" >/dev/null 2>&1 || continue
     IDX=$((IDX + 1))
 
-    sh "$ACT" preset-bench "$p" >/dev/null 2>&1
-    if ! pidof nfqws2 >/dev/null 2>&1; then
-        sh "$ACT" bench-prep >/dev/null 2>&1 || { echo "[$IDX/$TOTAL] [SKIP] $p (start failed)"; continue; }
-        sh "$ACT" preset-bench "$p" >/dev/null 2>&1 || { echo "[$IDX/$TOTAL] [SKIP] $p (start failed)"; continue; }
+    if [ "$BYPASS_MODE" = 1 ]; then
+        sh "$ACT" bench-z2 "$p" >/dev/null 2>&1 || { echo "[$IDX/$TOTAL] [SKIP] $p (bench start failed)"; continue; }
+    else
+        sh "$ACT" preset-bench "$p" >/dev/null 2>&1
+        if ! pidof nfqws2 >/dev/null 2>&1; then
+            sh "$ACT" bench-prep >/dev/null 2>&1 || { echo "[$IDX/$TOTAL] [SKIP] $p (start failed)"; continue; }
+            sh "$ACT" preset-bench "$p" >/dev/null 2>&1 || { echo "[$IDX/$TOTAL] [SKIP] $p (start failed)"; continue; }
+        fi
     fi
     sleep 0.2 2>/dev/null || sleep 1
 

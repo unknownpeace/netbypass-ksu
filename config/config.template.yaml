@@ -169,60 +169,70 @@ rule-providers:
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/private.mrs
     interval: 259200
+    proxy: "🌍 Мир"
   geoip-private:
     type: http
     behavior: ipcidr
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/private.mrs
     interval: 259200
+    proxy: "🌍 Мир"
   hagezi-pro:
     type: http
     behavior: domain
     format: mrs
     url: https://cdn.jsdelivr.net/gh/MiHomoer/MiHomo-Hagezi@release/HageziPro.mrs
     interval: 259200
+    proxy: "🌍 Мир"
   google:
     type: http
     behavior: domain
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/google.mrs
     interval: 259200
+    proxy: "🌍 Мир"
   telegram-domain:
     type: http
     behavior: domain
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/telegram.mrs
     interval: 259200
+    proxy: "🌍 Мир"
   telegram-ip:
     type: http
     behavior: ipcidr
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/telegram.mrs
     interval: 259200
+    proxy: "🌍 Мир"
   whatsapp:
     type: http
     behavior: domain
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/whatsapp.mrs
     interval: 259200
+    proxy: "🌍 Мир"
   russia-inside:
     type: http
     behavior: domain
     format: mrs
     url: https://github.com/itdoginfo/allow-domains/releases/latest/download/russia_inside_domain.mrs
     interval: 259200
+    proxy: "🌍 Мир"
   geosite-ru:
     type: http
     behavior: domain
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/category-ru.mrs
     interval: 259200
+    proxy: "🌍 Мир"
   geoip-for-ru:
     type: http
     behavior: ipcidr
     format: mrs
     url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/ru.mrs
     interval: 259200
+    proxy: "🌍 Мир"
 
   ru-app-list:
     type: http
@@ -230,24 +240,28 @@ rule-providers:
     format: yaml
     url: https://raw.githubusercontent.com/legiz-ru/mihomo-rule-sets/main/other/ru-app-list.yaml
     interval: 86400
+    proxy: "🌍 Мир"
   games-direct:
     type: http
     behavior: classical
     format: yaml
     url: https://raw.githubusercontent.com/legiz-ru/mihomo-rule-sets/main/other/games-direct.yaml
     interval: 86400
+    proxy: "🌍 Мир"
   re-filter-domain:
     type: http
     behavior: domain
     format: mrs
     url: https://raw.githubusercontent.com/legiz-ru/mihomo-rule-sets/main/re-filter/domain-rule.mrs
     interval: 86400
+    proxy: "🌍 Мир"
   re-filter-ip:
     type: http
     behavior: ipcidr
     format: mrs
     url: https://raw.githubusercontent.com/legiz-ru/mihomo-rule-sets/main/re-filter/ip-rule.mrs
     interval: 86400
+    proxy: "🌍 Мир"
 
 rules:
   - RULE-SET,geoip-private,DIRECT,no-resolve
