@@ -44,10 +44,12 @@ ip_rule_del_pref() {
 }
 
 ipt_drop_chain() {
-    _cmd="$1"; _parent="$2"; _chain="$3"
-    while $_cmd -D "$_parent" -j "$_chain" 2>/dev/null; do :; done
-    $_cmd -F "$_chain" 2>/dev/null
-    $_cmd -X "$_chain" 2>/dev/null
+    _cmd="$1"; _parent="$2"; _chain="$3"; _i=0
+    while [ "$_i" -lt 16 ] && $_cmd -D "$_parent" -j "$_chain" 2>/dev/null; do
+        _i=$((_i + 1))
+    done
+    $_cmd -F "$_chain" 2>/dev/null || true
+    $_cmd -X "$_chain" 2>/dev/null || true
 }
 
 probe_mangle_rule() {
@@ -437,27 +439,23 @@ ipt_apply_one() {
     $T -C PREROUTING -j "$IPT_PRE" 2>/dev/null || $T -I PREROUTING -j "$IPT_PRE" || return 1
 
     ipt_bypass_rules "$T" "$IPT_POST" -o -d "$FAM" || return 1
-    _old_ifs="$IFS"
-    IFS=","
-    for p in $TCP_PORTS; do
+    _tcp_ports=$(printf '%s' "$TCP_PORTS" | tr ',' ' ')
+    _udp_ports=$(printf '%s' "$UDP_PORTS" | tr ',' ' ')
+    for p in $_tcp_ports; do
         [ -n "$p" ] && { $T -A "$IPT_POST" -p tcp --dport "$(ipt_port "$p")" $CB_OUT \
-            -j NFQUEUE --queue-num "$QNUM" --queue-bypass || { IFS="$_old_ifs"; return 1; }; }
+            -j NFQUEUE --queue-num "$QNUM" --queue-bypass || return 1; }
     done
-    for p in $UDP_PORTS; do
+    for p in $_udp_ports; do
         [ "$Z2_QUIC_BLOCK" = 1 ] && [ "$p" = "443" ] && continue
         [ -n "$p" ] && { $T -A "$IPT_POST" -p udp --dport "$(ipt_port "$p")" $CB_OUT \
-            -j NFQUEUE --queue-num "$QNUM" --queue-bypass || { IFS="$_old_ifs"; return 1; }; }
+            -j NFQUEUE --queue-num "$QNUM" --queue-bypass || return 1; }
     done
-
-    IFS="$_old_ifs"
 
     ipt_bypass_rules "$T" "$IPT_PRE" -i -s "$FAM" || return 1
-    IFS=","
-    for p in $TCP_PORTS; do
+    for p in $_tcp_ports; do
         [ -n "$p" ] && { $T -A "$IPT_PRE" -p tcp --sport "$(ipt_port "$p")" $CB_IN \
-            -j NFQUEUE --queue-num "$QNUM" --queue-bypass || { IFS="$_old_ifs"; return 1; }; }
+            -j NFQUEUE --queue-num "$QNUM" --queue-bypass || return 1; }
     done
-    IFS="$_old_ifs"
     return 0
 }
 

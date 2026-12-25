@@ -794,7 +794,7 @@ case "$1" in
             _v="${_line#*=}"
             case "$_k" in
                 SUB_UA)
-                    case "$_v" in default|v2rayng|mihomo|clash-verge|hiddify) conf_set SUB_UA "$_v" 1; SUB_UA="$_v" ;; esac
+                    case "$_v" in default|v2rayng|happ|clashmeta|flclash|mihomo|clash-verge|hiddify) conf_set SUB_UA "$_v" 1; SUB_UA="$_v" ;; esac
                     ;;
                 SUB_URL)
                     if [ -n "$_v" ]; then
