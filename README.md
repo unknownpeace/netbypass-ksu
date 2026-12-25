@@ -1,41 +1,78 @@
 # NetBypass KSU
 
-Модульный сетевой менеджер и инструмент обхода DPI для устройств Android с **KernelSU / APatch**:
+[![Release](https://img.shields.io/github/v/release/unknownpeace/netbypass-ksu?style=flat-square&label=release)](https://github.com/unknownpeace/netbypass-ksu/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/unknownpeace/netbypass-ksu/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/unknownpeace/netbypass-ksu/actions/workflows/ci.yml)
+[![Platform](https://img.shields.io/badge/platform-Android%20%7C%20KernelSU-3ddc84?style=flat-square)](https://github.com/tiann/KernelSU)
 
-- **Гибридная маршрутизация (`Mihomo TUN` + `nfqws2`)** — раздельное направление трафика (split-tunneling) по доменам, IP, гео-базам и приложениям на базе `Mihomo` с одновременной оптимизацией `DIRECT`-соединений через `nfqws2` (`NFQUEUE 200`) и шифрованным DNS (`DoH` / `DoT` на `127.0.0.1:10553`). Работает без иконки VPN-ключа в шторке.
-- **Чистый режим групп + единый редактор правил** — из коробки только `🌍 Мир`, `⚡ Auto-Best` и `🛡 Фильтр` (блокировка рекламы `hagezi-pro`). Любые свои группы (`select` / `url-test` / `fallback` с regex-фильтром нод) создаются прямо в WebUI и мгновенно применяются через **hot-reload**.
-- **Локальный SOCKS5-мост (`dialer-proxy`)** — поддержка внешнего локального прокси (`qWDTT`, `ByeDPI`, `v2rayNG` и др.) с проверкой доступности (`Проверить`), автоматическим исключением приложения-моста из `MetaTun` (`exclude-package`) и предупреждением об автоматическом скрытии QUIC/UDP-нод (`hysteria2`, `tuic`, `wireguard`).
-- **Умный роутинг и Zashboard** — встроенная панель `Zashboard` (`http://127.0.0.1:9090/ui`), подписки Clash/URI с выбором `User-Agent` (`Mihomo`, `v2rayNG`, `Happ`, `ClashMeta`, `FlClash`), адаптация `REALITY` (`chrome` + `support-x25519mlkem768`) и импорт Xray JSON.
+A modular policy-based network routing, encrypted DNS, and packet-processing manager for rooted Android devices running **KernelSU** or **APatch**.
 
-## Основные возможности
+It wraps upstream open-source networking components — [`Mihomo`](https://github.com/MetaCubeX/mihomo) (TUN router), [`nfqws2`](https://github.com/bol-van/zapret2) (`NFQUEUE` packet processor), and [`Zashboard`](https://github.com/Zephyruso/zashboard) (web dashboard) — behind a single lightweight WebUI with hot-reload configuration and zero background app overhead.
 
-- **WebUI (Tactical Aurora OLED)**:
-  - **Обзор**: центральный `Power Orb` с орбитой, живой статус `Mihomo` / `Zapret2` / `TUN` / ОЗУ, переключатели `Watchdog`, `Auto-Net` и автозапуска, кнопка обновления статуса в шапке.
-  - **Сеть** (5 подвкладок):
-    - **Узлы** — подписка, выбор `User-Agent`, свои узлы и импорт Xray JSON.
-    - **Правила** — единый конструктор: чипы групп + модалка **`+ Группа`**, а внутри выбранной группы три вкладки: **Теги `.mrs`** (поиск по каталогу MetaCubeX + мульти-выбор), **Приложения** (мульти-выбор с авто-переключением `find-process-mode: off ↔ strict`) и **Домены / IP** (батч-ввод `DOMAIN-SUFFIX` и `IP-CIDR`).
-    - **DPI** — профили Zapret2 для Wi-Fi и LTE, голосовые UDP-порты, блокировка QUIC, редактор своих стратегий и **бенчмарк в режиме `BYPASS`**.
-    - **Мост** — внешний SOCKS5, выбор приложения-донора и кнопка **`Проверить`**.
-    - **Приложения** — фильтр `MetaTun` (`Все` / `В обход` / `Только эти`), включая Work Profile (`User 10`).
-  - **Система**: телеметрия процессов, полная диагностика, просмотр логов, обновления модуля и **резервная копия v2** (`/sdcard/Download/netbypass_backup.json` — сохраняет подписку, UA, ноды, свои группы, `.mrs`-правила, правила приложений, домены/IP, профили DPI, Мост и фильтр приложений).
-- **Мгновенный `hot-reload`**: все изменения групп, правил, приложений, подписки и фильтра применяются через Mihomo API (`PUT /configs?force=true` с `--skip-render`) без перезапуска `mihomo` и `nfqws2`.
-- **Подбор стратегий DPI без обрыва туннеля (`test_strategies.sh`, `BYPASS` mode)**: запускает отдельный временный `nfqws2` на `NFQUEUE 201` и гоняет тестовый `curl` от `uid 9998:3003` (`ip rule pref 8989`) в обход `MetaTun`, не останавливая основной туннель. При нажатии «Стоп» всё корректно очищается и выводится Топ-3 из проверенных.
-- **Событийный авто-профиль Wi-Fi ↔ LTE (`watchdog.sh` + `ip monitor`)**: автоматическая смена пресета и синхронизация `ip rule` (`5000`).
-- **Оптимизация памяти и автономности**: лимиты Go-рантайма (`GOGC`, `GOMEMLIMIT`), `xt_connbytes` для `NFQUEUE`, защита от утечек IPv6 (`MH_BLOCK6`), `proxy: "🌍 Мир"` для всех `rule-providers` и `escape_cgroup`.
-- **Двухуровневые обновления**: обновление ядер/правил из WebUI (`update.sh`) и OTA-обновление модуля через KernelSU Manager (`updateJson`).
+> **Disclaimer:** This project is intended strictly for technical networking, research, diagnostics, and personal traffic management on devices you own. It ships with no credentials, subscriptions, or preconfigured regional target lists. You are solely responsible for complying with local laws and network policies.
 
-## Локальный SOCKS5-мост
+---
 
-1. Запустите внешнее прокси-приложение в режиме локального SOCKS5 (без собственного VPN-туннеля, например на `127.0.0.1:1080`).
-2. Во вкладке **Сеть → Мост** укажите адрес, логин/пароль (если нужны) и выберите приложение-донор.
-3. Нажмите **Проверить**, чтобы убедиться, что порт отвечает, затем **Применить мост**.
+## Key Features
 
-## Требования
+### Routing & DNS
+- **Hybrid Split-Tunneling (`Mihomo TUN` + `nfqws2`)** — Routes selected traffic by domain, IP/CIDR, geo-database (`.mrs`), or package name via `Mihomo` while optionally applying `nfqws2` (`NFQUEUE 200`) to `DIRECT` connections. Operates at the kernel level with no system VPN icon in the status bar.
+- **Custom Proxy & Direct DoH/DNS** — Separate encrypted DNS (`DoH` / `DoT`) settings for proxied and direct traffic (`127.0.0.1:10553`), built-in 2026 presets, strict input validation, and automatic rollback if validation fails.
+- **Minimal Default Rule Set** — Ships with only essential defaults (`geoip-private`, `geosite-private`, `hagezi-pro` ad-blocking provider, and `MATCH` fallback). No built-in regional bypass lists; all custom routing rules are user-defined.
+- **Local SOCKS5 Upstream Bridge (`dialer-proxy`)** — Routes outbound traffic through an external local SOCKS5 listener (e.g., `127.0.0.1:1080`) with a live connectivity check, automatic `exclude-package` handling to prevent routing loops, and clear warnings for UDP-based transports (`hysteria2`, `tuic`, `wireguard`).
+- **Tethering & Hotspot Support** — Automatically tracks active Wi-Fi hotspot (`ap0`) and USB tethering (`rndis0`) interfaces by IPv4 address, applies `ip rule` / `iptables` forwarding and DNS redirection, displays live connected clients, and tears rules down cleanly when sharing stops.
+- **IPv6 & DNS Leak Protection** — `MH_BLOCK6`, `MH_LOCAL_DNS`, `MH_DNS_GUARD`, and strict `0700`/`0600` config permissions.
 
-- Android с **KernelSU** (или совместимым root-менеджером) и поддержкой `xt_NFQUEUE` в ядре.
-- В системных настройках Android **Частный DNS** должен быть отключён (`Выкл`).
+### WebUI (Tactical Aurora OLED)
+- **Overview** — Central status orb showing live `Mihomo`, `nfqws2`, `TUN`, and RSS memory metrics; toggles for `Watchdog`, `Auto-Net`, and boot autostart; quick refresh button.
+- **Network**
+  - **Nodes** — Subscription URL with selectable `User-Agent` (`Mihomo`, `v2rayNG`, `Happ`, `ClashMeta`, `FlClash`), custom node URIs, and Xray JSON import.
+  - **Rules** — Unified rule editor with custom policy groups (`select` / `url-test` / `fallback` + regex node filter), in-place **edit group** modal, and a **single Save button** spanning three tabs:
+    - **`.mrs` Tags** — Searchable MetaCubeX catalog with multi-select.
+    - **Apps** — Multi-select per-app routing (`find-process-mode: off ↔ strict` toggled automatically).
+    - **Domains / IP** — Batch editor for `DOMAIN-SUFFIX` and `IP-CIDR` entries.
+  - **Packet Profiles** — Separate `Wi-Fi` and `Mobile` `nfqws2` profiles, voice UDP port ranges, optional QUIC rejection, custom strategy editor, **favorites (`★`)** pinned to the top of selectors, **custom display aliases (`✎`)**, and an **isolated strategy benchmark (`BYPASS` mode)**.
+  - **Bridge** — Local SOCKS5 endpoint, credentials, donor app selector, and **Test** button.
+  - **Apps** — `MetaTun` inclusion/exclusion filter (`All` / `Exclude` / `Only`), including Work Profile (`User 10`).
+- **System** — Process telemetry, live tethering clients card, full diagnostics dump, log viewer (with separate `mihomo_check.log`, update/test logs, and log clearing), component updater, and **Backup v2** export/import.
 
-## Сборка и CI
+### Reliability & Performance
+- **Hot-Reload Configuration** — Applies group, rule, app, DNS, subscription, and filter changes through the Mihomo REST API (`PUT /configs?force=true` with `--skip-render`) in ~1.5–2.5 s end-to-end without restarting `mihomo` or `nfqws2`.
+- **Isolated Strategy Benchmark (`scripts/test_strategies.sh`)** — Runs a temporary `nfqws2` instance on `NFQUEUE 201` with test traffic marked under `uid 9998:3003` (`ip rule pref 8989`, skipping `ZAPRET2_POST` queue `200`) so benchmarking never disrupts the active tunnel or main `nfqws2`. Stopping mid-run cleans up rules and reports the top 3 tested profiles.
+- **Event-Driven Network Switching (`scripts/watchdog.sh`)** — Uses `ip monitor` to automatically switch Wi-Fi / Mobile profiles and keep `ip rule` (`pref 5000`) synchronized across connectivity changes.
+- **Low Memory Footprint** — Configured Go runtime limits (`GOGC`, `GOMEMLIMIT`), `xt_connbytes` scoping for `NFQUEUE`, `escape_cgroup` isolation, and `proxy` routing on HTTP `rule-providers`.
+- **Complete Backup v2** — Exports and restores `/sdcard/Download/netbypass_backup.json` including subscription settings, custom nodes, groups, `.mrs` rules, app rules, domain/IP rules, **proxy & direct DoH/DNS**, **favorite profiles**, **profile aliases**, custom strategies, bridge config, and app filter.
+- **Two-Tier Updates** — In-place component/preset updates from the WebUI (`update.sh`, downloading presets before stopping services) and OTA module releases via KernelSU Manager (`updateJson`).
 
-- `.github/workflows/ci.yml` — проверка синтаксиса `.sh` (`sh -n`), LF-переносов, JS в WebUI (`node --check`) и валидация `config.template.yaml` через `mihomo -t`.
-- `.github/workflows/release.yml` — автоматическая сборка `netbypass_ksu.zip`, `netbypass_scripts.tar.gz` и `update.json` (подтягивает актуальные `mihomo`, `zashboard`, `nfqws2`, `curl` и пресеты).
+---
+
+## Requirements
+
+- Rooted Android device running **KernelSU** (or **APatch** / compatible manager).
+- Kernel support for `xt_NFQUEUE` (required for `nfqws2` packet profiles).
+- Android system **Private DNS** set to **Off** so DNS traffic resolves through `127.0.0.1:10553`.
+
+---
+
+## Local SOCKS5 Bridge
+
+1. Start an external local proxy app in SOCKS5 listener mode (without its own VPN interface, e.g., `127.0.0.1:1080`).
+2. Open **Network → Bridge** in the WebUI, enter the address (and optional username/password), and select the donor package name.
+3. Tap **Test** to verify the listener responds, then **Apply**.
+
+---
+
+## Repository Structure
+
+- `action.sh` — Central CLI controller invoked by the WebUI, `service.sh`, and `watchdog.sh`.
+- `scripts/` — Core modules (`mihomo.sh`, `firewall.sh`, `watchdog.sh`, `test_strategies.sh`, `common.sh`, etc.).
+- `config/` — `config.template.yaml`, `zapret2.conf`, and `test_domains.conf`.
+- `webroot/` — Self-contained WebUI (`index.html`, `app.js`, `styles.css`).
+- `update.sh` — Component and preset updater.
+- [AGENTS.md](AGENTS.md) — Architecture notes, invariants, and Android 16 details for contributors and coding agents.
+
+---
+
+## CI & Releases
+
+- `.github/workflows/ci.yml` — Validates shell scripts (`sh -n`, LF endings), checks WebUI JS syntax (`node --check`), and validates `config/config.template.yaml` with `mihomo -t`.
+- `.github/workflows/release.yml` — Packages `netbypass_ksu.zip`, `netbypass_scripts.tar.gz`, and `update.json` using the latest upstream `mihomo`, `zashboard`, `nfqws2`, `static-curl`, and preset releases.
