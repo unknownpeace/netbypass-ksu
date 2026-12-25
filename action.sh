@@ -186,14 +186,14 @@ net_probe_block() {
         fi
     }
 
-    _ru_code=$(_p_run --dns-servers 77.88.8.8 -sS -o /dev/null -w "%{http_code}" --connect-timeout 3 --max-time 4 "https://ya.ru/" 2>/dev/null || true)
+    _ru_code=$(_p_run --resolve ya.ru:443:77.88.55.242 -sS -o /dev/null -w "%{http_code}" --connect-timeout 3 --max-time 4 "https://ya.ru/" 2>/dev/null || true)
     [ -n "$_ru_code" ] || _ru_code="000"
     _ru_ok=0
     case "$_ru_code" in 200|204|301|302) _ru_ok=1 ;; esac
     if [ "$_ru_ok" -eq 0 ]; then
-        _vk_code=$(_p_run --dns-servers 77.88.8.8 -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 3 "https://vk.com/" 2>/dev/null || true)
-        [ -n "$_vk_code" ] || _vk_code="000"
-        case "$_vk_code" in 200|204|301|302) _ru_ok=1; _ru_code="${_ru_code}/VK:${_vk_code}" ;; esac
+        _ru2_code=$(_p_run --resolve ya.ru:443:5.255.255.242 -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 3 "https://ya.ru/" 2>/dev/null || true)
+        [ -n "$_ru2_code" ] || _ru2_code="000"
+        case "$_ru2_code" in 200|204|301|302) _ru_ok=1; _ru_code="$_ru2_code" ;; esac
     fi
 
     _cf_res=$(_p_run --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code} %{size_download} %{time_total}" --connect-timeout 3 --max-time 5 "https://speed.cloudflare.com/__down?bytes=40960" 2>/dev/null || true)

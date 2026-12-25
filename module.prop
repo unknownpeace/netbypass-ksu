@@ -1,6 +1,6 @@
 id=netbypass_ksu
 name=NetBypass KSU
-version=v2.53
-versionCode=73
+version=v2.54
+versionCode=74
 author=neko
 description=Модульный менеджер сетевой маршрутизации для KernelSU: Mihomo TUN + Zapret2, локальный SOCKS5-мост, авто-профили Wi-Fi/LTE, DoH DNS и WebUI.

@@ -214,6 +214,7 @@ function toggleFavPreset(name) {
     fillSelect("mobPreset", state.presets, $("mobPreset") ? $("mobPreset").value : state.mobPreset);
   }
   if (Array.isArray(state.customPresets)) renderCustomPresets(state.customPresets);
+  renderFavPresets(state.presets || [], state.preset || "");
   if (lastTestLogText) renderTop3(lastTestLogText, state.preset || "");
 }
 
@@ -250,6 +251,7 @@ function promptPresetAlias(name) {
     fillSelect("mobPreset", state.presets, $("mobPreset") ? $("mobPreset").value : state.mobPreset);
   }
   if (Array.isArray(state.customPresets)) renderCustomPresets(state.customPresets);
+  renderFavPresets(state.presets || [], state.preset || "");
   if (lastTestLogText) renderTop3(lastTestLogText, state.preset || "");
 }
 
@@ -297,21 +299,21 @@ async function refresh() {
   let prePart = "";
   let customPart = "";
   let testLog = "";
-  const [preAndCustom = "", tl = ""] = afterPre.split("\n===TESTLOG===\n");
+  const [preAndCustom = "", tl = ""] = afterPre.split(/\n===TESTLOG===(?:\n|$)/);
   testLog = (tl || "").trim();
-  if (afterPre.startsWith("===TESTLOG===\n")) {
-    testLog = afterPre.slice("===TESTLOG===\n".length).trim();
-  } else if (preAndCustom.includes("\n===CUSTOM_PRESETS===\n")) {
-    const [p1 = "", p2 = ""] = preAndCustom.split("\n===CUSTOM_PRESETS===\n");
+  if (/^===TESTLOG===(?:\n|$)/.test(afterPre)) {
+    testLog = afterPre.replace(/^===TESTLOG===(?:\n|$)/, "").trim();
+  } else if (/\n===CUSTOM_PRESETS===(?:\n|$)/.test(preAndCustom)) {
+    const [p1 = "", p2 = ""] = preAndCustom.split(/\n===CUSTOM_PRESETS===(?:\n|$)/);
     prePart = p1;
     customPart = p2;
-  } else if (preAndCustom.startsWith("===CUSTOM_PRESETS===\n")) {
-    customPart = preAndCustom.slice("===CUSTOM_PRESETS===\n".length);
+  } else if (/^===CUSTOM_PRESETS===(?:\n|$)/.test(preAndCustom)) {
+    customPart = preAndCustom.replace(/^===CUSTOM_PRESETS===(?:\n|$)/, "");
   } else {
     prePart = preAndCustom;
   }
-  const presets = prePart.split("\n").map((s) => s.trim()).filter(Boolean).sort();
-  const customPresets = customPart.split("\n").map((s) => s.trim()).filter(Boolean).sort();
+  const presets = prePart.split("\n").map((s) => s.trim()).filter((s) => s && !/^===.*===$/.test(s)).sort();
+  const customPresets = customPart.split("\n").map((s) => s.trim()).filter((s) => s && !/^===.*===$/.test(s)).sort();
 
   const st = kv.STATUS || "";
   const netM = st.match(/Net:\s*([^|]+)/);
@@ -477,6 +479,7 @@ async function refresh() {
   fillSelect("mobPreset", presets, state.mobPreset);
   state.customPresets = customPresets;
   renderCustomPresets(customPresets);
+  renderFavPresets(presets, state.preset || "");
 
   if (kv.TEST_STATE === "RUNNING") {
     renderTop3(testLog, state.preset);
@@ -1033,6 +1036,85 @@ function renderTop3(logText, activePreset = "") {
   wrap.hidden = false;
 }
 
+
+function renderFavPresets(allPresets, activePreset = "") {
+  const wrap = $("favPresetsWrap");
+  if (!wrap) return;
+  const favs = Array.from(getFavPresets());
+  wrap.textContent = "";
+  if (!favs.length) {
+    wrap.hidden = true;
+    return;
+  }
+  const available = new Set(Array.isArray(allPresets) ? allPresets : []);
+  const hdr = document.createElement("div");
+  hdr.className = "field-lbl";
+  hdr.textContent = `★ Избранные стратегии (${favs.length})`;
+  wrap.appendChild(hdr);
+
+  favs.forEach((name) => {
+    const exists = !available.size || available.has(name);
+    const disp = displayPresetName(name);
+    const isActive = exists && name === activePreset;
+
+    const item = document.createElement("div");
+    item.className = "cp-item";
+
+    const meta = document.createElement("div");
+    meta.className = "fav-item-meta";
+    const nm = document.createElement("span");
+    nm.className = "cp-name";
+    nm.textContent = disp;
+    meta.appendChild(nm);
+
+    if (!exists) {
+      const sub = document.createElement("span");
+      sub.className = "fav-item-sub";
+      sub.textContent = "нет файла";
+      meta.appendChild(sub);
+    } else if (disp !== name) {
+      const sub = document.createElement("span");
+      sub.className = "fav-item-sub";
+      sub.textContent = name;
+      meta.appendChild(sub);
+    }
+
+    const btns = document.createElement("div");
+    btns.className = "row-gap";
+
+    if (exists) {
+      const applyBtn = document.createElement("button");
+      applyBtn.type = "button";
+      applyBtn.className = "btn btn-xs " + (isActive ? "btn-ok" : "btn-primary");
+      applyBtn.setAttribute("data-mutating", "1");
+      applyBtn.textContent = isActive ? "Активен" : "Применить";
+      applyBtn.disabled = state.busy || isActive;
+      applyBtn.onclick = () => runAct(`preset '${escSh(name)}'`, 45000, applyBtn, "restarting");
+      btns.appendChild(applyBtn);
+
+      const ren = document.createElement("button");
+      ren.type = "button";
+      ren.className = "btn btn-xs btn-ghost";
+      ren.textContent = "✎";
+      ren.title = "Переименовать (алиас)";
+      ren.onclick = () => promptPresetAlias(name);
+      btns.appendChild(ren);
+    }
+
+    const unfav = document.createElement("button");
+    unfav.type = "button";
+    unfav.className = "btn btn-xs btn-ghost fav-btn is-fav";
+    unfav.textContent = "★";
+    unfav.title = "Убрать из избранного";
+    unfav.onclick = () => toggleFavPreset(name);
+    btns.appendChild(unfav);
+
+    item.appendChild(meta);
+    item.appendChild(btns);
+    wrap.appendChild(item);
+  });
+  wrap.hidden = false;
+}
 
 function renderCustomPresets(customPresets) {
   const wrap = $("customPresetsWrap");

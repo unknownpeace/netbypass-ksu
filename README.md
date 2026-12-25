@@ -32,7 +32,7 @@ It wraps upstream open-source networking components — [`Mihomo`](https://githu
     - **`.mrs` Tags** — Searchable MetaCubeX catalog with multi-select.
     - **Apps** — Multi-select per-app routing (`find-process-mode: off ↔ strict` toggled automatically).
     - **Domains / IP** — Batch editor for `DOMAIN-SUFFIX` and `IP-CIDR` entries.
-  - **Packet Profiles** — Separate `Wi-Fi` and `Mobile` `nfqws2` profiles, voice UDP port ranges, optional QUIC rejection, custom strategy editor, **favorites (`★`)** pinned to the top of selectors, **custom display aliases (`✎`)**, and an **isolated strategy benchmark (`BYPASS` mode)**.
+  - **Packet Profiles** — Separate `Wi-Fi` and `Mobile` `nfqws2` profiles, voice UDP port ranges, optional QUIC rejection, custom strategy editor, dedicated **Favorites (`★`)** list with 1-tap **Apply** / **custom display aliases (`✎`)** / unstar, and an **isolated strategy benchmark (`BYPASS` mode)**.
   - **Bridge** — Local SOCKS5 endpoint, credentials, donor app selector, and **Test** button.
   - **Apps** — `MetaTun` inclusion/exclusion filter (`All` / `Exclude` / `Only`), including Work Profile (`User 10`).
 - **System** — Process telemetry, live tethering clients card, full diagnostics dump, log viewer (with separate `mihomo_check.log`, update/test logs, and log clearing), component updater, and **Backup v2** export/import.

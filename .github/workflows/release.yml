@@ -69,6 +69,8 @@ jobs:
           mkdir -p /tmp/p && tar -xzf /tmp/presets.tar.gz -C /tmp/p
           P_ROOT=$(dirname "$(find /tmp/p -type d -name presets | head -n1)")
           cp -r "$P_ROOT"/{presets,lua,lists,bin} build/zapret2/
+          Z2_LUA=$(find /tmp/z2 -maxdepth 3 -type d -name lua | head -n1)
+          [ -d "$Z2_LUA" ] && cp -rf "$Z2_LUA"/. build/zapret2/lua/
 
           cd build && zip -r ../netbypass_ksu.zip .
           cd ..
