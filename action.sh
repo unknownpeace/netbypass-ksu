@@ -264,6 +264,12 @@ case "$1" in
         check_from_wd "$@"
         /system/bin/sh "$FW" tether-ensure
         ;;
+    tether-stop)
+        shift
+        acquire_lock || exit 1
+        check_from_wd "$@"
+        /system/bin/sh "$FW" tether-stop
+        ;;
     bench-prep)
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         bench_prep
@@ -617,6 +623,13 @@ case "$1" in
             echo "Device: $(getprop ro.product.manufacturer) $(getprop ro.product.model) | Android $(getprop ro.build.version.release) | $(uname -r) ($(uname -m))"
             echo "Status: $(print_status)"
             echo "DNS_PORT: $DNS_PORT | Sub saved: $([ -s "$SUB_FILE" ] && echo YES || echo NO)"
+            _dcg=0; _dcr=0; _dar=0; _ddr=0
+            [ -s "${CUSTOM_GROUPS_FILE:-$RUN_DIR/custom_groups.conf}" ] && _dcg=$(grep -c '|' "${CUSTOM_GROUPS_FILE:-$RUN_DIR/custom_groups.conf}" 2>/dev/null || echo 0)
+            [ -s "${CUSTOM_RULES_FILE:-$RUN_DIR/custom_rules.conf}" ] && _dcr=$(grep -c '|' "${CUSTOM_RULES_FILE:-$RUN_DIR/custom_rules.conf}" 2>/dev/null || echo 0)
+            [ -s "${APP_RULES_FILE:-$RUN_DIR/app_rules.conf}" ] && _dar=$(grep -c '|' "${APP_RULES_FILE:-$RUN_DIR/app_rules.conf}" 2>/dev/null || echo 0)
+            [ -s "${DOMAIN_RULES_FILE:-$RUN_DIR/domain_rules.conf}" ] && _ddr=$(grep -c '|' "${DOMAIN_RULES_FILE:-$RUN_DIR/domain_rules.conf}" 2>/dev/null || echo 0)
+            _dfpm=$(awk '/^find-process-mode:/{print $2; exit}' "$RUNTIME_CFG" 2>/dev/null || echo "?")
+            echo "Custom: groups=$_dcg rules=$_dcr apps=$_dar domains=$_ddr | find-process=$_dfpm"
             _mp=$(cat "$MH_PID" 2>/dev/null || pidof mihomo || true)
             _zp=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2 || true)
             [ -n "$_mp" ] && echo "Mihomo RSS: $(proc_rss_kb "$_mp") kB"
@@ -625,10 +638,13 @@ case "$1" in
             echo "--- ip rule (5000) ---"
             ip rule show 2>/dev/null | grep -E "^(5000|5050|5100|899[012]|9003|9010|20900):" || true
             ip -6 rule show 2>/dev/null | grep -E "^(5000|5050|5100|899[012]|9003|9010|20900):" || true
+            echo "--- Tether (MH_TETHER & clients) ---"
+            /system/bin/sh "$MODDIR/action.sh" tether-info 2>/dev/null || true
+            iptables -w 2 -L MH_TETHER -n -v 2>/dev/null | awk 'NR<=2 || $1!="0"' || true
             echo "--- mangle ZAPRET2_POST ---"
             iptables -w 2 -t mangle -L ZAPRET2_POST -v -n 2>/dev/null || true
             echo "--- nat MH_TETHER_DNS ---"
-            iptables -w 2 -t nat -S MH_TETHER_DNS 2>/dev/null || true
+            iptables -w 2 -t nat -L MH_TETHER_DNS -n -v 2>/dev/null | awk 'NR<=2 || $1!="0"' || true
             echo "--- mihomo.log (last 15) ---"
             tail -n 15 "$MH_LOG" 2>/dev/null | sed -E 's|(https?://[^/[:space:]]+/)[^[:space:]]+|\1[REDACTED]|g' || true
             echo "--- zapret2.log (last 15) ---"

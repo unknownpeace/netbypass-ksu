@@ -136,7 +136,11 @@ wifi_active() {
 
 has_tether_iface() {
     for _ti in /sys/class/net/ap* /sys/class/net/swlan* /sys/class/net/softap* /sys/class/net/rndis* /sys/class/net/ncm* /sys/class/net/usb* /sys/class/net/wlan1 /sys/class/net/wlan2 /sys/class/net/bt-pan; do
-        [ -d "$_ti" ] && return 0
+        [ -d "$_ti" ] || continue
+        _tn="${_ti##*/}"
+        if ip -4 -o addr show dev "$_tn" 2>/dev/null | grep -q 'inet '; then
+            return 0
+        fi
     done
     return 1
 }

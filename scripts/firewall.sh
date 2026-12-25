@@ -569,7 +569,7 @@ case "$1" in
         fwmark_sync
         ;;
     *)
-        echo "Usage: $0 {start|stop|tether-start|tether-stop|tether-ensure|fwmark-sync}"
+        echo "Usage: $0 {start|stop|tether-start|tether-stop|tether-ensure|z2-stop|quic-sync|fwmark-sync}"
         exit 1
         ;;
 esac
