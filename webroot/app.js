@@ -619,9 +619,18 @@ function renderDiagSummary(text) {
     const raw = probeLine.replace(/^NET_PROBE:\s*/, "");
     const parts = raw.split("|").map((s) => s.trim());
     const code = parts[0] || "";
-    const msg = parts.slice(1).join(" • ");
-    const cls = code === "OK" ? "ok" : (code === "OFFLINE" ? "err" : "warn");
-    box.appendChild(mkItem(cls, `Зонд ТСПУ / Белых списков (${code || "—"})`, msg));
+    const isRaw = parts.some((p) => p === "MODE=ISP_RAW");
+    const msg = parts.slice(1).filter((p) => !/^MODE=/.test(p)).join(" • ");
+    const titles = {
+      OK: "ГОРИЗОНТ ЧИСТ",
+      TSPU_16KB: "РЕЖЕТ 16 КБ",
+      WHITELIST: "ПОЖИЛИ И ХВАТИТ",
+      OFFLINE: "ТИШИНА В ЭФИРЕ",
+      PARTIAL: "НЕСТАНДАРТНЫЙ ОТВЕТ",
+    };
+    const cls = code === "OK" ? "ok" : ((code === "OFFLINE" || code === "WHITELIST") ? "err" : "warn");
+    const modeTag = isRaw ? " (провайдер напрямую)" : "";
+    box.appendChild(mkItem(cls, `${titles[code] || `Зонд ТСПУ (${code || "—"})`}${modeTag}`, msg));
   }
   const dnsLine = lines.find((l) => /^NET_DNS:\s*/.test(l));
   if (dnsLine) {
@@ -1760,8 +1769,23 @@ function bindEvents() {
     $("quicBlockCard").addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleQuicBlock(); } });
   }
 
-  $("boot_none").addEventListener("click", (e) => runAct("boot none", 20000, e.currentTarget));
-  $("boot_auto").addEventListener("click", (e) => runAct("boot auto", 20000, e.currentTarget));
+  $("boot_none").addEventListener("click", (e) => { e.stopPropagation(); runAct("boot none", 20000, e.currentTarget); });
+  $("boot_auto").addEventListener("click", (e) => { e.stopPropagation(); runAct("boot auto", 20000, e.currentTarget); });
+  const bootTile = $("bootTile");
+  if (bootTile) {
+    bootTile.addEventListener("click", (e) => {
+      if (e.target.closest(".qt-boot-btn")) return;
+      const next = state.boot === "none" ? "auto" : "none";
+      runAct(`boot ${next}`, 20000, next === "auto" ? $("boot_auto") : $("boot_none"));
+    });
+    bootTile.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        const next = state.boot === "none" ? "auto" : "none";
+        runAct(`boot ${next}`, 20000, next === "auto" ? $("boot_auto") : $("boot_none"));
+      }
+    });
+  }
 
   $("updCheckBtn").addEventListener("click", (e) => startBgUpdate("--check", e.currentTarget));
   $("updModBtn").addEventListener("click", (e) => startBgUpdate("--module", e.currentTarget));

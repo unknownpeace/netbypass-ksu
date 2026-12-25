@@ -147,24 +147,72 @@ net_probe_block() {
     resolve_preset
     _cb=$(find_curl || true)
     [ -n "$_cb" ] && [ -x "$_cb" ] || { echo "NET_PROBE: NO_CURL | curl не найден"; return 0; }
-    _ru_code=$("$_cb" --dns-servers 77.88.8.8 -sS -o /dev/null -w "%{http_code}" --connect-timeout 3 --max-time 4 "https://ya.ru/" 2>/dev/null || true)
+    _p_bb=$(find_busybox || true)
+    _p_uid=9996
+    _p_gid=3003
+    _p_pref=8988
+    _p_curl="/data/local/tmp/.nb_probe_curl.$$"
+    _p_mode="CURRENT"
+    _p_cmd_prefix=""
+    _p_bin="$_cb"
+
+    probe_cleanup() {
+        if [ "$_p_mode" = "ISP_RAW" ]; then
+            iptables -w 5 -t mangle -D ZAPRET2_POST -m owner --uid-owner "$_p_uid" -j RETURN 2>/dev/null || true
+            ip rule del pref "$_p_pref" uidrange "${_p_uid}-${_p_uid}" goto 9010 2>/dev/null || true
+            rm -f "$_p_curl"
+        fi
+    }
+
+    if [ -n "$_p_bb" ] && "$_p_bb" setuidgid "${_p_uid}:${_p_gid}" true 2>/dev/null; then
+        if cp "$_cb" "$_p_curl" 2>/dev/null && chmod 0755 "$_p_curl" 2>/dev/null; then
+            ip rule del pref "$_p_pref" uidrange "${_p_uid}-${_p_uid}" goto 9010 2>/dev/null || true
+            iptables -w 5 -t mangle -D ZAPRET2_POST -m owner --uid-owner "$_p_uid" -j RETURN 2>/dev/null || true
+            if ip rule add pref "$_p_pref" uidrange "${_p_uid}-${_p_uid}" goto 9010 2>/dev/null; then
+                iptables -w 5 -t mangle -I ZAPRET2_POST 1 -m owner --uid-owner "$_p_uid" -j RETURN 2>/dev/null || true
+                _p_mode="ISP_RAW"
+                _p_bin="$_p_curl"
+            else
+                rm -f "$_p_curl"
+            fi
+        fi
+    fi
+
+    _p_run() {
+        if [ "$_p_mode" = "ISP_RAW" ]; then
+            "$_p_bb" setuidgid "${_p_uid}:${_p_gid}" "$_p_bin" "$@"
+        else
+            "$_p_bin" "$@"
+        fi
+    }
+
+    _ru_code=$(_p_run --dns-servers 77.88.8.8 -sS -o /dev/null -w "%{http_code}" --connect-timeout 3 --max-time 4 "https://ya.ru/" 2>/dev/null || true)
     [ -n "$_ru_code" ] || _ru_code="000"
-    _cf_res=$("$_cb" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code} %{size_download} %{time_total}" --connect-timeout 3 --max-time 5 "https://speed.cloudflare.com/__down?bytes=40960" 2>/dev/null || true)
+    _ru_ok=0
+    case "$_ru_code" in 200|204|301|302) _ru_ok=1 ;; esac
+    if [ "$_ru_ok" -eq 0 ]; then
+        _vk_code=$(_p_run --dns-servers 77.88.8.8 -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 3 "https://vk.com/" 2>/dev/null || true)
+        [ -n "$_vk_code" ] || _vk_code="000"
+        case "$_vk_code" in 200|204|301|302) _ru_ok=1; _ru_code="${_ru_code}/VK:${_vk_code}" ;; esac
+    fi
+
+    _cf_res=$(_p_run --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code} %{size_download} %{time_total}" --connect-timeout 3 --max-time 5 "https://speed.cloudflare.com/__down?bytes=40960" 2>/dev/null || true)
     _cf_code=$(printf '%s' "$_cf_res" | awk '{print ($1!="" ? $1 : "000")}')
     _cf_sz=$(printf '%s' "$_cf_res" | awk '{print ($2!="" ? $2 : "0")}')
     _cf_t=$(printf '%s' "$_cf_res" | awk '{print ($3!="" ? $3 : "0")}')
-    _ru_ok=0
-    case "$_ru_code" in 200|204|301|302) _ru_ok=1 ;; esac
+
+    probe_cleanup
+
     if [ "$_ru_ok" -eq 0 ] && [ "$_cf_code" = "000" ]; then
-        echo "NET_PROBE: OFFLINE | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B) | Нет доступа к сети или DNS"
+        echo "NET_PROBE: OFFLINE | MODE=$_p_mode | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B) | Нет доступа к сети или DNS"
     elif [ "$_cf_code" = "200" ] && [ "${_cf_sz:-0}" -ge 32768 ] 2>/dev/null; then
-        echo "NET_PROBE: OK | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B, ${_cf_t}s) | Полный доступ (>32 КБ без обрыва)"
+        echo "NET_PROBE: OK | MODE=$_p_mode | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B, ${_cf_t}s) | Прямой доступ >32 КБ без обрыва"
     elif [ "${_cf_sz:-0}" -gt 0 ] 2>/dev/null && [ "${_cf_sz:-0}" -lt 32768 ] 2>/dev/null; then
-        echo "NET_PROBE: TSPU_16KB | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B, ${_cf_t}s) | Обрыв/заморозка на ${_cf_sz} Б (ТСПУ)"
+        echo "NET_PROBE: TSPU_16KB | MODE=$_p_mode | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B, ${_cf_t}s) | ТСПУ рвёт поток на ${_cf_sz} Б"
     elif [ "$_ru_ok" -eq 1 ]; then
-        echo "NET_PROBE: WHITELIST | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B) | Работает только РФ/белый список — включите Мост или смените стратегию"
+        echo "NET_PROBE: WHITELIST | MODE=$_p_mode | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B) | Работает только белый список РФ — нужен Мост или Wi-Fi"
     else
-        echo "NET_PROBE: PARTIAL | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B, ${_cf_t}s) | Нестандартный ответ сети"
+        echo "NET_PROBE: PARTIAL | MODE=$_p_mode | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B, ${_cf_t}s) | Нестандартный ответ сети"
     fi
 
     _dns_sys=$("$_cb" -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 3 "https://ya.ru/" 2>/dev/null || true)

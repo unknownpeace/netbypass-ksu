@@ -565,8 +565,8 @@ html, body {
 .qt-sub { font-size: 10.5px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .quick-tile[aria-checked="true"] .qt-sub { color: var(--accent-soft); }
 .qt-boot-seg { display: flex; gap: 4px; margin-top: 1px; }
-.qt-boot-btn { appearance: none; border: 0; padding: 0; background: transparent; font-family: var(--mono); font-size: 10.5px; font-weight: 600; color: var(--sub); cursor: pointer; }
-.qt-boot-btn.active { color: var(--accent-soft); font-weight: 700; }
+.qt-boot-btn { appearance: none; border: 0; padding: 0; background: transparent; font-family: var(--mono); font-size: 10.5px; font-weight: 600; color: var(--sub); opacity: 0.38; cursor: pointer; transition: opacity 0.15s ease, color 0.15s ease; }
+.qt-boot-btn.active { color: var(--accent-soft); opacity: 1; font-weight: 700; }
 .qt-boot-btn + .qt-boot-btn::before { content: "·"; margin-right: 4px; color: var(--sub); opacity: 0.5; }
 .badge-accent { background: var(--accent-bg); border: 1px solid var(--accent-border); color: var(--accent-soft); }
 .snap-list { background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; padding: 4px 12px; }
