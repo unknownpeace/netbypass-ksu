@@ -393,12 +393,13 @@ case "$1" in
         OLD_UA="$SUB_UA"
         conf_set SUB_UA "$NEW_UA" 1
         SUB_UA="$NEW_UA"
-        if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
+        _chk_log="$RUN_DIR/mihomo_check.log"
+        if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$_chk_log" 2>&1; then
             conf_set SUB_UA "${OLD_UA:-default}" 1
             SUB_UA="${OLD_UA:-default}"
             render_mh_cfg >/dev/null 2>&1 || true
             echo "[ERR] Ошибка конфигурации при смене User-Agent"
-            tail -n 10 "$MH_LOG"
+            tail -n 10 "$_chk_log"
             exit 1
         fi
         rm -f "$CFG_DIR/cache.db" "$CFG_DIR/proxy_providers"/* 2>/dev/null || true
@@ -652,6 +653,51 @@ case "$1" in
         tail -n 25 "$RUN_DIR/watchdog.log" 2>/dev/null || true
         echo "=== service.log ==="
         tail -n 15 "$RUN_DIR/service.log" 2>/dev/null || true
+        echo "=== update.log ==="
+        tail -n 20 "$RUN_DIR/update.log" 2>/dev/null | sed -E 's|(https?://[^/[:space:]]+/)[^[:space:]]+|\1[REDACTED]|g' || true
+        echo "=== test.log ==="
+        tail -n 20 "$RUN_DIR/test.log" 2>/dev/null || true
+        ;;
+    logs-clear)
+        for _lf in "$MH_LOG" "$RUN_DIR/mihomo_check.log" "$Z2_LOG" "$RUN_DIR/watchdog.log" "$RUN_DIR/service.log" "$RUN_DIR/update.log" "$RUN_DIR/test.log" "$RUN_DIR/dryrun.log"; do
+            if [ -f "$_lf" ]; then
+                : > "$_lf"
+                chmod 0600 "$_lf" 2>/dev/null || true
+            fi
+        done
+        echo "[OK] Логи очищены"
+        ;;
+    tether-info)
+        _ti_found=0
+        for _tp in /sys/class/net/*; do
+            [ -e "$_tp" ] || continue
+            _tif="${_tp##*/}"
+            case "$_tif" in
+                ap*|swlan*|softap*|rndis*|ncm*|usb*|eth*|bt-pan|wlan[1-9]*) ;;
+                *) continue ;;
+            esac
+            _taddr=$(ip -4 -o addr show dev "$_tif" 2>/dev/null | awk '{print $4; exit}')
+            [ -n "$_taddr" ] || continue
+            _ti_found=1
+            echo "IFACE=${_tif}|${_taddr}"
+            ip -4 neigh show dev "$_tif" 2>/dev/null | awk -v i="$_tif" '
+                $1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ && $NF != "FAILED" && $NF != "INCOMPLETE" {
+                    mac = "-"; st = $NF
+                    for (k = 1; k <= NF; k++) if ($k == "lladdr" && (k+1) <= NF) mac = $(k+1)
+                    print "CLIENT=" i "|" $1 "|" mac "|" st
+                }
+            '
+        done
+        if [ "$_ti_found" = "1" ]; then
+            echo "ACTIVE=1"
+            iptables -w 5 -L MH_TETHER -n -v -x 2>/dev/null | awk '
+                $7 == "MetaTun" { tx += $2 }
+                $6 == "MetaTun" { rx += $2 }
+                END { printf "TRAFFIC=%d|%d\n", tx + 0, rx + 0 }
+            '
+        else
+            echo "ACTIVE=0"
+        fi
         ;;
     bench-z2)
         NEW_P="$2"

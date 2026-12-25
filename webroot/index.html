@@ -103,6 +103,19 @@
       </div>
     </section>
 
+    <section id="tetherCard" class="card" hidden>
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Раздача</h2>
+          <div id="tetherMeta" class="switch-sub mono">—</div>
+        </div>
+        <span id="tetherTraffic" class="badge badge-ok mono">↑ 0 · ↓ 0</span>
+      </div>
+      <div id="tetherClients" class="stack">
+        <div class="hint">Нет подключённых клиентов</div>
+      </div>
+    </section>
+
     <section id="pdnsWarnCard" class="card warn-card" hidden>
       <div class="card-head mb-0">
         <div>
@@ -554,7 +567,8 @@
           <button id="viewLogsBtn" type="button" class="seg-btn">Логи</button>
         </div>
         <div class="row-gap">
-          <button id="fetchLogsBtn" type="button" class="btn btn-xs">Обновить логи</button>
+          <button id="fetchLogsBtn" type="button" class="btn btn-xs">Обновить</button>
+          <button id="clearLogsBtn" type="button" class="btn btn-xs btn-danger">Очистить</button>
           <button id="copyConsoleBtn" type="button" class="btn btn-xs btn-ghost">Копировать</button>
         </div>
       </div>

@@ -1951,6 +1951,13 @@ function bindEvents() {
   $("viewOutBtn").addEventListener("click", () => setConsoleView("out"));
   $("viewLogsBtn").addEventListener("click", () => setConsoleView("logs"));
   $("fetchLogsBtn").addEventListener("click", () => { setConsoleView("logs"); fetchLogs(); });
+  const clearLogsBtn = $("clearLogsBtn");
+  if (clearLogsBtn) {
+    clearLogsBtn.addEventListener("click", async () => {
+      const ok = await runAct("logs-clear", 8000, clearLogsBtn);
+      if (ok) { setConsoleView("logs"); fetchLogs(); }
+    });
+  }
   $("copyConsoleBtn").addEventListener("click", async () => {
     const src = state.consoleMode === "logs" ? $("logsBox").textContent : $("out").textContent;
     const ok = await copyText(src || "");
@@ -2525,4 +2532,90 @@ refresh();
   window.addEventListener("nb:rules-refresh", () => { refreshAll(); });
   refreshAll();
   searchGeoTags("");
+})();
+
+// ---- Active Tethering / Hotspot / USB Clients Card ----
+(function initTetherCard() {
+  const card = $("tetherCard");
+  const metaEl = $("tetherMeta");
+  const trafEl = $("tetherTraffic");
+  const listEl = $("tetherClients");
+  if (!card || !listEl) return;
+
+  function fmtBytes(n) {
+    const v = Number(n) || 0;
+    if (v >= 1073741824) return `${(v / 1073741824).toFixed(2)} GB`;
+    if (v >= 1048576) return `${(v / 1048576).toFixed(1)} MB`;
+    if (v >= 1024) return `${Math.round(v / 1024)} KB`;
+    return `${v} B`;
+  }
+
+  function ifaceLabel(name) {
+    if (/^(rndis|ncm|usb|eth)/.test(name)) return `USB (${name})`;
+    if (/^bt-pan/.test(name)) return `BT (${name})`;
+    return `Wi-Fi (${name})`;
+  }
+
+  async function pollTether() {
+    const res = await ksuExec(`${ACT} tether-info`, 6000);
+    const lines = String(res.stdout || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const active = lines.includes("ACTIVE=1");
+    card.hidden = !active;
+    if (!active) return;
+
+    const ifaces = [];
+    const clients = [];
+    let tx = 0;
+    let rx = 0;
+    for (const l of lines) {
+      if (l.startsWith("IFACE=")) {
+        const [name, addr] = l.slice(6).split("|");
+        if (name) ifaces.push(`${ifaceLabel(name)} · ${addr || ""}`);
+      } else if (l.startsWith("CLIENT=")) {
+        const [iface, ip, mac, st] = l.slice(7).split("|");
+        if (ip) clients.push({ iface, ip, mac: mac || "-", st: st || "" });
+      } else if (l.startsWith("TRAFFIC=")) {
+        const [t, r] = l.slice(8).split("|");
+        tx = Number(t) || 0;
+        rx = Number(r) || 0;
+      }
+    }
+    if (metaEl) metaEl.textContent = ifaces.join("  |  ") || "—";
+    if (trafEl) trafEl.textContent = `↑ ${fmtBytes(tx)} · ↓ ${fmtBytes(rx)}`;
+    listEl.innerHTML = "";
+    if (!clients.length) {
+      const h = document.createElement("div");
+      h.className = "hint";
+      h.textContent = "Нет подключённых клиентов";
+      listEl.appendChild(h);
+      return;
+    }
+    for (const c of clients) {
+      const row = document.createElement("div");
+      row.className = "tether-client";
+      const left = document.createElement("div");
+      const ip = document.createElement("div");
+      ip.className = "tether-client-ip mono";
+      ip.textContent = c.ip;
+      const mac = document.createElement("div");
+      mac.className = "tether-client-mac mono";
+      mac.textContent = `${ifaceLabel(c.iface)} · ${c.mac}`;
+      left.appendChild(ip);
+      left.appendChild(mac);
+      const badge = document.createElement("span");
+      const reachable = c.st === "REACHABLE";
+      badge.className = reachable ? "badge badge-ok" : "badge badge-muted";
+      badge.textContent = reachable ? "онлайн" : (c.st || "idle").toLowerCase();
+      row.appendChild(left);
+      row.appendChild(badge);
+      listEl.appendChild(row);
+    }
+  }
+
+  pollTether();
+  const rBtn = $("refreshBtn");
+  if (rBtn) rBtn.addEventListener("click", () => pollTether());
+  setInterval(() => {
+    if (document.visibilityState === "visible" && state.tab === "overview") pollTether();
+  }, 5000);
 })();

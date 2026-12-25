@@ -694,11 +694,12 @@ custom_rules_add() {
     printf '%s|%s|%s\n' "$_ac_type" "$_ac_tag" "$_ac_tgt" >> "$_ac_cr.tmp.$$"
     mv -f "$_ac_cr.tmp.$$" "$_ac_cr"
     chmod 0600 "$_ac_cr" 2>/dev/null || true
-    if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
+    _chk_log="$RUN_DIR/mihomo_check.log"
+    if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$_chk_log" 2>&1; then
         mv -f "$_ac_bak" "$_ac_cr"
         render_mh_cfg >/dev/null 2>&1 || true
         echo "[ERR] Ошибка валидации Mihomo при добавлении ${_ac_type}:${_ac_tag}"
-        tail -n 5 "$MH_LOG" 2>/dev/null || true
+        tail -n 5 "$_chk_log" 2>/dev/null || true
         return 1
     fi
     rm -f "$_ac_bak"
@@ -743,11 +744,12 @@ custom_groups_add() {
     printf '%s|%s|%s\n' "$_ag_name" "$_ag_type" "$_ag_flt" >> "$_ag_cg.tmp.$$"
     mv -f "$_ag_cg.tmp.$$" "$_ag_cg"
     chmod 0600 "$_ag_cg" 2>/dev/null || true
-    if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
+    _chk_log="$RUN_DIR/mihomo_check.log"
+    if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$_chk_log" 2>&1; then
         mv -f "$_ag_bak" "$_ag_cg"
         render_mh_cfg >/dev/null 2>&1 || true
         echo "[ERR] Ошибка валидации Mihomo при создании группы ${_ag_name}"
-        tail -n 5 "$MH_LOG" 2>/dev/null || true
+        tail -n 5 "$_chk_log" 2>/dev/null || true
         return 1
     fi
     rm -f "$_ag_bak"
@@ -836,11 +838,12 @@ custom_rules_add_batch() {
     fi
     mv -f "$_rb_cr.work.$$" "$_rb_cr"
     chmod 0600 "$_rb_cr" 2>/dev/null || true
-    if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
+    _chk_log="$RUN_DIR/mihomo_check.log"
+    if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$_chk_log" 2>&1; then
         mv -f "$_rb_bak" "$_rb_cr"
         render_mh_cfg >/dev/null 2>&1 || true
         echo "[ERR] Ошибка валидации Mihomo при добавлении тегов в ${_rb_tgt}"
-        tail -n 5 "$MH_LOG" 2>/dev/null || true
+        tail -n 5 "$_chk_log" 2>/dev/null || true
         return 1
     fi
     rm -f "$_rb_bak"
@@ -871,11 +874,12 @@ app_rules_add_batch() {
     fi
     mv -f "$_ab_f.work.$$" "$_ab_f"
     chmod 0600 "$_ab_f" 2>/dev/null || true
-    if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
+    _chk_log="$RUN_DIR/mihomo_check.log"
+    if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$_chk_log" 2>&1; then
         mv -f "$_ab_bak" "$_ab_f"
         render_mh_cfg >/dev/null 2>&1 || true
         echo "[ERR] Ошибка валидации Mihomo при назначении приложений в ${_ab_tgt}"
-        tail -n 5 "$MH_LOG" 2>/dev/null || true
+        tail -n 5 "$_chk_log" 2>/dev/null || true
         return 1
     fi
     rm -f "$_ab_bak"
@@ -902,11 +906,12 @@ app_rules_add() {
     printf '%s|%s\n' "$_aar_pkg" "$_aar_tgt" >> "$_aar_f.tmp.$$"
     mv -f "$_aar_f.tmp.$$" "$_aar_f"
     chmod 0600 "$_aar_f" 2>/dev/null || true
-    if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
+    _chk_log="$RUN_DIR/mihomo_check.log"
+    if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$_chk_log" 2>&1; then
         mv -f "$_aar_bak" "$_aar_f"
         render_mh_cfg >/dev/null 2>&1 || true
         echo "[ERR] Ошибка валидации Mihomo для приложения ${_aar_pkg}"
-        tail -n 5 "$MH_LOG" 2>/dev/null || true
+        tail -n 5 "$_chk_log" 2>/dev/null || true
         return 1
     fi
     rm -f "$_aar_bak"
@@ -975,11 +980,12 @@ domain_rules_add_batch() {
     fi
     mv -f "$_db_f.work.$$" "$_db_f"
     chmod 0600 "$_db_f" 2>/dev/null || true
-    if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$MH_LOG" 2>&1; then
+    _chk_log="$RUN_DIR/mihomo_check.log"
+    if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$_chk_log" 2>&1; then
         mv -f "$_db_bak" "$_db_f"
         render_mh_cfg >/dev/null 2>&1 || true
         echo "[ERR] Ошибка валидации Mihomo для доменов/IP"
-        tail -n 5 "$MH_LOG" 2>/dev/null || true
+        tail -n 5 "$_chk_log" 2>/dev/null || true
         return 1
     fi
     rm -f "$_db_bak"

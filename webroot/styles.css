@@ -978,6 +978,18 @@ html, body {
   padding: 8px 4px;
   white-space: nowrap;
 }
+.tether-client {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+}
+.tether-client-ip { font-size: 13px; font-weight: 700; color: var(--txt); }
+.tether-client-mac { font-size: 11px; color: var(--sub); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
