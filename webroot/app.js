@@ -578,6 +578,39 @@ async function runAct(arg, timeoutMs = 45000, btnEl = null, phase = "restarting"
   return ok;
 }
 
+const toggleInFlight = new Set();
+
+async function runToggleOptimistic(key, arg, applyFn, rollbackFn, el = null, timeoutMs = 20000) {
+  if (state.busy || toggleInFlight.has(key)) return false;
+  vib();
+  toggleInFlight.add(key);
+  applyFn();
+  if (el) el.setAttribute("aria-busy", "true");
+
+  // Yield to paint so the visual toggle renders on the next frame before IPC exec
+  await new Promise((r) => setTimeout(r, 0));
+
+  try {
+    const res = await ksuExec(`${ACT} ${arg}`, timeoutMs);
+    if (res.errno !== 0) {
+      rollbackFn();
+      const errTxt = (res.stdout + "\n" + res.stderr).trim() || "Ошибка сохранения";
+      showToast(errTxt, "err");
+      return false;
+    }
+    const outTxt = (res.stdout || "").trim().split("\n").filter(Boolean).pop() || "Готово.";
+    showToast(outTxt, "ok");
+    return true;
+  } catch (_) {
+    rollbackFn();
+    showToast("Ошибка выполнения команды.", "err");
+    return false;
+  } finally {
+    toggleInFlight.delete(key);
+    if (el) el.removeAttribute("aria-busy");
+  }
+}
+
 function renderDiagSummary(text) {
   const box = $("diagSummary");
   if (!box) return;
@@ -1750,11 +1783,67 @@ function bindEvents() {
   $("reloadSubBtn").addEventListener("click", (e) => runAct("reload-sub", 30000, e.currentTarget));
   $("openUiBtn").addEventListener("click", (e) => runAct("open-ui", 15000, e.currentTarget));
 
-  const toggleWd = () => { if (!state.busy) runAct(`watchdog ${state.wd ? 0 : 1}`, 20000); };
-  const toggleAutoNet = () => { if (!state.busy) runAct(`autonet ${state.autoNet ? 0 : 1}`, 20000); };
+  const syncBootUi = () => {
+    $("boot_none").classList.toggle("active", state.boot === "none");
+    $("boot_auto").classList.toggle("active", state.boot !== "none");
+  };
+  const setBootOptimistic = (next) => {
+    const prev = state.boot;
+    if (prev === next) return;
+    runToggleOptimistic(
+      "boot",
+      `boot ${next}`,
+      () => { state.boot = next; syncBootUi(); },
+      () => { state.boot = prev; syncBootUi(); },
+      $("bootTile"),
+      20000
+    );
+  };
+  const toggleWd = () => {
+    const prev = state.wd;
+    const next = !prev;
+    runToggleOptimistic(
+      "wd",
+      `watchdog ${next ? 1 : 0}`,
+      () => { state.wd = next; $("wdCard").setAttribute("aria-checked", next ? "true" : "false"); },
+      () => { state.wd = prev; $("wdCard").setAttribute("aria-checked", prev ? "true" : "false"); },
+      $("wdCard"),
+      20000
+    );
+  };
+  const toggleAutoNet = () => {
+    const prev = state.autoNet;
+    const next = !prev;
+    runToggleOptimistic(
+      "autonet",
+      `autonet ${next ? 1 : 0}`,
+      () => { state.autoNet = next; $("autoNetCard").setAttribute("aria-checked", next ? "true" : "false"); },
+      () => { state.autoNet = prev; $("autoNetCard").setAttribute("aria-checked", prev ? "true" : "false"); },
+      $("autoNetCard"),
+      20000
+    );
+  };
   const toggleZ2 = () => { if (!state.busy) runAct(`z2-enabled ${state.z2Enabled ? 0 : 1}`, 30000); };
-  const toggleVoiceUdp = () => { if (!state.busy) runAct(`voice-udp ${state.voiceUdp ? 0 : 1}`, 30000); };
-  const toggleQuicBlock = () => { if (!state.busy) runAct(`quic-block ${state.quicBlock ? 0 : 1}`, 30000); };
+  const toggleVoiceUdp = () => {
+    const prev = state.voiceUdp;
+    const next = !prev;
+    const syncV = (v) => {
+      state.voiceUdp = v;
+      $("voiceUdpCard").setAttribute("aria-checked", v ? "true" : "false");
+      $("voiceUdpLbl").textContent = v ? "Вкл (3478-3481, 5349, 19294-19344, 50000-65535)" : "Выкл (только порт 443)";
+    };
+    runToggleOptimistic("voice", `voice-udp ${next ? 1 : 0}`, () => syncV(next), () => syncV(prev), $("voiceUdpCard"), 30000);
+  };
+  const toggleQuicBlock = () => {
+    const prev = state.quicBlock;
+    const next = !prev;
+    const syncQ = (v) => {
+      state.quicBlock = v;
+      if ($("quicBlockCard")) $("quicBlockCard").setAttribute("aria-checked", v ? "true" : "false");
+      if ($("quicBlockLbl")) $("quicBlockLbl").textContent = v ? "Вкл (мгновенный переход в TCP через REJECT)" : "Выкл (браузеры могут идти по UDP)";
+    };
+    runToggleOptimistic("quic", `quic-block ${next ? 1 : 0}`, () => syncQ(next), () => syncQ(prev), $("quicBlockCard"), 30000);
+  };
 
   $("wdCard").addEventListener("click", toggleWd);
   $("wdCard").addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleWd(); } });
@@ -1769,20 +1858,18 @@ function bindEvents() {
     $("quicBlockCard").addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleQuicBlock(); } });
   }
 
-  $("boot_none").addEventListener("click", (e) => { e.stopPropagation(); runAct("boot none", 20000, e.currentTarget); });
-  $("boot_auto").addEventListener("click", (e) => { e.stopPropagation(); runAct("boot auto", 20000, e.currentTarget); });
+  $("boot_none").addEventListener("click", (e) => { e.stopPropagation(); setBootOptimistic("none"); });
+  $("boot_auto").addEventListener("click", (e) => { e.stopPropagation(); setBootOptimistic("auto"); });
   const bootTile = $("bootTile");
   if (bootTile) {
     bootTile.addEventListener("click", (e) => {
       if (e.target.closest(".qt-boot-btn")) return;
-      const next = state.boot === "none" ? "auto" : "none";
-      runAct(`boot ${next}`, 20000, next === "auto" ? $("boot_auto") : $("boot_none"));
+      setBootOptimistic(state.boot === "none" ? "auto" : "none");
     });
     bootTile.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
-        const next = state.boot === "none" ? "auto" : "none";
-        runAct(`boot ${next}`, 20000, next === "auto" ? $("boot_auto") : $("boot_none"));
+        setBootOptimistic(state.boot === "none" ? "auto" : "none");
       }
     });
   }
