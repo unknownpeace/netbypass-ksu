@@ -865,6 +865,8 @@ html, body {
 .cp-textarea { min-height: 140px; font-family: var(--mono); font-size: 12px; line-height: 1.4; resize: vertical; }
 .cp-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid var(--border); }
 .cp-item-name { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fav-btn { min-width: 30px; padding: 4px 6px; font-size: 14px; line-height: 1; }
+.fav-btn.is-fav { color: var(--warn); border-color: rgba(245, 158, 11, 0.35); background: var(--warn-bg); }
 
 /* Unified Groups & Rules Editor */
 .group-chips {
