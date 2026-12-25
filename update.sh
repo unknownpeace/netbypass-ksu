@@ -337,7 +337,7 @@ case "$MODE" in
     presets)   update_presets || RC=1 ;;
     zashboard) update_zashboard || RC=1 ;;
     curl)      update_curl || RC=1 ;;
-    all|*)     update_module || RC=1; update_mihomo || RC=1; update_z2_core || RC=1; update_zashboard || RC=1; update_presets || RC=1; update_curl || RC=1 ;;
+    all|*)     update_presets || RC=1; update_module || RC=1; update_mihomo || RC=1; update_z2_core || RC=1; update_zashboard || RC=1; update_curl || RC=1 ;;
 esac
 
 rm -rf "$TMP"
