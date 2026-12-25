@@ -254,7 +254,7 @@ tether_start() {
 
     iptables $IPT_WAIT -t nat -N MH_TETHER_NAT 2>/dev/null || true
     iptables $IPT_WAIT -t nat -F MH_TETHER_NAT 2>/dev/null || true
-    iptables $IPT_WAIT -t nat -A MH_TETHER_NAT -o MetaTun -j MASQUERADE 2>/dev/null || true
+    # Keep real tethered client sourceIPs visible to Mihomo (MetaTun routes replies via ap0/rndis0 tables)
     iptables $IPT_WAIT -t nat -C POSTROUTING -j MH_TETHER_NAT 2>/dev/null || iptables $IPT_WAIT -t nat -I POSTROUTING -j MH_TETHER_NAT 2>/dev/null || true
 
     T="iptables $IPT_WAIT -t nat"

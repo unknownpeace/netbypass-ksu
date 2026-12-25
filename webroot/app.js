@@ -3116,12 +3116,27 @@ refresh();
       mac.textContent = `${ifaceLabel(c.iface)} · ${c.mac}`;
       left.appendChild(ip);
       left.appendChild(mac);
+      const right = document.createElement("div");
+      right.className = "row-gap";
       const badge = document.createElement("span");
       const reachable = c.st === "REACHABLE";
       badge.className = reachable ? "badge badge-ok" : "badge badge-muted";
       badge.textContent = reachable ? "онлайн" : (c.st || "idle").toLowerCase();
+      const zbBtn = document.createElement("button");
+      zbBtn.type = "button";
+      zbBtn.className = "btn btn-xs btn-ghost";
+      zbBtn.textContent = "Zashboard";
+      zbBtn.title = "Скопировать IP и открыть Zashboard";
+      zbBtn.onclick = async () => {
+        vib();
+        await copyText(c.ip);
+        showToast(`IP ${c.ip} скопирован — вставь в Connections`, "ok");
+        await ksuExec(`${ACT} open-ui`, 15000);
+      };
+      right.appendChild(badge);
+      right.appendChild(zbBtn);
       row.appendChild(left);
-      row.appendChild(badge);
+      row.appendChild(right);
       listEl.appendChild(row);
     }
   }
