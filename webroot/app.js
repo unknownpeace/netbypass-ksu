@@ -1934,6 +1934,14 @@ function bindEvents() {
         lines.push(`AF_MODE=${mode}`);
         lines.push(`AF_LIST=${cleanLine(af.list || "")}`);
       }
+      if (typeof data.proxyDoh === "string") lines.push(`PROXY_DOH=${cleanLine(data.proxyDoh)}`);
+      if (typeof data.directDoh === "string") lines.push(`DIRECT_DOH=${cleanLine(data.directDoh)}`);
+      if (Array.isArray(data.favPresets)) {
+        try { localStorage.setItem("nb_fav_presets", JSON.stringify(data.favPresets.filter((x) => typeof x === "string" && x))); } catch (_) {}
+      }
+      if (data.presetAliases && typeof data.presetAliases === "object" && !Array.isArray(data.presetAliases)) {
+        try { localStorage.setItem("nb_preset_aliases", JSON.stringify(data.presetAliases)); } catch (_) {}
+      }
       const payloadB64 = toBase64(lines.join("\n") + "\n");
       const r = await ksuExec(`${ACT} backup-apply '${escSh(payloadB64)}'`, 45000);
       const msg = (r.stdout || r.stderr || "").trim();
@@ -1956,13 +1964,20 @@ function bindEvents() {
   $("exportBackupBtn").addEventListener("click", async () => {
     setBusy(true);
     try {
-      const [res, cgRes, crRes, arRes, drRes] = await Promise.all([
+      const [res, cgRes, crRes, arRes, drRes, dnsRes] = await Promise.all([
         ksuExec(`${ACT} nodes-read`, 15000),
         ksuExec(`${ACT} groups-list`, 8000),
         ksuExec(`${ACT} rules-list`, 8000),
         ksuExec(`${ACT} app-rules-list`, 8000),
         ksuExec(`${ACT} domain-rules-list`, 8000),
+        ksuExec(`${ACT} dns-get`, 6000),
       ]);
+      let expProxyDoh = "";
+      let expDirectDoh = "";
+      String(dnsRes.stdout || "").split(/\r?\n/).forEach((l) => {
+        if (l.startsWith("PROXY_DOH=")) expProxyDoh = l.slice(10).trim();
+        if (l.startsWith("DIRECT_DOH=")) expDirectDoh = l.slice(11).trim();
+      });
       const customPresets = {};
       if (state.customPresets && state.customPresets.length) {
         for (const cp of state.customPresets) {
@@ -1980,6 +1995,10 @@ function bindEvents() {
         customRules: (crRes.stdout || "").trim(),
         appRules: (arRes.stdout || "").trim(),
         domainRules: (drRes.stdout || "").trim(),
+        proxyDoh: expProxyDoh,
+        directDoh: expDirectDoh,
+        favPresets: Array.from(getFavPresets()),
+        presetAliases: getPresetAliases(),
         bootMode: state.boot || "none",
         autoNet: state.autoNet ? 1 : 0,
         watchdog: state.wd ? 1 : 0,
