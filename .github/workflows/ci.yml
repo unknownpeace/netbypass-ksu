@@ -57,9 +57,9 @@ jobs:
             BEGIN { in_prov=0; skip_grp=0 }
             $0 == "proxy-providers:" { in_prov=1; next }
             in_prov==1 { if ($0 ~ /^[^ ]/) in_prov=0; else next }
-            $0 ~ /^  - name: "(⚡ Auto-Best|🤖 Auto-AI|🧲 Auto-Torrent|🎮 Auto-Game)"$/ { skip_grp=1; next }
+            $0 == "  - name: \"⚡ Auto-Best\"" { skip_grp=1; next }
             skip_grp==1 { if ($0 ~ /^  - name:/ || $0 ~ /^[^ ]/) skip_grp=0; else next }
-            $0 ~ /^      - "(⚡ Auto-Best|🤖 Auto-AI|🧲 Auto-Torrent|🎮 Auto-Game)"$/ { next }
+            $0 == "      - \"⚡ Auto-Best\"" { next }
             ($0 == "    use:" || $0 == "      - main-sub") { next }
             { print }
           ' > /tmp/mh_cfg/config.yaml
