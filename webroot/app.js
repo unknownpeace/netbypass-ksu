@@ -1842,6 +1842,7 @@ function bindEvents() {
     } finally {
       setBusy(false);
       await refresh();
+      window.dispatchEvent(new Event("nb:rules-refresh"));
     }
   }
 
@@ -2521,6 +2522,7 @@ refresh();
     });
   }
 
+  window.addEventListener("nb:rules-refresh", () => { refreshAll(); });
   refreshAll();
   searchGeoTags("");
 })();

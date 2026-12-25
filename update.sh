@@ -291,7 +291,7 @@ update_module() {
     safe_tar_check "$TMP/scripts.tar.gz" || { echo "[ERR] Unsafe paths in scripts archive"; return 1; }
     mkdir -p "$TMP/mod_ext"
     "$BB" tar -xzf "$TMP/scripts.tar.gz" -C "$TMP/mod_ext" || { echo "[ERR] Module scripts unpack failed"; return 1; }
-    [ -s "$TMP/mod_ext/module.prop" ] && [ -s "$TMP/mod_ext/action.sh" ] && [ -s "$TMP/mod_ext/scripts/common.sh" ] || {
+    [ -s "$TMP/mod_ext/module.prop" ] && [ -s "$TMP/mod_ext/action.sh" ] && [ -s "$TMP/mod_ext/scripts/common.sh" ] && [ -s "$TMP/mod_ext/scripts/mihomo.sh" ] || {
         echo "[ERR] Incomplete scripts archive"
         return 1
     }

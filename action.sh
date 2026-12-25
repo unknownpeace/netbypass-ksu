@@ -1048,7 +1048,7 @@ case "$1" in
             esac
         done 3< "$_tmp_bk"
         rm -f "$_tmp_bk"
-        if [ "$APP_FILTER_MODE" = "exclude" ] && [ -z "$APP_FILTER_LIST" ]; then
+        if [ "$APP_FILTER_MODE" != "off" ] && [ -z "$APP_FILTER_LIST" ]; then
             conf_set APP_FILTER_MODE "off" 0
             APP_FILTER_MODE="off"
         fi
