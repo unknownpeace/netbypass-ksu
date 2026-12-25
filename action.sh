@@ -1315,7 +1315,7 @@ case "$1" in
         else
             echo "IDLE"
         fi
-        [ -f "$TEST_LOG" ] && tail -n 90 "$TEST_LOG" 2>/dev/null || true
+        [ -f "$TEST_LOG" ] && cat "$TEST_LOG" 2>/dev/null || true
         ;;
     update)
         shift

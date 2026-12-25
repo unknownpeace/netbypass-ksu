@@ -233,33 +233,87 @@ now_ms() {
     echo $(($(date +%s) * 1000))
 }
 
+curl_ms() {
+    awk -v t="${1:-0}" 'BEGIN { printf "%.0f", (t+0)*1000 }' 2>/dev/null || printf '0'
+}
+
+curl_fail_tag() {
+    _c_rc="$1"; _c_val="$2"; _c_32k="$3"; _c_ms="$4"
+    _sfx=""
+    [ -n "$_c_ms" ] && [ "$_c_ms" != "0" ] && _sfx=":${_c_ms}ms"
+    case "$_c_rc" in
+        28) printf 'FAIL(TMO%s)' "$_sfx" ;;
+        35|51|58|59|60|77|83|90|91) printf 'FAIL(TLS%s)' "$_sfx" ;;
+        52|55|56) printf 'FAIL(RST%s)' "$_sfx" ;;
+        6) printf 'FAIL(DNS%s)' "$_sfx" ;;
+        7) printf 'FAIL(CON%s)' "$_sfx" ;;
+        0)
+            if [ "$_c_32k" = 1 ]; then
+                printf 'FAIL(SZ%s%s)' "${_c_val:-0}" "$_sfx"
+            else
+                printf 'FAIL(HTTP%s%s)' "${_c_val:-000}" "$_sfx"
+            fi
+            ;;
+        *) printf 'FAIL(E%s%s)' "$_c_rc" "$_sfx" ;;
+    esac
+}
+
 check_url() {
     URL="$1"; _tag="$2"
     _need_32k=0
     case "$URL" in *__down?bytes=32768*) _need_32k=1 ;; esac
     if [ "$BYPASS_MODE" = 1 ] && [ -x "$BENCH_CURL" ]; then
         if [ "$_need_32k" = 1 ]; then
-            _sz=$("$BB" setuidgid "${BENCH_UID}:${BENCH_GID}" "$BENCH_CURL" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{size_download}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null || echo 0)
-            [ "${_sz:-0}" -ge 20480 ] && return 0
+            _raw=$("$BB" setuidgid "${BENCH_UID}:${BENCH_GID}" "$BENCH_CURL" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{size_download}:%{time_total}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null)
+            _rc=$?
+            _sz="${_raw%%:*}"; _tm="${_raw#*:}"
+            _ms=$(curl_ms "$_tm")
+            if [ "$_rc" -eq 0 ] && [ "${_sz:-0}" -ge 20480 ]; then
+                printf 'OK(32K:%sms)' "$_ms"
+                return 0
+            fi
+            curl_fail_tag "$_rc" "$_sz" 1 "$_ms"
             return 1
         fi
-        _code=$("$BB" setuidgid "${BENCH_UID}:${BENCH_GID}" "$BENCH_CURL" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null)
-        case "$_code" in 200|204|301|302|303|307|308|400|403|404|405) return 0 ;; esac
+        _raw=$("$BB" setuidgid "${BENCH_UID}:${BENCH_GID}" "$BENCH_CURL" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code}:%{time_total}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null)
+        _rc=$?
+        _code="${_raw%%:*}"; _tm="${_raw#*:}"
+        _ms=$(curl_ms "$_tm")
+        case "$_code" in 200|204|301|302|303|307|308|400|403|404|405) printf 'OK(%s:%sms)' "$_code" "$_ms"; return 0 ;; esac
+        curl_fail_tag "$_rc" "$_code" 0 "$_ms"
         return 1
     fi
     if [ -n "$CURL_BIN" ]; then
         if [ "$_need_32k" = 1 ]; then
-            _sz=$("$CURL_BIN" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{size_download}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null || echo 0)
-            [ "${_sz:-0}" -ge 20480 ] && return 0
-            _sz=$("$CURL_BIN" -sS -o /dev/null -w "%{size_download}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null || echo 0)
-            [ "${_sz:-0}" -ge 20480 ] && return 0 || return 1
+            _raw=$("$CURL_BIN" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{size_download}:%{time_total}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null)
+            _rc=$?
+            _sz="${_raw%%:*}"; _tm="${_raw#*:}"; _ms=$(curl_ms "$_tm")
+            if [ "$_rc" -eq 0 ] && [ "${_sz:-0}" -ge 20480 ]; then
+                printf 'OK(32K:%sms)' "$_ms"
+                return 0
+            fi
+            _raw=$("$CURL_BIN" -sS -o /dev/null -w "%{size_download}:%{time_total}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null)
+            _rc=$?
+            _sz="${_raw%%:*}"; _tm="${_raw#*:}"; _ms=$(curl_ms "$_tm")
+            if [ "$_rc" -eq 0 ] && [ "${_sz:-0}" -ge 20480 ]; then
+                printf 'OK(32K:%sms)' "$_ms"
+                return 0
+            fi
+            curl_fail_tag "$_rc" "$_sz" 1 "$_ms"
+            return 1
         fi
-        _code=$("$CURL_BIN" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null)
-        case "$_code" in 200|204|301|302|303|307|308|400|403|404|405) return 0 ;; esac
+        _raw=$("$CURL_BIN" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code}:%{time_total}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null)
+        _rc=$?
+        _code="${_raw%%:*}"; _tm="${_raw#*:}"; _ms=$(curl_ms "$_tm")
+        case "$_code" in 200|204|301|302|303|307|308|400|403|404|405) printf 'OK(%s:%sms)' "$_code" "$_ms"; return 0 ;; esac
         if [ -z "$_code" ] || [ "$_code" = "000" ]; then
-            _code=$("$CURL_BIN" -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null)
-            case "$_code" in 200|204|301|302|303|307|308|400|403|404|405) return 0 ;; esac
+            _raw=$("$CURL_BIN" -sS -o /dev/null -w "%{http_code}:%{time_total}" --connect-timeout 2 --max-time "$TIMEOUT_SEC" "$URL" 2>/dev/null)
+            _rc=$?
+            _code="${_raw%%:*}"; _tm="${_raw#*:}"; _ms=$(curl_ms "$_tm")
+            case "$_code" in 200|204|301|302|303|307|308|400|403|404|405) printf 'OK(%s:%sms)' "$_code" "$_ms"; return 0 ;; esac
         fi
+        curl_fail_tag "$_rc" "$_code" 0 "$_ms"
+        return 1
     elif [ -n "$BB" ]; then
         if [ "$_need_32k" = 1 ]; then
             _wbody="$RUN_DIR/wbody.${$}.${_tag}"
@@ -267,15 +321,19 @@ check_url() {
             _sz=0
             [ -f "$_wbody" ] && _sz=$(wc -c < "$_wbody" 2>/dev/null || echo 0)
             rm -f "$_wbody"
-            [ "${_sz:-0}" -ge 20480 ] && return 0 || return 1
+            if [ "${_sz:-0}" -ge 20480 ]; then printf 'OK'; return 0; fi
+            printf 'FAIL'
+            return 1
         fi
         _wlog="$RUN_DIR/wget.tmp.${$}.${_tag}"
         "$BB" timeout -s KILL "$TIMEOUT_SEC" "$BB" wget -S -O /dev/null -T "$TIMEOUT_SEC" "$URL" > "$_wlog" 2>&1
         _rc=1
         grep -qE 'HTTP/[0-9.]+ [234][0-9]{2}' "$_wlog" 2>/dev/null && _rc=0
         rm -f "$_wlog"
+        if [ "$_rc" -eq 0 ]; then printf 'OK'; else printf 'FAIL'; fi
         return "$_rc"
     fi
+    printf 'FAIL'
     return 1
 }
 
@@ -328,7 +386,7 @@ for p in $PRESETS_LIST; do
         _ti=$((_ti + 1))
         _u="${_t#*=}"
         rm -f "$RUN_DIR/chk_${_ti}.$$"
-        (check_url "$_u" "$_ti" && echo OK > "$RUN_DIR/chk_${_ti}.$$" || echo FAIL > "$RUN_DIR/chk_${_ti}.$$") &
+        ( _out=$(check_url "$_u" "$_ti"); printf '%s\n' "${_out:-FAIL}" > "$RUN_DIR/chk_${_ti}.$$" ) &
         _batch=$((_batch + 1))
         if [ "$_batch" -ge 10 ]; then
             wait
@@ -352,7 +410,7 @@ for p in $PRESETS_LIST; do
         _lbl="${_t%%=*}"
         IFS= read -r _res < "$RUN_DIR/chk_${_ti}.$$" 2>/dev/null || _res="FAIL"
         rm -f "$RUN_DIR/chk_${_ti}.$$"
-        [ "$_res" = "OK" ] && SCORE=$((SCORE + 1))
+        case "$_res" in OK|OK\(*) SCORE=$((SCORE + 1)) ;; esac
         _row="${_row} ${_lbl}=${_res}"
         IFS='
 '

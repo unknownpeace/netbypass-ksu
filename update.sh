@@ -158,7 +158,21 @@ update_presets() {
     "$BB" find "$Z2_DIR/presets" -type f -exec chmod 0644 {} + 2>/dev/null || true
     for d in lua lists bin; do
         if [ -d "$ROOT_P/$d" ]; then
-            mkdir -p "$Z2_DIR/$d" && cp -rf "$ROOT_P/$d/." "$Z2_DIR/$d/"
+            mkdir -p "$Z2_DIR/$d"
+            if [ "$d" = "lua" ]; then
+                for _lf in "$ROOT_P/lua"/*; do
+                    [ -e "$_lf" ] || continue
+                    _lbn="${_lf##*/}"
+                    case "$_lbn" in
+                        zapret-lib.lua|zapret-antidpi.lua|zapret-auto.lua|zapret-obfs.lua|zapret-pcap.lua|zapret-tests.lua|zapret-wgobfs.lua)
+                            [ -f "$Z2_DIR/lua/$_lbn" ] && continue
+                            ;;
+                    esac
+                    cp -rf "$_lf" "$Z2_DIR/lua/"
+                done
+            else
+                cp -rf "$ROOT_P/$d/." "$Z2_DIR/$d/"
+            fi
             "$BB" find "$Z2_DIR/$d" -type d -exec chmod 0755 {} + 2>/dev/null || true
             "$BB" find "$Z2_DIR/$d" -type f -exec chmod 0644 {} + 2>/dev/null || true
         fi

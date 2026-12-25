@@ -435,6 +435,14 @@
           <button id="allTestBtn" type="button" class="btn" data-mutating="1">Полный</button>
           <button id="stopTestBtn" type="button" class="btn btn-danger" disabled>Стоп</button>
         </div>
+        <div id="testProgressWrap" class="test-progress-wrap mt-10" hidden>
+          <div class="test-progress-head" aria-live="polite">
+            <span id="testProgressText" class="field-lbl">Прогресс: 0 / 0</span>
+            <span id="testProgressEta" class="test-progress-eta"></span>
+          </div>
+          <div id="testProgressBar" class="seg-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+          <div id="testDuelRow" class="duel-row" hidden></div>
+        </div>
         <div id="top3Wrap" hidden>
           <div class="card-head mt-12">
             <span id="top3Title" class="field-lbl">Топ-3 (лучшие из проверенных)</span>

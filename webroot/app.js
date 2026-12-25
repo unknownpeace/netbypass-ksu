@@ -644,23 +644,169 @@ function renderDiagSummary(text) {
   }
 }
 
+const openTestedPresets = new Set();
+
 function parseAllTested(logText) {
   if (!logText) return [];
   const byName = new Map();
+  let lastIdx = 0;
+  let totalCount = 0;
   for (const line of logText.split("\n")) {
     const m = line.match(/^\[(\d+)\/(\d+)\]\s+\[(\d+)\/(\d+)\s*\|\s*(\d+)ms\]\s+(.+?)\s*\|\s*(.+?)\s*$/);
     if (!m) continue;
+    lastIdx = parseInt(m[1], 10);
+    totalCount = parseInt(m[2], 10);
     const score = parseInt(m[3], 10);
     const max = parseInt(m[4], 10);
     const ms = parseInt(m[5], 10);
     const tokens = m[6].trim().split(/\s+/).filter(Boolean);
     const name = m[7].trim();
-    byName.set(name, { score, max, ms, tokens, name });
+    byName.set(name, { score, max, ms, tokens, name, idx: lastIdx, total: totalCount });
   }
   return Array.from(byName.values()).sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
     return a.ms - b.ms;
   });
+}
+
+function parseTokenStatus(rawVal) {
+  const val = String(rawVal || "").trim();
+  const isOk = val === "OK" || val.startsWith("OK(");
+  let code = "";
+  let ms = "";
+  const mm = val.match(/^(?:OK|FAIL)\(([^:)]+)(?::(\d+ms))?\)$/);
+  if (mm) {
+    code = mm[1];
+    ms = mm[2] || "";
+  }
+  if (isOk) {
+    const parts = ["OK"];
+    if (code) parts.push(code);
+    if (ms) parts.push(ms);
+    return { ok: true, kind: "ok", label: parts.join(" · ") };
+  }
+  let kind = "fail";
+  if (code.startsWith("HTTP") || code.startsWith("DNS") || code.startsWith("SZ")) kind = "warn";
+  const parts = [code || "FAIL"];
+  if (ms) parts.push(ms);
+  return { ok: false, kind, label: parts.join(" · ") };
+}
+
+function countTokenKinds(tokens) {
+  let ok = 0;
+  let warn = 0;
+  let fail = 0;
+  const parsed = [];
+  (tokens || []).forEach((tok) => {
+    const eq = tok.lastIndexOf("=");
+    if (eq === -1) return;
+    const dom = tok.slice(0, eq);
+    const st = parseTokenStatus(tok.slice(eq + 1));
+    if (st.kind === "ok") ok++;
+    else if (st.kind === "warn") warn++;
+    else fail++;
+    parsed.push({ dom, st });
+  });
+  return { ok, warn, fail, total: ok + warn + fail, parsed };
+}
+
+function updateTestProgress(logText, items, isRunning) {
+  const wrap = $("testProgressWrap");
+  const bar = $("testProgressBar");
+  const txt = $("testProgressText");
+  const etaEl = $("testProgressEta");
+  const duel = $("testDuelRow");
+  if (!wrap || !bar || !txt || !etaEl) return;
+
+  const hdr = (logText || "").match(/\(\w+:\s*(\d+)\s*presets/);
+  const totalFromHdr = hdr ? parseInt(hdr[1], 10) : 0;
+  const done = items.length;
+  const total = totalFromHdr || (items[0]?.total || 0);
+
+  if (!isRunning && done === 0) {
+    wrap.hidden = true;
+    return;
+  }
+
+  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  bar.setAttribute("aria-valuemax", String(total > 0 ? total : 100));
+  bar.setAttribute("aria-valuenow", String(total > 0 ? done : (isRunning ? 0 : 100)));
+
+  let totOk = 0;
+  let totWarn = 0;
+  let totFail = 0;
+  items.forEach((it) => {
+    if (!it.tokens?.length) return;
+    const c = countTokenKinds(it.tokens);
+    totOk += c.ok;
+    totWarn += c.warn;
+    totFail += c.fail;
+  });
+  const totChecks = totOk + totWarn + totFail;
+
+  bar.textContent = "";
+  const frag = document.createDocumentFragment();
+  const denom = Math.max(total, done, 1);
+  const addSeg = (cls, val) => {
+    if (val <= 0) return;
+    const seg = document.createElement("div");
+    seg.className = "seg " + cls;
+    seg.style.flex = `${val} 1 0`;
+    seg.setAttribute("aria-hidden", "true");
+    frag.appendChild(seg);
+  };
+  if (totChecks > 0) {
+    const filled = Math.max(done, 1);
+    const scale = filled / totChecks;
+    addSeg("ok", totOk * scale);
+    addSeg("warn", totWarn * scale);
+    addSeg("fail", totFail * scale);
+    addSeg("pend", denom - done);
+    bar.setAttribute("aria-valuetext", `${done} из ${total || done}: Прошёл ${totOk}, ТСПУ ${totFail}, Сбой ${totWarn}`);
+  } else {
+    addSeg("ok", done);
+    addSeg("pend", denom - done);
+    bar.setAttribute("aria-valuetext", `${done} из ${total || done}`);
+  }
+  bar.appendChild(frag);
+
+  if (isRunning && total > 0 && done < total) {
+    txt.textContent = `Проверено: ${done} / ${total} (${pct}%)`;
+    const avgMs = done > 0 ? items.reduce((acc, it) => acc + (it.ms || 0), 0) / done : 0;
+    const remSec = avgMs > 0 ? Math.max(1, Math.round(((total - done) * avgMs) / 1000)) : 0;
+    if (remSec > 0) {
+      const m = Math.floor(remSec / 60);
+      const s = remSec % 60;
+      etaEl.textContent = m > 0 ? `~${m}м ${s}с` : `~${s}с`;
+    } else {
+      etaEl.textContent = "";
+    }
+  } else if (done > 0) {
+    txt.textContent = `Готово: ${done}${total > 0 ? ` / ${total}` : ""} (100%)`;
+    etaEl.textContent = items[0] ? `Лидер: ${items[0].score}/${items[0].max}` : "";
+  } else {
+    txt.textContent = "Запуск проверки...";
+    etaEl.textContent = "";
+  }
+
+  if (duel) {
+    duel.textContent = "";
+    if (totChecks > 0) {
+      const mkChip = (cls, text) => {
+        const sp = document.createElement("span");
+        sp.className = "duel-chip " + cls;
+        sp.textContent = text;
+        return sp;
+      };
+      duel.appendChild(mkChip("ok", `Прошёл ${totOk}`));
+      duel.appendChild(mkChip("fail", `ТСПУ ${totFail}`));
+      if (totWarn > 0) duel.appendChild(mkChip("warn", `Сбой ${totWarn}`));
+      duel.hidden = false;
+    } else {
+      duel.hidden = true;
+    }
+  }
+  wrap.hidden = false;
 }
 
 async function copyPresetBody(name) {
@@ -679,14 +825,19 @@ function buildTestedCard(it, rank, activePreset) {
   const row = document.createElement("div");
   row.className = "top3-row";
 
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "btn btn-sm top3-apply" + (it.name === activePreset ? " btn-ok" : "");
-  btn.setAttribute("data-mutating", "1");
-  btn.textContent = label;
-  btn.title = label;
-  btn.disabled = state.busy;
-  btn.onclick = () => runAct(`preset '${escSh(it.name)}'`, 45000, btn, "restarting");
+  const titleEl = document.createElement("div");
+  titleEl.className = "top3-title";
+  titleEl.textContent = label;
+  titleEl.title = label;
+
+  const applyBtn = document.createElement("button");
+  applyBtn.type = "button";
+  const isActive = it.name === activePreset;
+  applyBtn.className = "btn btn-xs " + (isActive ? "btn-ok" : "btn-primary");
+  applyBtn.setAttribute("data-mutating", "1");
+  applyBtn.textContent = isActive ? "Активен" : "Применить";
+  applyBtn.disabled = state.busy || isActive;
+  applyBtn.onclick = () => runAct(`preset '${escSh(it.name)}'`, 45000, applyBtn, "restarting");
 
   const favs = getFavPresets();
   const favBtn = document.createElement("button");
@@ -709,29 +860,76 @@ function buildTestedCard(it, rank, activePreset) {
   copyBtn.textContent = "Копировать";
   copyBtn.onclick = () => copyPresetBody(it.name);
 
-  row.appendChild(btn);
-  row.appendChild(favBtn);
-  row.appendChild(renBtn);
-  row.appendChild(copyBtn);
+  const actions = document.createElement("div");
+  actions.className = "top3-actions";
+  actions.appendChild(applyBtn);
+  actions.appendChild(favBtn);
+  actions.appendChild(renBtn);
+  actions.appendChild(copyBtn);
+
+  row.appendChild(titleEl);
   card.appendChild(row);
+  card.appendChild(actions);
 
   if (it.tokens?.length) {
+    const info = countTokenKinds(it.tokens);
+    const miniBar = document.createElement("div");
+    miniBar.className = "seg-bar seg-bar-sm";
+    miniBar.setAttribute("role", "progressbar");
+    miniBar.setAttribute("aria-valuemin", "0");
+    miniBar.setAttribute("aria-valuemax", String(info.total || 1));
+    miniBar.setAttribute("aria-valuenow", String(info.ok));
+    miniBar.setAttribute("aria-valuetext", `${info.ok} Прошёл, ${info.fail} ТСПУ, ${info.warn} Сбой`);
+    if (info.ok > 0) {
+      const sOk = document.createElement("div");
+      sOk.className = "seg ok";
+      sOk.style.flex = `${info.ok} 1 0`;
+      sOk.setAttribute("aria-hidden", "true");
+      miniBar.appendChild(sOk);
+    }
+    if (info.warn > 0) {
+      const sW = document.createElement("div");
+      sW.className = "seg warn";
+      sW.style.flex = `${info.warn} 1 0`;
+      sW.setAttribute("aria-hidden", "true");
+      miniBar.appendChild(sW);
+    }
+    if (info.fail > 0) {
+      const sF = document.createElement("div");
+      sF.className = "seg fail";
+      sF.style.flex = `${info.fail} 1 0`;
+      sF.setAttribute("aria-hidden", "true");
+      miniBar.appendChild(sF);
+    }
+    card.appendChild(miniBar);
+
     const det = document.createElement("details");
     det.className = "mt-8";
+    if (openTestedPresets.has(it.name)) det.open = true;
+    det.addEventListener("toggle", () => {
+      if (det.open) openTestedPresets.add(it.name);
+      else openTestedPresets.delete(it.name);
+    });
+
+    const failCnt = info.warn + info.fail;
+    const parsed = info.parsed.slice().sort((a, b) => {
+      const ord = { fail: 0, warn: 1, ok: 2 };
+      return (ord[a.st.kind] ?? 3) - (ord[b.st.kind] ?? 3);
+    });
+
     const sum = document.createElement("summary");
     sum.className = "field-lbl";
-    sum.textContent = "Детали по доменам";
+    sum.textContent = failCnt > 0
+      ? `Детали: Прошёл ${info.ok} · ТСПУ ${info.fail} · Сбой ${info.warn}`
+      : `Детали: Прошёл ${info.ok}`;
     det.appendChild(sum);
 
     const tags = document.createElement("div");
     tags.className = "top3-tags";
-    it.tokens.forEach((tok) => {
-      const eq = tok.lastIndexOf("=");
-      if (eq === -1) return;
+    parsed.forEach(({ dom, st }) => {
       const span = document.createElement("span");
-      const ok = tok.slice(eq + 1) === "OK";
-      span.className = "top3-tag " + (ok ? "ok" : "fail");
-      span.textContent = `${tok.slice(0, eq)}: ${ok ? "OK" : "FAIL"}`;
+      span.className = "top3-tag " + st.kind;
+      span.textContent = `${dom}: ${st.label}`;
       tags.appendChild(span);
     });
     det.appendChild(tags);
@@ -746,12 +944,14 @@ function renderTop3(logText, activePreset = "") {
   const allWrap = $("allTestedWrap");
   const allList = $("allTestedList");
   if (!wrap || !list) return;
-  const hash = `${activePreset}|${state.busy ? 1 : 0}|${logText}`;
+  const hash = `${activePreset}|${state.busy ? 1 : 0}|${state.testing ? 1 : 0}|${logText}`;
   if (hash === lastTop3Hash) return;
   lastTop3Hash = hash;
   lastTestLogText = logText || "";
 
+  const prevScroll = allList ? allList.scrollTop : 0;
   const items = parseAllTested(logText);
+  updateTestProgress(logText, items, state.testing);
   list.textContent = "";
   if (allList) allList.textContent = "";
   if (!items.length) {
@@ -781,6 +981,7 @@ function renderTop3(logText, activePreset = "") {
       });
       allList.appendChild(restFrag);
       allWrap.hidden = false;
+      allList.scrollTop = prevScroll;
     } else {
       allWrap.hidden = true;
     }
@@ -928,7 +1129,7 @@ async function startBgTest(mode, btnEl) {
   renderTop3("");
 
   const effTo = state.net === "Wi-Fi" ? "3" : "5";
-  let args = `${mode === "all" ? "--all" : "--quick"} --auto --targets='${escSh(cats || "none")}' --timeout='${escSh(effTo)}'`;
+  let args = `${mode === "all" ? "--all" : "--quick"} --targets='${escSh(cats || "none")}' --timeout='${escSh(effTo)}'`;
   if (doms) args += ` --domains '${escSh(doms)}'`;
 
   const res = await ksuExec(`${ACT} test-bg ${args}`);
