@@ -39,9 +39,3 @@
 
 - `.github/workflows/ci.yml` — проверка синтаксиса `.sh` (`sh -n`), LF-переносов, JS в WebUI (`node --check`) и валидация `config.template.yaml` через `mihomo -t`.
 - `.github/workflows/release.yml` — автоматическая сборка `netbypass_ksu.zip`, `netbypass_scripts.tar.gz` и `update.json` (подтягивает актуальные `mihomo`, `zashboard`, `nfqws2`, `curl` и пресеты).
-
-## Интерфейс
-
-<p align="center">
-  <img src="docs/webui.png" width="320" alt="NetBypass KSU WebUI" />
-</p>
