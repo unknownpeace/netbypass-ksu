@@ -215,6 +215,42 @@ function toggleFavPreset(name) {
   if (lastTestLogText) renderTop3(lastTestLogText, state.preset || "");
 }
 
+function getPresetAliases() {
+  try {
+    const raw = localStorage.getItem("nb_preset_aliases");
+    const obj = raw ? JSON.parse(raw) : {};
+    return obj && typeof obj === "object" && !Array.isArray(obj) ? obj : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function displayPresetName(name) {
+  const aliases = getPresetAliases();
+  const a = typeof aliases[name] === "string" ? aliases[name].trim() : "";
+  return a || name;
+}
+
+function promptPresetAlias(name) {
+  const aliases = getPresetAliases();
+  const cur = typeof aliases[name] === "string" ? aliases[name] : "";
+  const next = window.prompt(`Своё имя для:\n${name}\n\n(оставьте пустым, чтобы сбросить)`, cur);
+  if (next === null) return;
+  const trimmed = next.trim();
+  if (trimmed) aliases[name] = trimmed;
+  else delete aliases[name];
+  try {
+    localStorage.setItem("nb_preset_aliases", JSON.stringify(aliases));
+  } catch (_) {}
+  lastTop3Hash = "";
+  if (Array.isArray(state.presets)) {
+    fillSelect("wifiPreset", state.presets, $("wifiPreset") ? $("wifiPreset").value : state.wifiPreset);
+    fillSelect("mobPreset", state.presets, $("mobPreset") ? $("mobPreset").value : state.mobPreset);
+  }
+  if (Array.isArray(state.customPresets)) renderCustomPresets(state.customPresets);
+  if (lastTestLogText) renderTop3(lastTestLogText, state.preset || "");
+}
+
 function fillSelect(id, list, selected) {
   const sel = $(id);
   if (!sel) return;
@@ -222,14 +258,15 @@ function fillSelect(id, list, selected) {
   const sorted = favs.size
     ? [...list.filter((x) => favs.has(x)), ...list.filter((x) => !favs.has(x))]
     : list;
-  const hash = sorted.map((x) => (favs.has(x) ? `★${x}` : x)).join("\n");
+  const hash = sorted.map((x) => `${favs.has(x) ? "★" : ""}${displayPresetName(x)}=${x}`).join("\n");
   if (sel.dataset.hash !== hash) {
     sel.textContent = "";
     const frag = document.createDocumentFragment();
     sorted.forEach((item) => {
       const opt = document.createElement("option");
       opt.value = item;
-      opt.textContent = favs.has(item) ? `★ ${item}` : item;
+      const lbl = displayPresetName(item);
+      opt.textContent = favs.has(item) ? `★ ${lbl}` : lbl;
       frag.appendChild(opt);
     });
     sel.appendChild(frag);
@@ -632,7 +669,8 @@ async function copyPresetBody(name) {
 }
 
 function buildTestedCard(it, rank, activePreset) {
-  const label = `#${rank}: ${it.name} (${it.score}/${it.max} • ${(it.ms / 1000).toFixed(1)}s)`;
+  const disp = displayPresetName(it.name);
+  const label = `#${rank}: ${disp} (${it.score}/${it.max} • ${(it.ms / 1000).toFixed(1)}s)`;
   const card = document.createElement("div");
   card.className = "top3-card";
 
@@ -656,6 +694,13 @@ function buildTestedCard(it, rank, activePreset) {
   favBtn.title = favs.has(it.name) ? "Убрать из избранного" : "В избранное";
   favBtn.onclick = () => toggleFavPreset(it.name);
 
+  const renBtn = document.createElement("button");
+  renBtn.type = "button";
+  renBtn.className = "btn btn-xs btn-ghost";
+  renBtn.textContent = "✎";
+  renBtn.title = "Переименовать (алиас)";
+  renBtn.onclick = () => promptPresetAlias(it.name);
+
   const copyBtn = document.createElement("button");
   copyBtn.type = "button";
   copyBtn.className = "btn btn-xs btn-ghost";
@@ -664,6 +709,7 @@ function buildTestedCard(it, rank, activePreset) {
 
   row.appendChild(btn);
   row.appendChild(favBtn);
+  row.appendChild(renBtn);
   row.appendChild(copyBtn);
   card.appendChild(row);
 
@@ -761,7 +807,9 @@ function renderCustomPresets(customPresets) {
     item.className = "cp-item";
     const nm = document.createElement("span");
     nm.className = "cp-item-name";
-    nm.textContent = favs.has(name) ? `★ ${name}` : name;
+    const lbl = displayPresetName(name);
+    nm.textContent = favs.has(name) ? `★ ${lbl}` : lbl;
+    nm.title = name;
     const btns = document.createElement("div");
     btns.className = "row-gap";
 
@@ -771,6 +819,13 @@ function renderCustomPresets(customPresets) {
     fav.textContent = favs.has(name) ? "★" : "☆";
     fav.title = favs.has(name) ? "Убрать из избранного" : "В избранное";
     fav.onclick = () => toggleFavPreset(name);
+
+    const ren = document.createElement("button");
+    ren.type = "button";
+    ren.className = "btn btn-xs btn-ghost";
+    ren.textContent = "✎";
+    ren.title = "Переименовать (алиас)";
+    ren.onclick = () => promptPresetAlias(name);
 
     const ed = document.createElement("button");
     ed.type = "button";
@@ -789,6 +844,7 @@ function renderCustomPresets(customPresets) {
     del.onclick = () => runAct(`preset-delete '${escSh(name)}'`, 15000, del, "idle");
 
     btns.appendChild(fav);
+    btns.appendChild(ren);
     btns.appendChild(ed);
     btns.appendChild(del);
     item.appendChild(nm);
