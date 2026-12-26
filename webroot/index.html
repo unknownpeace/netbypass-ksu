@@ -318,6 +318,26 @@
     </div>
 
     <div id="sub-nodes" class="subpanel">
+      <section class="card rfx-hero-card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Обзор пула узлов</h2>
+            <div class="switch-sub">Состояние нод по данным последнего замера Mihomo</div>
+          </div>
+          <div class="row-gap">
+            <button id="nfxGoGroupsBtn" type="button" class="btn btn-xs btn-accent">Группы →</button>
+            <button id="nfxReloadBtn" type="button" class="btn btn-xs btn-ghost">↻</button>
+          </div>
+        </div>
+        <div class="nfx-kpis">
+          <div class="nfx-kpi"><span class="nfx-kpi-lbl">Всего</span><span id="nfxTotal" class="nfx-kpi-val mono">—</span></div>
+          <div class="nfx-kpi nfx-ok"><span class="nfx-kpi-lbl">Живых</span><span id="nfxAlive" class="nfx-kpi-val mono">—</span></div>
+          <div class="nfx-kpi nfx-err"><span class="nfx-kpi-lbl">Оффлайн</span><span id="nfxDead" class="nfx-kpi-val mono">—</span></div>
+          <div class="nfx-kpi nfx-accent"><span class="nfx-kpi-lbl">Мин. пинг</span><span id="nfxBest" class="nfx-kpi-val mono">—</span></div>
+        </div>
+        <div id="nfxProtos" class="nfx-proto-row"></div>
+      </section>
+
       <section class="card">
         <div class="card-head">
           <h2 class="card-title">Подписка Mihomo</h2>
@@ -472,58 +492,153 @@
     </div>
 
     <!-- Subtab 3: DPI & Presets -->
-    <div id="sub-dpi" class="subpanel">
-      <section class="card">
+    <div id="sub-dpi" class="subpanel dfx-panel">
+      <!-- 1. Hero Engine + Live Flow -->
+      <section id="dfxHeroCard" class="card dfx-hero-card">
         <div class="card-head">
-          <h2 class="card-title">Профили Zapret2</h2>
-          <span id="ovPreset" class="badge badge-muted">—</span>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <div class="dfx-emblem" aria-hidden="true">
+              <svg viewBox="0 0 28 28" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2.5L4.5 6.8v6.7c0 5.9 4 10.6 9.5 12 5.5-1.4 9.5-6.1 9.5-12V6.8L14 2.5z"/>
+                <path d="M9 13h3.2M15.8 13H19M12.2 10.2v5.6M15.8 10.2v5.6"/>
+              </svg>
+            </div>
+            <div style="min-width:0">
+              <h2 class="card-title">Движок Zapret2</h2>
+              <div class="switch-sub">Обход DPI на уровне ядра</div>
+            </div>
+          </div>
+          <span id="dfxStatePill" class="badge badge-ok mono">NFQUEUE 200</span>
         </div>
-        <div id="z2EnabledCard" class="switch-row" role="switch" tabindex="0" aria-checked="true" aria-label="Zapret2 (nfqws2)">
+
+        <div id="dfxFlow" class="dfx-flow" aria-label="Схема обработки пакетов">
+          <div class="dfx-node">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6M9 13h4"/></svg>
+            <span>TLS Hello</span>
+          </div>
+          <span class="dfx-arrow">
+            <svg viewBox="0 0 24 12" width="20" height="10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M1 6h20M16 1l5 5-5 5"/></svg>
+          </span>
+          <div class="dfx-node dfx-node-core">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h6M14 7h6M4 12h16M4 17h4M12 17h8"/></svg>
+            <span>Split / Fake</span>
+          </div>
+          <span class="dfx-arrow">
+            <svg viewBox="0 0 24 12" width="20" height="10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M1 6h20M16 1l5 5-5 5"/></svg>
+          </span>
+          <div class="dfx-node dfx-node-ok">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.3 2.3 4.7-4.8"/></svg>
+            <span>DPI OK</span>
+          </div>
+        </div>
+
+        <div id="z2EnabledCard" class="switch-row dfx-master-switch mt-10" role="switch" tabindex="0" aria-checked="true" aria-label="Zapret2 (nfqws2)">
           <div>
             <div class="switch-title">Zapret2 (nfqws2)</div>
             <div id="z2EnabledLbl" class="switch-sub">Обход DPI на уровне ядра</div>
           </div>
           <div class="switch"><div class="switch-knob"></div></div>
         </div>
-        <div class="grid-2 mt-10">
-          <div class="field">
-            <label class="field-lbl" for="wifiPreset">Для Wi-Fi</label>
-            <select id="wifiPreset" class="select"></select>
+
+        <div class="dfx-pills-row">
+          <span id="dfxNetPill" class="dfx-mini-pill mono">Сеть</span>
+          <span id="dfxVoicePill" class="dfx-mini-pill mono">Voice UDP: 443</span>
+          <span id="dfxQuicPill" class="dfx-mini-pill mono">QUIC: Пропуск</span>
+        </div>
+      </section>
+
+      <!-- 2. Network Profile Selectors (redesigned tiles + custom selects) -->
+      <section class="card dfx-card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Стратегии по сетям</h2>
+            <div class="switch-sub">Автоматически применяются при смене сети</div>
           </div>
-          <div class="field">
-            <label class="field-lbl" for="mobPreset">Для LTE / Mobile</label>
-            <select id="mobPreset" class="select"></select>
+          <span id="ovPreset" class="badge badge-muted mono">—</span>
+        </div>
+
+        <div class="dfx-prof-grid">
+          <div class="dfx-prof-tile dfx-prof-wifi">
+            <label class="dfx-prof-head" for="wifiPreset">
+              <span class="dfx-prof-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>
+              </span>
+              <span>Wi-Fi</span>
+            </label>
+            <div class="dfx-select-wrap">
+              <select id="wifiPreset" class="select dfx-select"></select>
+              <svg class="dfx-select-caret" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+          </div>
+
+          <div class="dfx-prof-tile dfx-prof-lte">
+            <label class="dfx-prof-head" for="mobPreset">
+              <span class="dfx-prof-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20h16"/><rect x="5" y="13" width="3" height="5" rx="1"/><rect x="10.5" y="9" width="3" height="9" rx="1"/><rect x="16" y="4" width="3" height="14" rx="1"/></svg>
+              </span>
+              <span>LTE / 5G</span>
+            </label>
+            <div class="dfx-select-wrap">
+              <select id="mobPreset" class="select dfx-select"></select>
+              <svg class="dfx-select-caret" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
           </div>
         </div>
+
         <div class="grid-2 mt-10">
-          <button id="saveNetPresetsBtn" type="button" class="btn btn-primary" data-mutating="1">Применить</button>
-          <button id="openCustomPresetBtn" type="button" class="btn" data-mutating="1">+ Своя стратегия</button>
+          <button id="saveNetPresetsBtn" type="button" class="btn btn-primary dfx-btn-icon" data-mutating="1">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            <span>Применить</span>
+          </button>
+          <button id="openCustomPresetBtn" type="button" class="btn dfx-btn-icon" data-mutating="1">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>Своя стратегия</span>
+          </button>
         </div>
+
         <div id="favPresetsWrap" class="stack mt-10" hidden></div>
         <div id="customPresetsWrap" class="stack mt-10" hidden></div>
-        <div class="stack mt-10">
-          <div id="voiceUdpCard" class="switch-row" role="switch" tabindex="0" aria-checked="false" aria-label="Голосовые UDP-порты">
-            <div>
-              <div class="switch-title">Голосовые UDP-порты</div>
-              <div id="voiceUdpLbl" class="switch-sub">Discord / WebRTC (выкл — только 443)</div>
-            </div>
+      </section>
+
+      <!-- 3. Traffic Behavior Toggles (2-col glass tiles) -->
+      <section class="dfx-toggle-grid" aria-label="Поведение трафика DPI">
+        <div id="voiceUdpCard" class="switch-row dfx-toggle-tile" role="switch" tabindex="0" aria-checked="false" aria-label="Голосовые UDP-порты">
+          <div class="dfx-toggle-top">
+            <span class="dfx-toggle-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+            </span>
             <div class="switch"><div class="switch-knob"></div></div>
           </div>
-          <div id="quicBlockCard" class="switch-row" role="switch" tabindex="0" aria-checked="false" aria-label="Блокировать QUIC (UDP 443)">
-            <div>
-              <div class="switch-title">Блокировать QUIC (UDP 443)</div>
-              <div id="quicBlockLbl" class="switch-sub">Заставить браузеры идти по TCP</div>
-            </div>
+          <div class="dfx-toggle-body">
+            <div class="switch-title">Voice UDP</div>
+            <div id="voiceUdpLbl" class="switch-sub">Discord / WebRTC</div>
+          </div>
+        </div>
+
+        <div id="quicBlockCard" class="switch-row dfx-toggle-tile" role="switch" tabindex="0" aria-checked="false" aria-label="Блокировать QUIC (UDP 443)">
+          <div class="dfx-toggle-top">
+            <span class="dfx-toggle-ico dfx-toggle-ico-warn" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </span>
             <div class="switch"><div class="switch-knob"></div></div>
+          </div>
+          <div class="dfx-toggle-body">
+            <div class="switch-title">Блок QUIC</div>
+            <div id="quicBlockLbl" class="switch-sub">UDP 443 → TCP</div>
           </div>
         </div>
       </section>
 
-      <section class="card">
+      <!-- 4. Strategy Lab (Benchmark) -->
+      <section class="card dfx-card dfx-lab-card">
         <div class="card-head">
-          <h2 class="card-title">Подбор стратегии DPI</h2>
+          <div>
+            <h2 class="card-title">Лаборатория подбора</h2>
+            <div class="switch-sub">Проверка стратегий в изолированном BYPASS-режиме</div>
+          </div>
         </div>
-        <div class="chips" role="group" aria-label="Категории доменов">
+
+        <div class="chips dfx-chips" role="group" aria-label="Категории доменов">
           <label class="chip"><input type="checkbox" class="tcat" value="yt" checked><span>YouTube</span></label>
           <label class="chip"><input type="checkbox" class="tcat" value="dc" checked><span>Discord</span></label>
           <label class="chip"><input type="checkbox" class="tcat" value="cf" checked><span>Cloudflare</span></label>
@@ -533,15 +648,30 @@
           <label class="chip"><input type="checkbox" class="tcat" value="cdn"><span>Fastly/Akamai</span></label>
           <label class="chip"><input type="checkbox" class="tcat" value="other"><span>Oracle/Vultr</span></label>
         </div>
+
         <div class="field mt-10">
-          <label class="field-lbl" for="customDom">Свои домены</label>
-          <input id="customDom" type="text" class="input" placeholder="youtube.com, rutracker.org">
+          <label class="field-lbl" for="customDom">Свои домены для проверки</label>
+          <div class="dfx-input-well">
+            <svg class="dfx-input-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/></svg>
+            <input id="customDom" type="text" class="input dfx-input" placeholder="youtube.com, rutracker.org">
+          </div>
         </div>
-        <div class="grid-3 mt-10">
-          <button id="quickTestBtn" type="button" class="btn btn-primary" data-mutating="1">Быстрый</button>
-          <button id="allTestBtn" type="button" class="btn" data-mutating="1">Полный</button>
-          <button id="stopTestBtn" type="button" class="btn btn-danger" disabled>Стоп</button>
+
+        <div class="dfx-launch-deck mt-12">
+          <button id="quickTestBtn" type="button" class="btn btn-primary dfx-btn-icon" data-mutating="1">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span>Быстрый</span>
+          </button>
+          <button id="allTestBtn" type="button" class="btn dfx-btn-icon" data-mutating="1">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><line x1="12" y1="3" x2="12" y2="8"/></svg>
+            <span>Полный</span>
+          </button>
+          <button id="stopTestBtn" type="button" class="btn btn-danger dfx-btn-icon" disabled>
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+            <span>Стоп</span>
+          </button>
         </div>
+
         <div id="testProgressWrap" class="test-progress-wrap mt-10" hidden>
           <div class="test-progress-head" aria-live="polite">
             <span id="testProgressText" class="field-lbl">Прогресс: 0 / 0</span>
@@ -948,6 +1078,8 @@
 <script src="dashboard/clients.js"></script>
 <script src="dashboard/analyzer.js"></script>
 <script src="dashboard/rules-fx.js"></script>
+<script src="dashboard/nodes-fx.js"></script>
+<script src="dashboard/dpi-fx.js"></script>
 <script src="dashboard/index.js"></script>
 
 </body>
