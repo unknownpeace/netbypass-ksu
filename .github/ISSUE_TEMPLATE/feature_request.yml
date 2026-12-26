@@ -1,7 +1,12 @@
 name: "💡 Предложение / Feature request"
-description: Предложить новую функцию, улучшение маршрутизации, Zapret2 или WebUI
+description: Предложить улучшение для маршрутизации, Zapret2, подписок или WebUI
 labels: ["enhancement"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        > Хорошая идея = **какую боль решает** + **как должна работать**. Чем проще, тем быстрее появится в `main`.
+
   - type: dropdown
     id: area
     attributes:
@@ -20,21 +25,28 @@ body:
   - type: textarea
     id: problem
     attributes:
-      label: Какую задачу или проблему это решает?
-      placeholder: "Опишите, чего сейчас не хватает или что приходится делать вручную."
+      label: Какую задачу или боль это решает?
+      placeholder: "Например: неудобно каждый раз заново выбирать..."
     validations:
       required: true
 
   - type: textarea
     id: proposal
     attributes:
-      label: Как вы видите решение?
-      placeholder: "Опишите желаемое поведение, интерфейс или настройки."
+      label: Как это должно работать?
+      placeholder: "Коротко опишите желаемое поведение или внешний вид."
     validations:
       required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Как поймём, что готово? (необязательно)
+      description: Помогает и при разработке, и когда задачу забирает ИИ-агент.
+      placeholder: "Например: кнопка отображается на вкладке «Сеть», значение сохраняется после перезагрузки WebUI."
 
   - type: textarea
     id: alternatives
     attributes:
       label: Альтернативы (необязательно)
-      placeholder: "Если уже пробовали обходной способ — расскажите о нём."
+      placeholder: "Если уже пробовали обходной путь — расскажите о нём."
