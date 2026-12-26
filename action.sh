@@ -790,6 +790,23 @@ case "$1" in
                 $6 == "MetaTun" { rx += $2 }
                 END { printf "TRAFFIC=%d|%d\n", tx + 0, rx + 0 }
             '
+            _cb=$(find_curl || true)
+            if [ -n "$_cb" ] && [ -x "$_cb" ]; then
+                _mh_port=$(sed -n 's/^external-controller:[^:]*:\([0-9][0-9]*\).*/\1/p' "$RUN_DIR/config.yaml" 2>/dev/null | head -n 1)
+                [ -n "$_mh_port" ] || _mh_port=9090
+                _mh_sec=$(sed -n 's/^secret:[[:space:]]*//p' "$RUN_DIR/config.yaml" 2>/dev/null | head -n 1 | tr -d "\"'\r")
+                if [ -n "$_mh_sec" ]; then
+                    _mh_raw=$("$_cb" -sS --max-time 2 -H "Authorization: Bearer $_mh_sec" "http://127.0.0.1:${_mh_port}/connections" 2>/dev/null || true)
+                else
+                    _mh_raw=$("$_cb" -sS --max-time 2 "http://127.0.0.1:${_mh_port}/connections" 2>/dev/null || true)
+                fi
+                case "$_mh_raw" in
+                    *"connections"*)
+                        echo "MH_API=1"
+                        printf '%s' "$_mh_raw" | grep -oE '"sourceIP":"[0-9.]+"' | awk -F'"' '{c[$4]++} END {for (ip in c) print "MH_CONN=" ip "|" c[ip]}'
+                        ;;
+                esac
+            fi
         else
             echo "ACTIVE=0"
         fi
