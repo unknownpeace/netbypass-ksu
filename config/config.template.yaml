@@ -116,6 +116,13 @@ proxies:
     routing-mark: 268435456
 
 proxy-groups:
+  - name: "GLOBAL"
+    type: select
+    hidden: true
+    proxies:
+      - "🌍 Мир"
+      - DIRECT
+
   - name: "🌍 Мир"
     type: select
     proxies:

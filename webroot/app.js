@@ -2558,7 +2558,6 @@ refresh();
     { name: "🌍 Мир", type: "select", filter: "", builtin: true, meta: "Базовая группа (весь прокси-трафик)" },
     { name: "DIRECT", type: "direct", filter: "", builtin: true, meta: "Прямой выход мимо туннеля" },
     { name: "⚡ Zapret2", type: "direct", filter: "", builtin: true, meta: "Обход DPI (nfqws2)" },
-    { name: "🛡 Фильтр", type: "select", filter: "", builtin: true, meta: "Фильтр рекламы / блокировка" },
     { name: "REJECT", type: "reject", filter: "", builtin: true, meta: "Полная блокировка" },
   ];
 
@@ -2614,13 +2613,18 @@ refresh();
 
   function renderGroupChips() {
     const all = getAllGroups();
-    if (!all.some((g) => g.name === activeGroup)) activeGroup = "🌍 Мир";
+    const countRules = (name) =>
+      tagRules.filter((r) => r.target === name).length +
+      appRules.filter((r) => r.target === name).length +
+      domainRules.filter((r) => r.target === name).length;
+
+    const visible = all.filter((g) => !g.builtin || countRules(g.name) > 0);
+    if (!visible.some((g) => g.name === activeGroup)) {
+      activeGroup = visible[0]?.name || "";
+    }
     chipsEl.innerHTML = "";
-    for (const g of all) {
-      const cnt =
-        tagRules.filter((r) => r.target === g.name).length +
-        appRules.filter((r) => r.target === g.name).length +
-        domainRules.filter((r) => r.target === g.name).length;
+    const addChipBtn = (g) => {
+      const cnt = countRules(g.name);
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "group-chip" + (g.name === activeGroup ? " active" : "");
@@ -2644,7 +2648,10 @@ refresh();
         renderAppPicker();
       });
       chipsEl.appendChild(btn);
-    }
+    };
+
+    visible.forEach(addChipBtn);
+
     const addChip = document.createElement("button");
     addChip.type = "button";
     addChip.className = "group-chip group-chip-add";

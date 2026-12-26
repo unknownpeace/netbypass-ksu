@@ -185,7 +185,7 @@ render_mh_cfg() {
     _dns_port="${DNS_PORT:-10553}"
     _proxy_doh="${PROXY_DOH:-}"
     _direct_doh="${DIRECT_DOH:-}"
-    sed -e "s|__SUB_URL__|$ESC_URL|g" -e "s|__DNS_PORT__|$_dns_port|g" "$TPL" | SUB_UA_HDR="$_sub_ua_hdr" LP_USER="$_lp_user" LP_PASS="$_lp_pass" TUN_FILTER_YAML="$_tun_filter_yaml" PROXY_DOH="$_proxy_doh" DIRECT_DOH="$_direct_doh" awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" -v lp_en="$_lp_en" -v lp_host="$_lp_host" -v lp_port="$_lp_port" -v lp_pkgs="$_lp_pkgs" '
+    sed -e "s|__SUB_URL__|$ESC_URL|g" -e "s|__DNS_PORT__|$_dns_port|g" "$TPL" | SUB_UA_HDR="$_sub_ua_hdr" LP_USER="$_lp_user" LP_PASS="$_lp_pass" TUN_FILTER_YAML="$_tun_filter_yaml" PROXY_DOH="$_proxy_doh" DIRECT_DOH="$_direct_doh" awk -v has_sub="$([ -n "$SUB_URL" ] && echo 1 || echo 0)" -v has_nodes="$HAS_NODES" -v lp_en="$_lp_en" -v lp_host="$_lp_host" -v lp_port="$_lp_port" -v lp_pkgs="$_lp_pkgs" -v z2_en="${Z2_ENABLED:-1}" '
     BEGIN { in_prov = 0; in_main = 0; skip_grp = 0; in_dns_d = 0; in_dns_p = 0 }
     ENVIRON["DIRECT_DOH"] != "" && $0 == "  direct-nameserver:" {
         in_dns_d = 1
@@ -328,6 +328,7 @@ render_mh_cfg() {
         print ""
         next
     }
+    z2_en != "1" && $0 == "      - \"⚡ Zapret2\"" { next }
     has_sub == 0 && has_nodes == 0 && $0 == "  - name: \"⚡ Auto-Best\"" {
         skip_grp = 1; next
     }
@@ -428,8 +429,12 @@ render_mh_cfg() {
 "
                 fi
                 _grp_snip="${_grp_snip}      - \"🌍 Мир\"
-      - \"⚡ Zapret2\"
-      - DIRECT
+"
+                if [ "${Z2_ENABLED:-1}" = "1" ]; then
+                    _grp_snip="${_grp_snip}      - \"⚡ Zapret2\"
+"
+                fi
+                _grp_snip="${_grp_snip}      - DIRECT
       - REJECT
 "
                 if [ -n "$_use_snip" ]; then

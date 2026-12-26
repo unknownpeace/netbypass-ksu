@@ -1234,6 +1234,7 @@ case "$1" in
                         /system/bin/sh "$FW" z2-stop >/dev/null 2>&1 || true
                         echo "[OK] Zapret2 stopped"
                     fi
+                    mh_running && mh_hot_reload >/dev/null 2>&1 || true
                 fi
                 ;;
             *) echo "Usage: $0 z2-enabled {0|1}"; exit 1 ;;
