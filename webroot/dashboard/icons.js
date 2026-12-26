@@ -17,6 +17,12 @@
     google: `<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z"/></svg>`,
     cloudflare: `<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M16.5088 16.8447c.1475-.5068.0908-.9707-.1553-1.3154-.2246-.3164-.6045-.499-1.0615-.5205l-8.6592-.1123a.1559.1559 0 0 1-.1333-.0713.158.158 0 0 1-.0146-.1465.212.212 0 0 1 .1914-.1465l8.7363-.1123c1.0352-.0488 2.1602-.8867 2.5537-1.9121l.499-1.3018c.0205-.0566.0283-.1191.0146-.1826-.5625-2.5439-2.835-4.4424-5.5566-4.4424-2.5078 0-4.6367 1.6172-5.4023 3.8652-.4912-.3662-1.124-.5615-1.8057-.499-1.2109.1123-2.1816 1.083-2.2939 2.2939-.0283.3164 0 .6182.0771.9062C1.4775 13.3477 0 14.8721 0 16.7529c0 .1689.0146.3379.0352.499a.157.157 0 0 0 .1553.1406h16.1787a.193.193 0 0 0 .1826-.1406z"/></svg>`,
     apple: `<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>`,
+    bank: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 3 3 8 21 8"/><line x1="5" y1="8" x2="5" y2="17"/><line x1="10" y1="8" x2="10" y2="17"/><line x1="14" y1="8" x2="14" y2="17"/><line x1="19" y1="8" x2="19" y2="17"/><line x1="3" y1="20" x2="21" y2="20"/></svg>`,
+    ru: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="M2.5 9.5h19" stroke="#f8fafc" stroke-width="3.2"/><path d="M2.5 12h19" stroke="#3b82f6" stroke-width="3.8"/><path d="M2.5 16h19" stroke="#ef4444" stroke-width="4"/></svg>`,
+    yandex: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4v16"/><path d="M16 12h-3a4.2 4.2 0 1 1 0-8h3"/><path d="M12.5 12L7.5 20"/></svg>`,
+    vk: `<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12.785 16.241s.288-.032.436-.194c.136-.148.132-.427.132-.427s-.02-1.304.587-1.496c.596-.19 1.362 1.259 2.174 1.815.613.42 1.08.328 1.08.328l2.17-.03s1.135-.07.597-.964c-.044-.073-.314-.662-1.618-1.872-1.366-1.268-1.183-1.063.462-3.256.999-1.332 1.399-2.145 1.274-2.494-.12-.332-.855-.244-.855-.244l-2.443.015s-.181-.025-.316.056c-.132.079-.217.263-.217.263s-.387 1.032-.903 1.91c-1.088 1.852-1.524 1.95-1.702 1.835-.414-.268-.311-1.076-.311-1.65 0-1.793.272-2.541-.529-2.735-.266-.064-.461-.107-1.14-.114-.872-.009-1.61.003-2.027.207-.278.136-.492.44-.362.457.162.022.528.099.722.363.25.341.241 1.107.241 1.107s.144 2.111-.336 2.373c-.33.18-.782-.187-1.753-1.868-.497-.86-.872-1.81-.872-1.81s-.072-.177-.202-.272c-.157-.115-.376-.151-.376-.151l-2.323.015s-.349.01-.477.162c-.114.135-.009.413-.009.413s1.82 4.258 3.881 6.404c1.89 1.969 4.035 1.839 4.035 1.839z"/></svg>`,
+    cart: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/><path d="M3 4h2l2.4 11h11l2-7.5H6"/></svg>`,
+    gov: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5L4.5 6v5.8c0 5 3.2 9 7.5 10.2 4.3-1.2 7.5-5.2 7.5-10.2V6L12 2.5z"/><path d="M9 12h6M12 9v6"/></svg>`,
     globe: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/></svg>`
   };
 
@@ -37,7 +43,16 @@
     { key: "x", label: "X", svg: SVGS.x, color: "#e2e8f0", re: /(^|\.)(x\.com|twitter\.com|twimg\.com)$/i },
     { key: "google", label: "Google", svg: SVGS.google, color: "#60a5fa", re: /google|googleapis|gstatic|gmail|android/i },
     { key: "cloudflare", label: "Cloudflare", svg: SVGS.cloudflare, color: "#fb923c", re: /cloudflare|1\.1\.1\.1/i },
-    { key: "apple", label: "Apple", svg: SVGS.apple, color: "#d1d5db", re: /apple\.com|icloud\.com|mzstatic/i }
+    { key: "apple", label: "Apple", svg: SVGS.apple, color: "#d1d5db", re: /apple\.com|icloud\.com|mzstatic/i },
+    // Russian banks & popular RU services
+    { key: "bank", label: "Банк РФ", svg: SVGS.bank, color: "#22c55e", re: /sberbank|sber\.ru|tbank\.ru|tinkoff|alfabank|vtb\.ru|gazprombank|sovcombank|psbank|raiffeisen|nspk\.ru|mironline|ozonbank|open\.ru/i },
+    { key: "yandex", label: "Яндекс", svg: SVGS.yandex, color: "#facc15", re: /yandex|ya\.ru|yastatic|kinopoisk|dzen\.ru|zen\.yandex/i },
+    { key: "vk", label: "VK", svg: SVGS.vk, color: "#3b82f6", re: /(^|\.)(vk\.com|vk\.ru|vkvideo\.ru|userapi\.com|ok\.ru|mycdn\.me|mail\.ru)$/i },
+    { key: "ozon", label: "Ozon", svg: SVGS.cart, color: "#60a5fa", re: /ozon\.ru|ozone\.ru/i },
+    { key: "wb", label: "Wildberries", svg: SVGS.cart, color: "#c084fc", re: /wildberries\.ru|wb\.ru|wbbasket\.ru/i },
+    { key: "avito", label: "Avito", svg: SVGS.cart, color: "#34d399", re: /avito\.ru|avito\.st/i },
+    { key: "gov", label: "Госуслуги", svg: SVGS.gov, color: "#60a5fa", re: /gosuslugi\.ru|esia\.gosuslugi|nalog\.gov\.ru|mos\.ru/i },
+    { key: "ru", label: "РФ трафик", svg: SVGS.ru, color: "#60a5fa", re: /\.(ru|рф|su)$|rutube\.ru|2gis\.(ru|com)|mts\.ru|beeline\.ru|megafon\.ru|tele2\.ru|t2\.ru|ivi\.ru|wink\.ru|kion\.ru/i }
   ];
 
   function classify(conn) {
@@ -47,6 +62,7 @@
       if (s.re.test(hay)) return s;
     }
     const chainTop = (conn?.chains || []).slice(-1)[0] || "";
+    if (/Россия|DIRECT/i.test(chainTop)) return { key: "ru", label: "РФ трафик", svg: SVGS.ru, color: "#60a5fa" };
     if (/Игры|Gaming/i.test(chainTop)) return { key: "game", label: "Игры", svg: SVGS.game, color: "#fb7185" };
     if (/нейросет|AI/i.test(chainTop)) return { key: "ai", label: "AI", svg: SVGS.ai, color: "#2dd4bf" };
     if (/Связь/i.test(chainTop)) return { key: "telegram", label: "Связь", svg: SVGS.telegram, color: "#38bdf8" };

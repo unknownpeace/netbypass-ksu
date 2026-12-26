@@ -545,6 +545,25 @@
           <span id="dfxVoicePill" class="dfx-mini-pill mono">Voice UDP: 443</span>
           <span id="dfxQuicPill" class="dfx-mini-pill mono">QUIC: Пропуск</span>
         </div>
+
+        <div class="dfx-legend-grid" aria-label="Обозначения результатов DPI-теста">
+          <span class="dfx-legend-item ok">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5L4.5 6v5.8c0 5 3.2 9 7.5 10.2 4.3-1.2 7.5-5.2 7.5-10.2V6L12 2.5z"/><polyline points="8.7 12.2 11 14.5 15.5 9.8"/></svg>
+            <span>Прошёл</span>
+          </span>
+          <span class="dfx-legend-item fail">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/><line x1="4" y1="20" x2="20" y2="4"/></svg>
+            <span>ТСПУ</span>
+          </span>
+          <span class="dfx-legend-item drop">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 15l-2 2a3.5 3.5 0 0 1-5-5l2-2"/><path d="M15 9l2-2a3.5 3.5 0 0 1 5 5l-2 2"/><line x1="4" y1="4" x2="20" y2="20"/></svg>
+            <span>Разрыв</span>
+          </span>
+          <span class="dfx-legend-item warn">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h10"/><line x1="17" y1="14" x2="17" y2="17.5"/><circle cx="17" cy="20" r="0.8" fill="currentColor" stroke="none"/></svg>
+            <span>DNS / HTTP</span>
+          </span>
+        </div>
       </section>
 
       <!-- 2. Network Profile Selectors (redesigned tiles + custom selects) -->
@@ -696,55 +715,118 @@
       </section>
     </div>
 
-    <!-- Subtab 4: Local Proxy Bridge -->
-    <div id="sub-bridge" class="subpanel">
-      <section class="card">
+    <!-- Subtab 4: Local Proxy Bridge (redesigned) -->
+    <div id="sub-bridge" class="subpanel dfx-panel">
+      <section id="bfxHeroCard" class="card bfx-hero-card">
         <div class="card-head">
-          <div>
-            <h2 class="card-title">Локальный прокси (Мост)</h2>
-            <div class="switch-sub">Выход подписки и правил через внешний SOCKS5</div>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <div class="bfx-emblem" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+              </svg>
+            </div>
+            <div style="min-width:0">
+              <h2 class="card-title">Мост SOCKS5</h2>
+              <div class="switch-sub">Выход подписки и правил через внешний прокси</div>
+            </div>
+          </div>
+          <span id="bfxStatePill" class="badge badge-muted mono">Выключен</span>
+        </div>
+
+        <div class="dfx-flow bfx-flow" aria-label="Схема моста SOCKS5">
+          <div class="dfx-node">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2L4 6v6c0 5.2 3.4 9.9 8 11.3 4.6-1.4 8-6.1 8-11.3V6l-8-4z"/></svg>
+            <span>NetBypass</span>
+          </div>
+          <span class="dfx-arrow">
+            <svg viewBox="0 0 24 12" width="20" height="10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M1 6h20M16 1l5 5-5 5"/></svg>
+          </span>
+          <div class="dfx-node bfx-node-core">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><circle cx="7" cy="7" r="1" fill="currentColor" stroke="none"/><circle cx="7" cy="17" r="1" fill="currentColor" stroke="none"/></svg>
+            <span>SOCKS5</span>
+          </div>
+          <span class="dfx-arrow">
+            <svg viewBox="0 0 24 12" width="20" height="10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M1 6h20M16 1l5 5-5 5"/></svg>
+          </span>
+          <div class="dfx-node dfx-node-ok">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/></svg>
+            <span>Ноды</span>
           </div>
         </div>
-        <div id="lpCard" class="switch-row" role="switch" tabindex="0" aria-checked="false" aria-label="Включить Мост">
+
+        <div id="lpCard" class="switch-row dfx-master-switch mt-10" role="switch" tabindex="0" aria-checked="false" aria-label="Включить Мост">
           <div>
             <div class="switch-title">Выход через SOCKS5</div>
             <div id="lpLbl" class="switch-sub">Выключен (прямой выход нод)</div>
           </div>
           <div class="switch"><div class="switch-knob"></div></div>
         </div>
-        <div class="field mt-10">
-          <label class="field-lbl" for="lpAddr">Адрес SOCKS5 (host:port)</label>
-          <input id="lpAddr" type="text" class="input mono" placeholder="127.0.0.1:1080" autocomplete="off" spellcheck="false">
+      </section>
+
+      <section class="card dfx-card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Подключение</h2>
+            <div class="switch-sub">Адрес, исключение приложения и авторизация</div>
+          </div>
         </div>
-        <div class="field mt-8">
+
+        <div class="field">
+          <label class="field-lbl" for="lpAddr">Адрес SOCKS5 (host:port)</label>
+          <div class="dfx-input-well">
+            <svg class="dfx-input-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><circle cx="7" cy="7" r="1" fill="currentColor" stroke="none"/><circle cx="7" cy="17" r="1" fill="currentColor" stroke="none"/></svg>
+            <input id="lpAddr" type="text" class="input mono dfx-input" placeholder="127.0.0.1:1080" autocomplete="off" spellcheck="false">
+          </div>
+        </div>
+
+        <div class="field mt-10">
           <span class="field-lbl">Исключить из TUN (приложение-мост)</span>
           <div class="lp-app-wrap">
-            <button id="lpAppBtn" type="button" class="lp-app-btn">
+            <button id="lpAppBtn" type="button" class="lp-app-btn bfx-app-btn">
               <span id="lpAppIcon" class="app-icon-fb">?</span>
               <span class="app-meta">
                 <span id="lpAppName" class="app-name">Не выбрано</span>
                 <span id="lpAppPkg" class="app-pkg">Нажмите, чтобы выбрать приложение из списка</span>
               </span>
-              <span class="lp-app-chev">▾</span>
+              <svg class="lp-app-chev" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
             </button>
             <button id="lpPkgClearBtn" type="button" class="btn btn-sm btn-ghost lp-app-clear" title="Очистить" hidden>×</button>
           </div>
           <input id="lpPkg" type="hidden" value="">
         </div>
-        <div class="grid-2 mt-8">
+
+        <div class="grid-2 mt-10">
           <div class="field">
             <label class="field-lbl" for="lpUser">Логин (опц.)</label>
-            <input id="lpUser" type="text" class="input" placeholder="user" autocomplete="off" spellcheck="false">
+            <div class="dfx-input-well">
+              <svg class="dfx-input-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              <input id="lpUser" type="text" class="input dfx-input" placeholder="user" autocomplete="off" spellcheck="false">
+            </div>
           </div>
           <div class="field">
             <label class="field-lbl" for="lpPass">Пароль (опц.)</label>
-            <input id="lpPass" type="password" class="input" placeholder="••••••" autocomplete="off" spellcheck="false">
+            <div class="dfx-input-well">
+              <svg class="dfx-input-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              <input id="lpPass" type="password" class="input dfx-input" placeholder="••••••" autocomplete="off" spellcheck="false">
+            </div>
           </div>
         </div>
-        <div class="switch-sub mt-8">При включённом мосте QUIC/UDP-ноды (hysteria2, tuic, wireguard) автоматически скрываются, т. к. SOCKS5 их не передаёт.</div>
-        <div class="grid-2 mt-10">
-          <button id="checkLpBtn" type="button" class="btn">Проверить</button>
-          <button id="saveLpBtn" type="button" class="btn btn-primary" data-mutating="1">Применить мост</button>
+
+        <div class="bfx-note mt-10">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex-shrink:0"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span>При включённом мосте QUIC/UDP-ноды (hysteria2, tuic, wireguard) автоматически скрываются, т. к. SOCKS5 их не передаёт.</span>
+        </div>
+
+        <div class="grid-2 mt-12">
+          <button id="checkLpBtn" type="button" class="btn dfx-btn-icon">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            <span>Проверить</span>
+          </button>
+          <button id="saveLpBtn" type="button" class="btn btn-primary dfx-btn-icon" data-mutating="1">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            <span>Применить мост</span>
+          </button>
         </div>
       </section>
     </div>
@@ -790,151 +872,217 @@
     </div>
   </main>
 
-  <!-- TAB 3: SYSTEM -->
+  <!-- TAB 3: SYSTEM (redesigned into 3 clean views) -->
   <main id="tab-diagnostics" class="panel" role="tabpanel" aria-labelledby="nav-diagnostics">
-    <section class="card">
-      <div class="card-head">
-        <div>
-          <h2 class="card-title">Тема и акцент</h2>
-          <div class="switch-sub">5 палитр · сохраняется в бэкап</div>
-        </div>
-        <span id="accentNameBadge" class="badge badge-accent">Пурпурный</span>
-      </div>
-      <div id="accentSwatches" class="accent-dots-bar" role="radiogroup" aria-label="Акцентный цвет">
-        <button type="button" class="accent-dot-btn active" data-accent="purple" role="radio" aria-checked="true" aria-label="Пурпурный" style="--dot:#8b5cf6"><span>✓</span></button>
-        <button type="button" class="accent-dot-btn" data-accent="red" role="radio" aria-checked="false" aria-label="Красный" style="--dot:#ef4444"><span>✓</span></button>
-        <button type="button" class="accent-dot-btn" data-accent="yellow" role="radio" aria-checked="false" aria-label="Жёлтый" style="--dot:#eab308"><span>✓</span></button>
-        <button type="button" class="accent-dot-btn" data-accent="green" role="radio" aria-checked="false" aria-label="Зелёный" style="--dot:#10b981"><span>✓</span></button>
-        <button type="button" class="accent-dot-btn" data-accent="pink" role="radio" aria-checked="false" aria-label="Розовый" style="--dot:#ec4899"><span>✓</span></button>
-      </div>
-    </section>
+    <div id="sysSubtabs" class="subtabs dash-subtabs" role="tablist" aria-label="Разделы системы">
+      <button type="button" class="subtab active" data-sys-sub="status">Статус</button>
+      <button type="button" class="subtab" data-sys-sub="settings">Настройки</button>
+      <button type="button" class="subtab" data-sys-sub="logs">Логи</button>
+    </div>
 
-    <section class="bento-4" aria-label="Телеметрия ядра">
-      <div class="bento-tile">
-        <div class="bento-text">
-          <span class="bento-lbl">Mihomo RSS</span>
-          <span id="monMhRam" class="bento-val mono">—</span>
+    <!-- System 1: Telemetry & Diagnostics -->
+    <div id="sys-sub-status" class="subpanel active">
+      <section class="bento-4" aria-label="Телеметрия ядра">
+        <div class="bento-tile">
+          <div class="bento-text">
+            <span class="bento-lbl">Mihomo RSS</span>
+            <span id="monMhRam" class="bento-val mono">—</span>
+          </div>
+          <span class="bento-dot" aria-hidden="true"></span>
         </div>
-        <span class="bento-dot" aria-hidden="true"></span>
-      </div>
-      <div class="bento-tile">
-        <div class="bento-text">
-          <span class="bento-lbl">nfqws2 RSS</span>
-          <span id="monZ2Ram" class="bento-val mono">—</span>
+        <div class="bento-tile">
+          <div class="bento-text">
+            <span class="bento-lbl">nfqws2 RSS</span>
+            <span id="monZ2Ram" class="bento-val mono">—</span>
+          </div>
+          <span class="bento-dot" aria-hidden="true"></span>
         </div>
-        <span class="bento-dot" aria-hidden="true"></span>
-      </div>
-      <div class="bento-tile">
-        <div class="bento-text">
-          <span class="bento-lbl">API :9090</span>
-          <span id="monApi" class="bento-val mono accent-val">—</span>
+        <div class="bento-tile">
+          <div class="bento-text">
+            <span class="bento-lbl">API :9090</span>
+            <span id="monApi" class="bento-val mono accent-val">—</span>
+          </div>
+          <span class="bento-dot" aria-hidden="true"></span>
         </div>
-        <span class="bento-dot" aria-hidden="true"></span>
-      </div>
-      <div class="bento-tile">
-        <div class="bento-text">
-          <span class="bento-lbl">Сессии</span>
-          <span id="monConns" class="bento-val mono">—</span>
+        <div class="bento-tile">
+          <div class="bento-text">
+            <span class="bento-lbl">Сессии</span>
+            <span id="monConns" class="bento-val mono">—</span>
+          </div>
+          <span class="bento-dot" aria-hidden="true"></span>
         </div>
-        <span class="bento-dot" aria-hidden="true"></span>
-      </div>
-    </section>
+      </section>
 
-    <section class="card">
-      <div class="card-head">
-        <h2 class="card-title">Проверка системы</h2>
-        <div class="row-gap">
-          <span id="ovDns" class="badge badge-muted mono">DNS 10553</span>
-          <button id="monRefreshBtn" type="button" class="btn btn-xs btn-ghost">Обновить</button>
+      <section class="card rfx-hero-card">
+        <div class="card-head">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <div class="dfx-emblem" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            </div>
+            <div style="min-width:0">
+              <h2 class="card-title">Проверка системы</h2>
+              <div class="switch-sub">Mihomo, Zapret2, маршруты и iptables</div>
+            </div>
+          </div>
+          <div class="row-gap">
+            <span id="ovDns" class="badge badge-muted mono">DNS 10553</span>
+            <button id="monRefreshBtn" type="button" class="btn btn-xs btn-ghost">↻</button>
+          </div>
         </div>
-      </div>
-      <div class="grid-3">
-        <button id="runDiagBtn" type="button" class="btn btn-primary" data-mutating="1">Диагностика</button>
-        <button id="exportDiagBtn" type="button" class="btn">Копировать</button>
-        <button id="netResetBtn" type="button" class="btn btn-danger" data-mutating="1">Сброс сети</button>
-      </div>
-      <div id="diagSummary" class="stack mt-10">
-        <div class="empty-note">Нажмите «Диагностика», чтобы проверить Mihomo, Zapret2, маршруты и iptables.</div>
-      </div>
-    </section>
-
-    <section class="card">
-      <div class="card-head">
-        <div>
-          <h2 class="card-title">DNS / DoH</h2>
-          <div class="switch-sub">Раздельные резолверы для зарубежного трафика и DIRECT</div>
+        <div class="grid-3">
+          <button id="runDiagBtn" type="button" class="btn btn-primary dfx-btn-icon" data-mutating="1">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <span>Тест</span>
+          </button>
+          <button id="exportDiagBtn" type="button" class="btn dfx-btn-icon">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span>Отчёт</span>
+          </button>
+          <button id="netResetBtn" type="button" class="btn btn-danger dfx-btn-icon" data-mutating="1">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+            <span>Сброс</span>
+          </button>
         </div>
-      </div>
-
-      <div class="field">
-        <label class="field-lbl" for="proxyDohPreset">Для зарубежного трафика (прокси)</label>
-        <select id="proxyDohPreset" class="select">
-          <option value="https://dns.google/dns-query,https://cloudflare-dns.com/dns-query">Google + Cloudflare (по умолч.)</option>
-          <option value="https://cloudflare-dns.com/dns-query">Cloudflare 1.1.1.1 (скорость)</option>
-          <option value="https://dns.quad9.net/dns-query">Quad9 (Швейцария, приватность)</option>
-          <option value="https://security.cloudflare-dns.com/dns-query">Cloudflare 1.1.1.2 (анти-фишинг)</option>
-          <option value="https://dns.adguard-dns.com/dns-query">AdGuard DNS (блок рекламы)</option>
-          <option value="custom">Свой DoH (NextDNS / URL)</option>
-        </select>
-        <input id="proxyDohInput" type="text" class="input mono mt-6" placeholder="https://dns.google/dns-query,https://cloudflare-dns.com/dns-query" autocomplete="off" spellcheck="false">
-      </div>
-
-      <div class="field mt-10">
-        <label class="field-lbl" for="directDohPreset">Для прямого трафика (DIRECT / РФ)</label>
-        <select id="directDohPreset" class="select">
-          <option value="https://common.dot.dns.yandex.net/dns-query,77.88.8.8">Яндекс DoH + 77.88.8.8 (по умолч.)</option>
-          <option value="https://cloudflare-dns.com/dns-query">Cloudflare 1.1.1.1</option>
-          <option value="https://dns.google/dns-query">Google dns.google</option>
-          <option value="https://dns.quad9.net/dns-query">Quad9 dns.quad9.net</option>
-          <option value="custom">Свой DoH / IP</option>
-        </select>
-        <input id="directDohInput" type="text" class="input mono mt-6" placeholder="https://common.dot.dns.yandex.net/dns-query,77.88.8.8" autocomplete="off" spellcheck="false">
-      </div>
-
-      <button id="saveDnsBtn" type="button" class="btn btn-primary btn-block mt-10" data-mutating="1">Применить DNS</button>
-    </section>
-
-    <section class="card">
-      <div class="card-head">
-        <h2 class="card-title">Обновления модуля</h2>
-        <button id="updCheckBtn" type="button" class="btn btn-xs btn-ghost" data-mutating="1">Проверить</button>
-      </div>
-      <div class="grid-2">
-        <button id="updModBtn" type="button" class="btn btn-sm" data-mutating="1">Только скрипты</button>
-        <button id="updAllBtn" type="button" class="btn btn-sm btn-primary" data-mutating="1">Обновить всё</button>
-      </div>
-    </section>
-
-    <section class="card">
-      <div class="card-head">
-        <div>
-          <h2 class="card-title">Резервная копия</h2>
-          <div class="switch-sub">Подписка, User-Agent, ноды, профили DPI, Мост и Приложения</div>
+        <div id="diagSummary" class="stack mt-10">
+          <div class="empty-note">Нажмите «Тест», чтобы проверить Mihomo, Zapret2, маршруты и iptables.</div>
         </div>
-      </div>
-      <div class="grid-3">
-        <button id="exportBackupBtn" type="button" class="btn btn-primary" data-mutating="1">Экспорт</button>
-        <button id="importBackupBtn" type="button" class="btn" data-mutating="1">Из файла</button>
-        <button id="importBackupSdBtn" type="button" class="btn btn-ghost" data-mutating="1">Из Download</button>
-      </div>
-      <input id="backupFileInput" type="file" accept=".json,application/json" hidden>
-    </section>
+      </section>
+    </div>
 
-    <section class="card">
-      <div class="card-head">
-        <div class="seg seg-sm" role="tablist" aria-label="Просмотр логов">
-          <button id="viewOutBtn" type="button" class="seg-btn active">Консоль</button>
-          <button id="viewLogsBtn" type="button" class="seg-btn">Логи</button>
+    <!-- System 2: DNS, Updates, Backup & Theme -->
+    <div id="sys-sub-settings" class="subpanel">
+      <section class="card dfx-card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">DNS / DoH</h2>
+            <div class="switch-sub">Раздельные резолверы для зарубежного трафика и DIRECT</div>
+          </div>
         </div>
-        <div class="row-gap">
-          <button id="fetchLogsBtn" type="button" class="btn btn-xs">Обновить</button>
-          <button id="clearLogsBtn" type="button" class="btn btn-xs btn-danger">Очистить</button>
-          <button id="copyConsoleBtn" type="button" class="btn btn-xs btn-ghost">Копировать</button>
+
+        <div class="dfx-prof-tile dfx-prof-lte">
+          <label class="dfx-prof-head" for="proxyDohPreset">
+            <span class="dfx-prof-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/></svg>
+            </span>
+            <span>Прокси (зарубежный трафик)</span>
+          </label>
+          <div class="dfx-select-wrap">
+            <select id="proxyDohPreset" class="select dfx-select">
+              <option value="https://dns.google/dns-query,https://cloudflare-dns.com/dns-query">Google + Cloudflare (по умолч.)</option>
+              <option value="https://cloudflare-dns.com/dns-query">Cloudflare 1.1.1.1 (скорость)</option>
+              <option value="https://dns.quad9.net/dns-query">Quad9 (Швейцария, приватность)</option>
+              <option value="https://security.cloudflare-dns.com/dns-query">Cloudflare 1.1.1.2 (анти-фишинг)</option>
+              <option value="https://dns.adguard-dns.com/dns-query">AdGuard DNS (блок рекламы)</option>
+              <option value="custom">Свой DoH (NextDNS / URL)</option>
+            </select>
+            <svg class="dfx-select-caret" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          </div>
+          <input id="proxyDohInput" type="text" class="input mono dfx-input sys-plain-inp" placeholder="https://dns.google/dns-query,https://cloudflare-dns.com/dns-query" autocomplete="off" spellcheck="false">
         </div>
-      </div>
-      <pre id="out" class="console-box" aria-live="polite">Ожидание команды...</pre>
-      <pre id="logsBox" class="console-box" hidden>Нажмите «Обновить» для чтения mihomo.log, zapret2.log, watchdog.log и service.log.</pre>
-    </section>
+
+        <div class="dfx-prof-tile dfx-prof-wifi mt-10">
+          <label class="dfx-prof-head" for="directDohPreset">
+            <span class="dfx-prof-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2L4 6v6c0 5.2 3.4 9.9 8 11.3 4.6-1.4 8-6.1 8-11.3V6l-8-4z"/></svg>
+            </span>
+            <span>DIRECT / РФ</span>
+          </label>
+          <div class="dfx-select-wrap">
+            <select id="directDohPreset" class="select dfx-select">
+              <option value="https://common.dot.dns.yandex.net/dns-query,77.88.8.8">Яндекс DoH + 77.88.8.8 (по умолч.)</option>
+              <option value="https://cloudflare-dns.com/dns-query">Cloudflare 1.1.1.1</option>
+              <option value="https://dns.google/dns-query">Google dns.google</option>
+              <option value="https://dns.quad9.net/dns-query">Quad9 dns.quad9.net</option>
+              <option value="custom">Свой DoH / IP</option>
+            </select>
+            <svg class="dfx-select-caret" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          </div>
+          <input id="directDohInput" type="text" class="input mono dfx-input sys-plain-inp" placeholder="https://common.dot.dns.yandex.net/dns-query,77.88.8.8" autocomplete="off" spellcheck="false">
+        </div>
+
+        <button id="saveDnsBtn" type="button" class="btn btn-primary btn-block dfx-btn-icon mt-10" data-mutating="1">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+          <span>Применить DNS</span>
+        </button>
+      </section>
+
+      <section class="card dfx-card">
+        <div class="card-head">
+          <h2 class="card-title">Обновления модуля</h2>
+          <button id="updCheckBtn" type="button" class="btn btn-xs btn-ghost" data-mutating="1">Проверить</button>
+        </div>
+        <div class="grid-2">
+          <button id="updModBtn" type="button" class="btn btn-sm dfx-btn-icon" data-mutating="1">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            <span>Только скрипты</span>
+          </button>
+          <button id="updAllBtn" type="button" class="btn btn-sm btn-primary dfx-btn-icon" data-mutating="1">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Обновить всё</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="card dfx-card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Резервная копия</h2>
+            <div class="switch-sub">Подписка, ноды, профили DPI, Мост, правила и тема</div>
+          </div>
+        </div>
+        <div class="grid-3">
+          <button id="exportBackupBtn" type="button" class="btn btn-primary dfx-btn-icon" data-mutating="1">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Экспорт</span>
+          </button>
+          <button id="importBackupBtn" type="button" class="btn dfx-btn-icon" data-mutating="1">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Импорт</span>
+          </button>
+          <button id="importBackupSdBtn" type="button" class="btn btn-ghost dfx-btn-icon" data-mutating="1">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            <span>Из SD</span>
+          </button>
+        </div>
+        <input id="backupFileInput" type="file" accept=".json,application/json" hidden>
+      </section>
+
+      <section class="card dfx-card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Тема и акцент</h2>
+            <div class="switch-sub">5 палитр · сохраняется в бэкап</div>
+          </div>
+          <span id="accentNameBadge" class="badge badge-accent">Пурпурный</span>
+        </div>
+        <div id="accentSwatches" class="accent-dots-bar" role="radiogroup" aria-label="Акцентный цвет">
+          <button type="button" class="accent-dot-btn active" data-accent="purple" role="radio" aria-checked="true" aria-label="Пурпурный" style="--dot:#8b5cf6"><span>✓</span></button>
+          <button type="button" class="accent-dot-btn" data-accent="red" role="radio" aria-checked="false" aria-label="Красный" style="--dot:#ef4444"><span>✓</span></button>
+          <button type="button" class="accent-dot-btn" data-accent="yellow" role="radio" aria-checked="false" aria-label="Жёлтый" style="--dot:#eab308"><span>✓</span></button>
+          <button type="button" class="accent-dot-btn" data-accent="green" role="radio" aria-checked="false" aria-label="Зелёный" style="--dot:#10b981"><span>✓</span></button>
+          <button type="button" class="accent-dot-btn" data-accent="pink" role="radio" aria-checked="false" aria-label="Розовый" style="--dot:#ec4899"><span>✓</span></button>
+        </div>
+      </section>
+    </div>
+
+    <!-- System 3: Console & Logs -->
+    <div id="sys-sub-logs" class="subpanel">
+      <section class="card dfx-card">
+        <div class="card-head">
+          <div class="seg seg-sm" role="tablist" aria-label="Просмотр логов">
+            <button id="viewOutBtn" type="button" class="seg-btn active">Консоль</button>
+            <button id="viewLogsBtn" type="button" class="seg-btn">Логи</button>
+          </div>
+          <div class="row-gap">
+            <button id="fetchLogsBtn" type="button" class="btn btn-xs">Обновить</button>
+            <button id="clearLogsBtn" type="button" class="btn btn-xs btn-danger">Очистить</button>
+            <button id="copyConsoleBtn" type="button" class="btn btn-xs btn-ghost">Копировать</button>
+          </div>
+        </div>
+        <pre id="out" class="console-box sys-console-tall" aria-live="polite">Ожидание команды...</pre>
+        <pre id="logsBox" class="console-box sys-console-tall" hidden>Нажмите «Обновить» для чтения mihomo.log, zapret2.log, watchdog.log и service.log.</pre>
+      </section>
+    </div>
   </main>
 </div>
 
@@ -1080,6 +1228,8 @@
 <script src="dashboard/rules-fx.js"></script>
 <script src="dashboard/nodes-fx.js"></script>
 <script src="dashboard/dpi-fx.js"></script>
+<script src="dashboard/bridge-fx.js"></script>
+<script src="dashboard/system-fx.js"></script>
 <script src="dashboard/index.js"></script>
 
 </body>

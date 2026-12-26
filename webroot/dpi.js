@@ -1,4 +1,26 @@
 /* Zapret2 DPI presets, favorites, custom presets & strategy benchmark UI */
+const DPI_STATUS_SVGS = {
+  ok: `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5L4.5 6v5.8c0 5 3.2 9 7.5 10.2 4.3-1.2 7.5-5.2 7.5-10.2V6L12 2.5z"/><polyline points="8.7 12.2 11 14.5 15.5 9.8"/></svg>`,
+  tspu: `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/><line x1="4" y1="20" x2="20" y2="4"/></svg>`,
+  drop: `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 15l-2 2a3.5 3.5 0 0 1-5-5l2-2"/><path d="M15 9l2-2a3.5 3.5 0 0 1 5 5l-2 2"/><line x1="4" y1="4" x2="20" y2="20"/></svg>`,
+  dns: `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h10"/><line x1="17" y1="14" x2="17" y2="17.5"/><circle cx="17" cy="20" r="0.8" fill="currentColor" stroke="none"/></svg>`
+};
+
+function dpiIconFor(kind, label) {
+  if (kind === "ok") return DPI_STATUS_SVGS.ok;
+  const u = String(label || "").toUpperCase();
+  if (u.includes("TMO") || u.includes("CON")) return DPI_STATUS_SVGS.drop;
+  if (u.includes("DNS") || u.includes("HTTP") || u.includes("SZ")) return DPI_STATUS_SVGS.dns;
+  return DPI_STATUS_SVGS.tspu;
+}
+
+function mkDpiIcoSpan(svg) {
+  const s = document.createElement("span");
+  s.className = "dfx-stat-ico";
+  s.innerHTML = svg;
+  return s;
+}
+
 const openTestedPresets = new Set();
 
 function parseAllTested(logText) {
@@ -274,18 +296,22 @@ function buildTestedCard(it, rank, activePreset) {
 
     const sum = document.createElement("summary");
     sum.className = "field-lbl top3-summary";
-    const mkSumChip = (cls, text) => {
+    const mkSumChip = (cls, text, svg) => {
       const sp = document.createElement("span");
       sp.className = "duel-chip " + cls;
-      sp.textContent = text;
+      sp.style.display = "inline-flex";
+      sp.style.alignItems = "center";
+      sp.style.gap = "4px";
+      if (svg) sp.appendChild(mkDpiIcoSpan(svg));
+      sp.appendChild(document.createTextNode(text));
       return sp;
     };
     const sumPrefix = document.createElement("span");
     sumPrefix.textContent = "Детали:";
     sum.appendChild(sumPrefix);
-    sum.appendChild(mkSumChip("ok", `Прошёл ${info.ok}`));
-    if (info.fail > 0 || failCnt > 0) sum.appendChild(mkSumChip("fail", `ТСПУ ${info.fail}`));
-    if (info.warn > 0) sum.appendChild(mkSumChip("warn", `Сбой ${info.warn}`));
+    sum.appendChild(mkSumChip("ok", `Прошёл ${info.ok}`, DPI_STATUS_SVGS.ok));
+    if (info.fail > 0 || failCnt > 0) sum.appendChild(mkSumChip("fail", `ТСПУ ${info.fail}`, DPI_STATUS_SVGS.tspu));
+    if (info.warn > 0) sum.appendChild(mkSumChip("warn", `Сбой ${info.warn}`, DPI_STATUS_SVGS.dns));
     det.appendChild(sum);
 
     const tags = document.createElement("div");
@@ -293,7 +319,11 @@ function buildTestedCard(it, rank, activePreset) {
     parsed.forEach(({ dom, st }) => {
       const span = document.createElement("span");
       span.className = "top3-tag " + st.kind;
-      span.textContent = `${dom}: ${st.label}`;
+      span.style.display = "inline-flex";
+      span.style.alignItems = "center";
+      span.style.gap = "4px";
+      span.appendChild(mkDpiIcoSpan(dpiIconFor(st.kind, st.label)));
+      span.appendChild(document.createTextNode(`${dom}: ${st.label}`));
       tags.appendChild(span);
     });
     det.appendChild(tags);

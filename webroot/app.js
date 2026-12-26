@@ -1841,6 +1841,16 @@ function bindEvents() {
   $("backupFileInput").addEventListener("change", async (e) => {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
+    const ok = await openConfirmModal({
+      title: "Восстановить бэкап?",
+      message: `Файл: ${f.name}\nТекущие настройки, правила и профили будут перезаписаны, а движки перезапущены.`,
+      confirmText: "Восстановить",
+      cancelText: "Отмена"
+    });
+    if (!ok) {
+      e.target.value = "";
+      return;
+    }
     const text = await f.text();
     await applyBackupData(text);
   });
@@ -1851,6 +1861,13 @@ function bindEvents() {
       showToast("Файл /sdcard/Download/netbypass_backup.json не найден", "err");
       return;
     }
+    const ok = await openConfirmModal({
+      title: "Восстановить из Download?",
+      message: "Найден /sdcard/Download/netbypass_backup.json.\nТекущие настройки, правила и профили будут перезаписаны, а движки перезапущены.",
+      confirmText: "Восстановить",
+      cancelText: "Отмена"
+    });
+    if (!ok) return;
     await applyBackupData(res.stdout);
   });
 
