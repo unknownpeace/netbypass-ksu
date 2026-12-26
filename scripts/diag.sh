@@ -53,24 +53,49 @@ net_probe_block() {
         [ -n "$_ru2_code" ] || _ru2_code="000"
         case "$_ru2_code" in 200|204|301|302) _ru_ok=1; _ru_code="$_ru2_code" ;; esac
     fi
+    if [ "$_ru_ok" -eq 0 ]; then
+        _vk_code=$(_p_run --resolve vk.com:443:87.240.137.164 -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 3 "https://vk.com/" 2>/dev/null || true)
+        [ -n "$_vk_code" ] || _vk_code="000"
+        case "$_vk_code" in 200|204|301|302) _ru_ok=1; _ru_code="$_vk_code" ;; esac
+    fi
 
-    _cf_res=$(_p_run --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code} %{size_download} %{time_total}" --connect-timeout 3 --max-time 5 "https://speed.cloudflare.com/__down?bytes=40960" 2>/dev/null || true)
+    # L3 raw IP test (bypasses DNS and SNI to distinguish L3 Drop/Whitelist vs L7 RST)
+    _l3_err_f="/data/local/tmp/.nb_probe_l3.$$"
+    _l3_code=$(_p_run -sS -o /dev/null -w "%{http_code}" --connect-timeout 3 --max-time 4 "https://1.1.1.1/cdn-cgi/trace" 2>"$_l3_err_f" || true)
+    _l3_rc=$?
+    _l3_err=$(tr '\r\n' ' ' < "$_l3_err_f" 2>/dev/null || true)
+    rm -f "$_l3_err_f"
+    [ -n "$_l3_code" ] || _l3_code="000"
+    _l3_rst=0
+    case "$_l3_err" in *"Reset by peer"*|*"reset by peer"*|*"SSL"*|*"TLS"*|*"alert"*) _l3_rst=1 ;; esac
+
+    # 40 KB stream test (catches TSPU 16 KB freeze)
+    _cf_err_f="/data/local/tmp/.nb_probe_cf.$$"
+    _cf_res=$(_p_run --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code} %{size_download} %{time_total}" --connect-timeout 3 --max-time 5 "https://speed.cloudflare.com/__down?bytes=40960" 2>"$_cf_err_f" || true)
+    _cf_err=$(tr '\r\n' ' ' < "$_cf_err_f" 2>/dev/null || true)
+    rm -f "$_cf_err_f"
     _cf_code=$(printf '%s' "$_cf_res" | awk '{print ($1!="" ? $1 : "000")}')
     _cf_sz=$(printf '%s' "$_cf_res" | awk '{print ($2!="" ? $2 : "0")}')
     _cf_t=$(printf '%s' "$_cf_res" | awk '{print ($3!="" ? $3 : "0")}')
+    _cf_rst=0
+    case "$_cf_err" in *"Reset by peer"*|*"reset by peer"*|*"SSL"*|*"TLS"*|*"alert"*) _cf_rst=1 ;; esac
 
     probe_cleanup
 
-    if [ "$_ru_ok" -eq 0 ] && [ "$_cf_code" = "000" ]; then
-        echo "NET_PROBE: OFFLINE | MODE=$_p_mode | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B) | Нет доступа к сети или DNS"
+    if [ "$_ru_ok" -eq 0 ] && [ "$_cf_code" = "000" ] && [ "$_l3_code" = "000" ]; then
+        echo "NET_PROBE: OFFLINE | MODE=$_p_mode | RU=$_ru_code | L3=$_l3_code | CF=$_cf_code (${_cf_sz} B) | Нет доступа к сети"
     elif [ "$_cf_code" = "200" ] && [ "${_cf_sz:-0}" -ge 32768 ] 2>/dev/null; then
-        echo "NET_PROBE: OK | MODE=$_p_mode | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B, ${_cf_t}s) | Прямой доступ >32 КБ без обрыва"
+        echo "NET_PROBE: OK | MODE=$_p_mode | RU=$_ru_code | L3=$_l3_code | CF=$_cf_code (${_cf_sz} B, ${_cf_t}s) | Прямой доступ >32 КБ без обрыва"
     elif [ "${_cf_sz:-0}" -gt 0 ] 2>/dev/null && [ "${_cf_sz:-0}" -lt 32768 ] 2>/dev/null; then
-        echo "NET_PROBE: TSPU_16KB | MODE=$_p_mode | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B, ${_cf_t}s) | ТСПУ рвёт поток на ${_cf_sz} Б"
+        echo "NET_PROBE: TSPU_16KB | MODE=$_p_mode | RU=$_ru_code | L3=$_l3_code | CF=$_cf_code (${_cf_sz} B, ${_cf_t}s) | ТСПУ рвёт поток на ${_cf_sz} Б"
+    elif [ "$_ru_ok" -eq 1 ] && [ "$_l3_code" = "000" ] && [ "$_l3_rst" -eq 0 ]; then
+        echo "NET_PROBE: WHITELIST | MODE=$_p_mode | RU=$_ru_code | L3=$_l3_code | CF=$_cf_code (${_cf_sz} B) | Белые списки (L3 Drop) — нужен Мост или Wi-Fi"
+    elif [ "$_l3_rst" -eq 1 ] || [ "$_cf_rst" -eq 1 ]; then
+        echo "NET_PROBE: TSPU_RST | MODE=$_p_mode | RU=$_ru_code | L3=$_l3_code | CF=$_cf_code (${_cf_sz} B) | ТСПУ сбрасывает TLS/RST — нужен Zapret2"
     elif [ "$_ru_ok" -eq 1 ]; then
-        echo "NET_PROBE: WHITELIST | MODE=$_p_mode | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B) | Работает только белый список РФ — нужен Мост или Wi-Fi"
+        echo "NET_PROBE: WHITELIST | MODE=$_p_mode | RU=$_ru_code | L3=$_l3_code | CF=$_cf_code (${_cf_sz} B) | Работает только белый список РФ — нужен Мост или Wi-Fi"
     else
-        echo "NET_PROBE: PARTIAL | MODE=$_p_mode | RU=$_ru_code | CF=$_cf_code (${_cf_sz} B, ${_cf_t}s) | Нестандартный ответ сети"
+        echo "NET_PROBE: PARTIAL | MODE=$_p_mode | RU=$_ru_code | L3=$_l3_code | CF=$_cf_code (${_cf_sz} B, ${_cf_t}s) | Нестандартный ответ сети"
     fi
 
     _dns_sys=$("$_cb" -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 3 "https://ya.ru/" 2>/dev/null || true)

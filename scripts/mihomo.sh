@@ -652,7 +652,7 @@ mh_open_ui() {
     if am start --user 0 -a android.intent.action.VIEW -d "http://localhost:9090/ui/" >/dev/null 2>&1 \
         || cmd activity start-activity --user 0 -a android.intent.action.VIEW -d "http://localhost:9090/ui/" >/dev/null 2>&1 \
         || am start -a android.intent.action.VIEW -d "http://localhost:9090/ui/" >/dev/null 2>&1; then
-        echo "[OK] Открываю панель Zashboard: http://localhost:9090/ui/"
+        echo "[OK] Открываю веб-интерфейс Mihomo: http://localhost:9090/ui/"
         return 0
     fi
     echo "[ERR] Не удалось открыть браузер. Откройте вручную: http://localhost:9090/ui/"

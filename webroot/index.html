@@ -731,6 +731,32 @@
 
     <!-- Subtab 4: Local Proxy Bridge (redesigned) -->
     <div id="sub-bridge" class="subpanel dfx-panel">
+      <section id="bfxProbeCard" class="card bfx-probe-card">
+        <div class="card-head">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <div id="bfxProbeEmblem" class="bfx-probe-emblem" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><line x1="12" y1="3" x2="12" y2="8"/></svg>
+            </div>
+            <div style="min-width:0">
+              <h2 class="card-title">Детектор белых списков</h2>
+              <div class="switch-sub">Изолированная проба ISP мимо туннеля</div>
+            </div>
+          </div>
+          <button id="bfxProbeBtn" type="button" class="btn btn-xs btn-primary dfx-btn-icon">
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="12" x2="16" y2="8"/></svg>
+            <span>Проверить</span>
+          </button>
+        </div>
+
+        <div id="bfxProbeGrid" class="bfx-probe-grid" hidden>
+          <div id="bfxTileRu" class="bfx-ptile"><span class="bfx-plbl">RU</span><span id="bfxValRu" class="bfx-pval mono">—</span></div>
+          <div id="bfxTileL3" class="bfx-ptile"><span class="bfx-plbl">L3 IP</span><span id="bfxValL3" class="bfx-pval mono">—</span></div>
+          <div id="bfxTileCf" class="bfx-ptile"><span class="bfx-plbl">40 KB</span><span id="bfxValCf" class="bfx-pval mono">—</span></div>
+          <div id="bfxTileDoh" class="bfx-ptile"><span class="bfx-plbl">DoH</span><span id="bfxValDoh" class="bfx-pval mono">—</span></div>
+        </div>
+        <div id="bfxProbeVerdict" class="bfx-probe-verdict mono" hidden></div>
+      </section>
+
       <section id="bfxHeroCard" class="card bfx-hero-card">
         <div class="card-head">
           <div style="display:flex;align-items:center;gap:10px;min-width:0">

@@ -874,7 +874,7 @@ function getActionLabel(arg) {
   if (arg === "start") return "Запускаю Mihomo + Zapret2...";
   if (arg === "stop") return "Останавливаю службы и очищаю правила...";
   if (arg === "reload-sub") return "Обновляю узлы подписки...";
-  if (arg === "open-ui") return "Открываю Zashboard...";
+  if (arg === "open-ui") return "Открываю веб-интерфейс Mihomo...";
   if (arg === "diag") return "Выполняю полную диагностику...";
   if (arg.startsWith("sub")) return "Сохраняю подписку...";
   if (arg.startsWith("local-proxy")) return "Применяю локальный мост...";
