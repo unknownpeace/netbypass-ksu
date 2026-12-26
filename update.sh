@@ -11,10 +11,8 @@ TMP="$RUN_DIR/update_tmp"
 
 MH_API="https://api.github.com/repos/MetaCubeX/mihomo/releases/latest"
 Z2_API="https://api.github.com/repos/bol-van/zapret2/releases/latest"
-ZASH_API="https://api.github.com/repos/Zephyruso/zashboard/releases/latest"
 CURL_API="https://api.github.com/repos/stunnel/static-curl/releases/latest"
 MOD_UPD_URL="https://github.com/unknownpeace/netbypass-ksu/releases/latest/download/update.json"
-ZASH_VER_FILE="$CFG_DIR/ui/.version"
 TEST_DOM_URL="https://raw.githubusercontent.com/hyperion-cs/dpi-checkers/main/ru/tcp-16-20/suite.v2.json"
 PRESET_URLS="https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git2.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git3.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz https://git4.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz"
 GH_MIRRORS="https://gh-proxy.com/ https://ghfast.top/"
@@ -74,7 +72,6 @@ for arg in "$@"; do
         --mihomo) MODE="mihomo" ;;
         --zapret2) MODE="zapret2" ;;
         --presets) MODE="presets" ;;
-        --zashboard) MODE="zashboard" ;;
     esac
 done
 
@@ -215,42 +212,6 @@ update_presets() {
     fi
 }
 
-update_zashboard() {
-    CUR=""
-    [ -f "$ZASH_VER_FILE" ] && CUR=$(tr -d '\r\n' < "$ZASH_VER_FILE" 2>/dev/null)
-    echo "Zashboard current: ${CUR:-unknown}"
-    dl "$ZASH_API" "$TMP/zash.json" || { echo "[ERR] Zashboard GitHub API failed"; return 1; }
-    TAG=$(sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' "$TMP/zash.json" | head -n 1)
-    [ -n "$TAG" ] || { echo "[ERR] Cannot parse Zashboard tag"; return 1; }
-    echo "Zashboard latest: $TAG"
-    [ "$MODE" = "check" ] && return 0
-    if [ "$CUR" = "$TAG" ] && [ "$FORCE" -ne 1 ]; then
-        echo "[OK] Zashboard up to date ($CUR)."
-        return 0
-    fi
-    URL="https://github.com/Zephyruso/zashboard/releases/download/${TAG}/dist.zip"
-    dl "$URL" "$TMP/zash.zip" || { echo "[ERR] Zashboard download failed"; return 1; }
-    mkdir -p "$TMP/zash_ext"
-    "$BB" unzip -oq "$TMP/zash.zip" -d "$TMP/zash_ext" || { echo "[ERR] Zashboard unzip failed"; return 1; }
-    IDX=$("$BB" find "$TMP/zash_ext" -maxdepth 3 -name index.html -type f | head -n 1)
-    [ -f "$IDX" ] || { echo "[ERR] Zashboard index.html not found in archive"; return 1; }
-    SRC_UI=$(dirname "$IDX")
-    rm -rf "$CFG_DIR/ui.new" "$CFG_DIR/ui.bak"
-    mkdir -p "$CFG_DIR/ui.new" && cp -rf "$SRC_UI/." "$CFG_DIR/ui.new/" || { rm -rf "$CFG_DIR/ui.new"; return 1; }
-    printf '%s\n' "$TAG" > "$CFG_DIR/ui.new/.version"
-    chmod -R 0644 "$CFG_DIR/ui.new" 2>/dev/null || true
-    "$BB" find "$CFG_DIR/ui.new" -type d -exec chmod 0755 {} + 2>/dev/null || true
-    [ -d "$CFG_DIR/ui" ] && mv "$CFG_DIR/ui" "$CFG_DIR/ui.bak"
-    if mv "$CFG_DIR/ui.new" "$CFG_DIR/ui"; then
-        rm -rf "$CFG_DIR/ui.bak"
-        echo "[OK] Updated Zashboard to $TAG"
-    else
-        [ -d "$CFG_DIR/ui.bak" ] && mv "$CFG_DIR/ui.bak" "$CFG_DIR/ui"
-        echo "[ERR] Failed to replace Zashboard ui dir"
-        return 1
-    fi
-}
-
 update_curl() {
     CUR=$("$CURL_BIN" --version 2>/dev/null | head -n 1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)
     echo "curl current: ${CUR:-unknown}"
@@ -302,6 +263,16 @@ update_module() {
         *) echo "[ERR] Untrusted scriptsUrl: $SCRIPTS_URL"; return 1 ;;
     esac
     dl "$SCRIPTS_URL" "$TMP/scripts.tar.gz" || { echo "[ERR] Module scripts download failed"; return 1; }
+    SCRIPTS_SHA=$(sed -n 's/.*"scriptsSha256":[[:space:]]*"\([0-9a-fA-F]\{64\}\)".*/\1/p' "$TMP/mod.json" | head -n 1)
+    if [ -n "$SCRIPTS_SHA" ]; then
+        GOT_SHA=$(sha256sum "$TMP/scripts.tar.gz" 2>/dev/null | awk '{print $1}')
+        [ -n "$GOT_SHA" ] || GOT_SHA=$("$BB" sha256sum "$TMP/scripts.tar.gz" 2>/dev/null | awk '{print $1}')
+        if [ -n "$GOT_SHA" ] && [ "$GOT_SHA" != "$SCRIPTS_SHA" ]; then
+            echo "[ERR] scripts.tar.gz SHA-256 mismatch (got $GOT_SHA, expected $SCRIPTS_SHA)"
+            return 1
+        fi
+        echo "[OK] SHA-256 verified."
+    fi
     safe_tar_check "$TMP/scripts.tar.gz" || { echo "[ERR] Unsafe paths in scripts archive"; return 1; }
     mkdir -p "$TMP/mod_ext"
     "$BB" tar -xzf "$TMP/scripts.tar.gz" -C "$TMP/mod_ext" || { echo "[ERR] Module scripts unpack failed"; return 1; }
@@ -327,8 +298,19 @@ update_module() {
         cp -rf "$TMP/mod_ext/scripts/." "$MODDIR/scripts/" || { echo "[ERR] Failed to copy scripts/"; return 1; }
     fi
     if [ -d "$TMP/mod_ext/webroot" ]; then
-        mkdir -p "$MODDIR/webroot"
-        cp -rf "$TMP/mod_ext/webroot/." "$MODDIR/webroot/" || { echo "[ERR] Failed to copy webroot/"; return 1; }
+        rm -rf "$MODDIR/webroot.new" "$MODDIR/webroot.bak"
+        mkdir -p "$MODDIR/webroot.new"
+        cp -rf "$TMP/mod_ext/webroot/." "$MODDIR/webroot.new/" || { rm -rf "$MODDIR/webroot.new"; echo "[ERR] Failed to copy webroot/"; return 1; }
+        chmod -R 0644 "$MODDIR/webroot.new" 2>/dev/null || true
+        find "$MODDIR/webroot.new" -type d -exec chmod 0755 {} + 2>/dev/null || true
+        [ -d "$MODDIR/webroot" ] && mv "$MODDIR/webroot" "$MODDIR/webroot.bak"
+        if mv "$MODDIR/webroot.new" "$MODDIR/webroot"; then
+            rm -rf "$MODDIR/webroot.bak"
+        else
+            [ -d "$MODDIR/webroot.bak" ] && mv "$MODDIR/webroot.bak" "$MODDIR/webroot"
+            echo "[ERR] Failed to swap webroot/"
+            return 1
+        fi
     fi
     for _cf in config.template.yaml test_domains.conf; do
         if [ -f "$TMP/mod_ext/config/$_cf" ]; then
@@ -344,14 +326,13 @@ update_module() {
 
 RC=0
 case "$MODE" in
-    check)     update_module || RC=1; update_mihomo || RC=1; update_z2_core || RC=1; update_zashboard || RC=1; update_curl || RC=1 ;;
+    check)     update_module || RC=1; update_mihomo || RC=1; update_z2_core || RC=1; update_curl || RC=1 ;;
     module)    update_module || RC=1 ;;
     mihomo)    update_mihomo || RC=1 ;;
     zapret2)   update_z2_core || RC=1 ;;
     presets)   update_presets || RC=1 ;;
-    zashboard) update_zashboard || RC=1 ;;
     curl)      update_curl || RC=1 ;;
-    all|*)     update_presets || RC=1; update_module || RC=1; update_mihomo || RC=1; update_z2_core || RC=1; update_zashboard || RC=1; update_curl || RC=1 ;;
+    all|*)     update_presets || RC=1; update_module || RC=1; update_mihomo || RC=1; update_z2_core || RC=1; update_curl || RC=1 ;;
 esac
 
 rm -rf "$TMP"

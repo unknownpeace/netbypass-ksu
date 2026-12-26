@@ -130,12 +130,14 @@ jobs:
         run: |
           MOD_VER=$(sed -n 's/^version=//p' module.prop | head -n1)
           MOD_CODE=$(sed -n 's/^versionCode=//p' module.prop | head -n1)
+          SCRIPTS_SHA=$(sha256sum netbypass_scripts.tar.gz | awk '{print $1}')
           cat <<EOF > update.json
           {
             "version": "${MOD_VER}",
             "versionCode": ${MOD_CODE},
             "zipUrl": "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/netbypass_ksu.zip",
             "scriptsUrl": "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/netbypass_scripts.tar.gz",
+            "scriptsSha256": "${SCRIPTS_SHA}",
             "changelog": "https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}"
           }
           EOF
