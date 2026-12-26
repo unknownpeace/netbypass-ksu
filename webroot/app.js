@@ -674,9 +674,10 @@ async function pollMihomoApi() {
   const ctrl = new AbortController();
   const tid = setTimeout(() => ctrl.abort(), 1500);
   try {
-    const [verRes, connRes] = await Promise.all([
+    const [verRes, connRes, subRes] = await Promise.all([
       fetch(`${MH_API}/version`, { signal: ctrl.signal }).catch(() => null),
-      fetch(`${MH_API}/connections`, { signal: ctrl.signal }).catch(() => null)
+      fetch(`${MH_API}/connections`, { signal: ctrl.signal }).catch(() => null),
+      state.subUrl ? fetch(`${MH_API}/providers/proxies/main-sub`, { signal: ctrl.signal }).catch(() => null) : Promise.resolve(null)
     ]);
 
     if (verRes?.ok) {
@@ -712,15 +713,88 @@ async function pollMihomoApi() {
       $("monConns").textContent = "—";
       setBentoState("monConns", "warn");
     }
+
+    updateSubInfoUI(subRes);
   } catch (_) {
     $("monApi").textContent = "Недоступно";
     $("monConns").textContent = "—";
     setBentoState("monApi", "err");
     setBentoState("monConns", "err");
+    updateSubInfoUI(null);
   } finally {
     clearTimeout(tid);
     apiPollInFlight = false;
   }
+}
+
+function fmtSubBytes(bytes) {
+  const b = Number(bytes) || 0;
+  if (b >= 1073741824) return (b / 1073741824).toFixed(1) + " ГБ";
+  if (b >= 1048576) return (b / 1048576).toFixed(0) + " МБ";
+  return Math.round(b / 1024) + " КБ";
+}
+
+function updateSubInfoUI(subRes) {
+  const box = $("subInfoBox");
+  if (!box) return;
+  if (!subRes || !subRes.ok || !state.subUrl) {
+    box.hidden = true;
+    return;
+  }
+  subRes.json().then((d) => {
+    const info = d && d.subscriptionInfo;
+    if (!info || typeof info !== "object") {
+      box.hidden = true;
+      return;
+    }
+    const used = (Number(info.Upload) || 0) + (Number(info.Download) || 0);
+    const total = Number(info.Total) || 0;
+    const expire = Number(info.Expire) || 0;
+    const trafficEl = $("subInfoTraffic");
+    const expireEl = $("subInfoExpire");
+    const barWrap = $("subInfoBarWrap");
+    const bar = $("subInfoBar");
+    const updEl = $("subInfoUpdated");
+
+    if (trafficEl) {
+      trafficEl.textContent = total > 0
+        ? `${fmtSubBytes(used)} / ${fmtSubBytes(total)}`
+        : `${fmtSubBytes(used)} · Безлимит`;
+    }
+    if (barWrap && bar) {
+      if (total > 0) {
+        const pct = Math.min(100, Math.max(0, (used / total) * 100));
+        bar.style.width = pct.toFixed(1) + "%";
+        bar.style.background = pct >= 90 ? "var(--err,#ff5c72)" : pct >= 75 ? "var(--warn,#f5b942)" : "var(--accent,#6c8cff)";
+        barWrap.hidden = false;
+      } else {
+        barWrap.hidden = true;
+      }
+    }
+    if (expireEl) {
+      if (expire > 0) {
+        const dt = new Date(expire * 1000);
+        const daysLeft = Math.ceil((dt.getTime() - Date.now()) / 86400000);
+        const dateStr = dt.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" });
+        expireEl.textContent = daysLeft >= 0 ? `до ${dateStr} (${daysLeft} дн.)` : `истекла ${dateStr}`;
+        expireEl.className = "badge " + (daysLeft < 0 ? "badge-err" : daysLeft <= 7 ? "badge-warn" : "badge-ok");
+      } else {
+        expireEl.textContent = "Бессрочно";
+        expireEl.className = "badge badge-muted";
+      }
+    }
+    if (updEl) {
+      if (d.updatedAt) {
+        const ud = new Date(d.updatedAt);
+        updEl.textContent = isNaN(ud.getTime()) ? "" : `Обновлено: ${ud.toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`;
+      } else {
+        updEl.textContent = "";
+      }
+    }
+    box.hidden = false;
+  }).catch(() => {
+    box.hidden = true;
+  });
 }
 
 function getActionLabel(arg) {
