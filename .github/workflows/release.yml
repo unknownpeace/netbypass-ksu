@@ -33,7 +33,7 @@ jobs:
           fi
           echo "module.prop OK: version=${MOD_VER} versionCode=${MOD_CODE}"
 
-      - name: Fetch official cores, Zashboard & zapret2 presets
+      - name: Fetch official cores & zapret2 presets
         run: |
           set -euo pipefail
           mkdir -p build/bin build/config/ui build/zapret2
@@ -52,15 +52,6 @@ jobs:
           curl -fsSL --retry 3 --retry-delay 2 "https://github.com/MetaCubeX/mihomo/releases/download/${MH_TAG}/mihomo-android-arm64-v8-${MH_TAG}.gz" | gzip -dc > build/bin/mihomo
           [ -s build/bin/mihomo ] || { echo "::error::mihomo binary is empty"; exit 1; }
           chmod +x build/bin/mihomo
-
-          ZASH_TAG=$(gh_latest_tag "Zephyruso/zashboard")
-          curl -fsSL --retry 3 --retry-delay 2 "https://github.com/Zephyruso/zashboard/releases/download/${ZASH_TAG}/dist.zip" -o /tmp/zash.zip
-          mkdir -p /tmp/zash && unzip -oq /tmp/zash.zip -d /tmp/zash
-          ZASH_INDEX=$(find /tmp/zash -maxdepth 3 -name index.html -type f | head -n1)
-          [ -n "$ZASH_INDEX" ] || { echo "::error::Zashboard index.html not found"; exit 1; }
-          ZASH_ROOT=$(dirname "$ZASH_INDEX")
-          cp -r "$ZASH_ROOT"/. build/config/ui/
-          printf '%s\n' "$ZASH_TAG" > build/config/ui/.version
 
           Z2_TAG=$(gh_latest_tag "bol-van/zapret2")
           curl -fsSL --retry 3 --retry-delay 2 "https://github.com/bol-van/zapret2/releases/download/${Z2_TAG}/zapret2-${Z2_TAG}.tar.gz" -o /tmp/z2.tar.gz
@@ -103,7 +94,6 @@ jobs:
           BUILT_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           cat <<EOF > build/config/versions.env
           MIHOMO_VERSION=${MH_TAG}
-          ZASHBOARD_VERSION=${ZASH_TAG}
           ZAPRET2_VERSION=${Z2_TAG}
           CURL_VERSION=${CURL_TAG}
           PRESETS_SOURCE=${PRESET_MIRROR}
@@ -115,7 +105,6 @@ jobs:
             echo "| Component | Version |"
             echo "| --- | --- |"
             echo "| Mihomo | \`${MH_TAG}\` |"
-            echo "| Zashboard | \`${ZASH_TAG}\` |"
             echo "| zapret2 / nfqws2 | \`${Z2_TAG}\` |"
             echo "| static-curl | \`${CURL_TAG}\` |"
             echo "| Built at (UTC) | \`${BUILT_AT}\` |"
