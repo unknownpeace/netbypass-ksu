@@ -963,10 +963,19 @@ function buildTestedCard(it, rank, activePreset) {
     });
 
     const sum = document.createElement("summary");
-    sum.className = "field-lbl";
-    sum.textContent = failCnt > 0
-      ? `Детали: Прошёл ${info.ok} · ТСПУ ${info.fail} · Сбой ${info.warn}`
-      : `Детали: Прошёл ${info.ok}`;
+    sum.className = "field-lbl top3-summary";
+    const mkSumChip = (cls, text) => {
+      const sp = document.createElement("span");
+      sp.className = "duel-chip " + cls;
+      sp.textContent = text;
+      return sp;
+    };
+    const sumPrefix = document.createElement("span");
+    sumPrefix.textContent = "Детали:";
+    sum.appendChild(sumPrefix);
+    sum.appendChild(mkSumChip("ok", `Прошёл ${info.ok}`));
+    if (info.fail > 0 || failCnt > 0) sum.appendChild(mkSumChip("fail", `ТСПУ ${info.fail}`));
+    if (info.warn > 0) sum.appendChild(mkSumChip("warn", `Сбой ${info.warn}`));
     det.appendChild(sum);
 
     const tags = document.createElement("div");
