@@ -129,7 +129,7 @@ jobs:
             scripts webroot config/config.template.yaml config/test_domains.conf
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: netbypass_ksu
           path: |
@@ -153,7 +153,7 @@ jobs:
 
       - name: Release on tag
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             netbypass_ksu.zip
@@ -163,7 +163,7 @@ jobs:
 
       - name: Update weekly rolling release
         if: github.event_name == 'schedule'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: weekly
           name: Weekly Build (Latest Cores & Presets)
