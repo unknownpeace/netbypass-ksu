@@ -3,8 +3,12 @@
 **English** | [Русский](README.ru.md)
 
 [![Release](https://img.shields.io/github/v/release/unknownpeace/netbypass-ksu?style=flat-square&label=release)](https://github.com/unknownpeace/netbypass-ksu/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/unknownpeace/netbypass-ksu/total?style=flat-square&label=downloads&color=blue)](https://github.com/unknownpeace/netbypass-ksu/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/unknownpeace/netbypass-ksu/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/unknownpeace/netbypass-ksu/actions/workflows/ci.yml)
+[![Last Commit](https://img.shields.io/github/last-commit/unknownpeace/netbypass-ksu?style=flat-square&label=updated)](https://github.com/unknownpeace/netbypass-ksu/commits/main)
 [![Platform](https://img.shields.io/badge/platform-Android%20%7C%20KernelSU-3ddc84?style=flat-square)](https://github.com/tiann/KernelSU)
+
+[Features](#key-features) · [Requirements](#requirements) · [Installation](#installation) · [SOCKS5 Bridge](#local-socks5-bridge) · [Structure](#repository-structure) · [CI & Releases](#ci--releases)
 
 A modular policy-based network routing, encrypted DNS, and packet-processing manager for rooted Android devices running **KernelSU** or **APatch**.
 
@@ -56,6 +60,18 @@ It wraps upstream open-source networking components — [`Mihomo`](https://githu
 
 ---
 
+## Installation
+
+1. Download `netbypass_ksu.zip` (and optionally `netbypass_ksu.zip.sha256` to verify integrity) from the [latest release](https://github.com/unknownpeace/netbypass-ksu/releases/latest).
+2. Flash the archive in **KernelSU Manager** (or **APatch**) under **Modules → Install**.
+3. Reboot your device.
+4. Disable Android **Private DNS** (**Settings → Network & internet → Private DNS → Off**).
+5. Open the **NetBypass KSU** WebUI from KernelSU Manager and configure your nodes, rules, or packet profiles.
+
+> **Tip:** Weekly rolling builds with the newest upstream cores and presets are published every Monday under the [`weekly`](https://github.com/unknownpeace/netbypass-ksu/releases/tag/weekly) prerelease tag.
+
+---
+
 ## Local SOCKS5 Bridge
 
 1. Start an external local proxy app in SOCKS5 listener mode (without its own VPN interface, e.g., `127.0.0.1:1080`).
@@ -77,5 +93,5 @@ It wraps upstream open-source networking components — [`Mihomo`](https://githu
 
 ## CI & Releases
 
-- `.github/workflows/ci.yml` — Validates shell scripts (`sh -n`, LF endings), checks WebUI JS syntax (`node --check`), and validates `config/config.template.yaml` with `mihomo -t`.
-- `.github/workflows/release.yml` — Packages `netbypass_ksu.zip`, `netbypass_scripts.tar.gz`, and `update.json` using the latest upstream `mihomo`, `zashboard`, `nfqws2`, `static-curl`, and preset releases.
+- `.github/workflows/ci.yml` — Checks LF line endings (scripts, configs, `module.prop`), validates shell syntax (`sh -n`) and `module.prop`, runs non-blocking `shellcheck`, checks WebUI JS syntax (`node --check`), and validates `config/config.template.yaml` with `mihomo -t`.
+- `.github/workflows/release.yml` — Builds on `v*` tags, Monday schedule (`03:00 UTC`, updating the `weekly` prerelease), or manual `workflow_dispatch`. Fetches the latest upstream `mihomo`, `zashboard`, `nfqws2`, `static-curl`, and presets with retries and binary checks; records bundled versions in `config/versions.env` and the job summary; and publishes `netbypass_ksu.zip`, `netbypass_ksu.zip.sha256`, plus `netbypass_scripts.tar.gz` and `update.json` for tagged releases.

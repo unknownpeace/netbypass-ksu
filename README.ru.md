@@ -3,8 +3,12 @@
 [English](README.md) | **Русский**
 
 [![Release](https://img.shields.io/github/v/release/unknownpeace/netbypass-ksu?style=flat-square&label=release)](https://github.com/unknownpeace/netbypass-ksu/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/unknownpeace/netbypass-ksu/total?style=flat-square&label=downloads&color=blue)](https://github.com/unknownpeace/netbypass-ksu/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/unknownpeace/netbypass-ksu/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/unknownpeace/netbypass-ksu/actions/workflows/ci.yml)
+[![Last Commit](https://img.shields.io/github/last-commit/unknownpeace/netbypass-ksu?style=flat-square&label=updated)](https://github.com/unknownpeace/netbypass-ksu/commits/main)
 [![Platform](https://img.shields.io/badge/platform-Android%20%7C%20KernelSU-3ddc84?style=flat-square)](https://github.com/tiann/KernelSU)
+
+[Возможности](#основные-возможности) · [Требования](#требования) · [Установка](#установка) · [SOCKS5-мост](#локальный-socks5-мост) · [Структура](#структура-репозитория) · [CI и релизы](#ci-и-релизы)
 
 Модульный менеджер сетевой маршрутизации на базе политик, шифрованного DNS и диагностики пакетов для устройств Android с **KernelSU** или **APatch**.
 
@@ -56,6 +60,18 @@
 
 ---
 
+## Установка
+
+1. Скачайте `netbypass_ksu.zip` (и при желании `netbypass_ksu.zip.sha256` для проверки целостности) из [последнего релиза](https://github.com/unknownpeace/netbypass-ksu/releases/latest).
+2. Установите архив через **KernelSU Manager** (или **APatch**): **Модули → Установить**.
+3. Перезагрузите устройство.
+4. Отключите системный **Частный DNS** (**Настройки → Сеть и интернет → Частный DNS → Выкл**).
+5. Откройте WebUI **NetBypass KSU** из менеджера и настройте узлы, правила или профили пакетов.
+
+> **Совет:** каждый понедельник автоматически обновляется пререлиз [`weekly`](https://github.com/unknownpeace/netbypass-ksu/releases/tag/weekly) со свежими версиями ядер и пресетов.
+
+---
+
 ## Локальный SOCKS5-мост
 
 1. Запустите внешнее прокси-приложение в режиме локального SOCKS5 (без собственного VPN-интерфейса, например на `127.0.0.1:1080`).
@@ -77,5 +93,5 @@
 
 ## CI и релизы
 
-- `.github/workflows/ci.yml` — проверка синтаксиса shell-скриптов (`sh -n`, LF), проверка JS в WebUI (`node --check`) и валидация `config/config.template.yaml` через `mihomo -t`.
-- `.github/workflows/release.yml` — сборка `netbypass_ksu.zip`, `netbypass_scripts.tar.gz` и `update.json` с актуальными релизами `mihomo`, `zashboard`, `nfqws2`, `static-curl` и пресетов.
+- `.github/workflows/ci.yml` — проверка LF-окончаний (скрипты, конфиги, `module.prop`), синтаксиса shell (`sh -n`) и `module.prop`, неблокирующий `shellcheck`, проверка JS в WebUI (`node --check`) и валидация `config/config.template.yaml` через `mihomo -t`.
+- `.github/workflows/release.yml` — сборка по тегам `v*`, по расписанию каждый понедельник (`03:00 UTC`, обновление пререлиза `weekly`) или вручную (`workflow_dispatch`). Тянет актуальные релизы `mihomo`, `zashboard`, `nfqws2`, `static-curl` и пресетов с повторными попытками и проверкой бинарников; записывает версии в `config/versions.env` и в `Summary` сборки; публикует `netbypass_ksu.zip`, `netbypass_ksu.zip.sha256`, а для тегов `v*` — также `netbypass_scripts.tar.gz` и `update.json`.
