@@ -831,14 +831,56 @@
       </section>
     </div>
 
-    <!-- Subtab 5: Per-App Filter -->
-    <div id="sub-apps" class="subpanel">
-      <section class="card">
+    <!-- Subtab 5: Per-App Filter (redesigned) -->
+    <div id="sub-apps" class="subpanel dfx-panel">
+      <section id="afxHeroCard" class="card afx-hero-card">
         <div class="card-head">
-          <div>
-            <h2 class="card-title">Фильтр приложений</h2>
-            <div id="afSubLbl" class="switch-sub">Какие приложения идут через MetaTun</div>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <div class="afx-emblem" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7" height="7" rx="1.8"/>
+                <rect x="14" y="3" width="7" height="7" rx="1.8"/>
+                <rect x="3" y="14" width="7" height="7" rx="1.8"/>
+                <rect x="14" y="14" width="7" height="7" rx="1.8"/>
+              </svg>
+            </div>
+            <div style="min-width:0">
+              <h2 class="card-title">Фильтр приложений</h2>
+              <div id="afSubLbl" class="switch-sub">Какие приложения идут через MetaTun</div>
+            </div>
           </div>
+          <span id="afxStatePill" class="badge badge-muted mono">Все через TUN</span>
+        </div>
+
+        <div class="dfx-flow" aria-label="Схема фильтра приложений">
+          <div class="dfx-node">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+            <span>Приложения</span>
+          </div>
+          <span class="dfx-arrow">
+            <svg viewBox="0 0 24 12" width="20" height="10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M1 6h20M16 1l5 5-5 5"/></svg>
+          </span>
+          <div id="afxTargetNode" class="dfx-node dfx-node-core">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2L4 6v6c0 5.2 3.4 9.9 8 11.3 4.6-1.4 8-6.1 8-11.3V6l-8-4z"/></svg>
+            <span>MetaTun</span>
+          </div>
+        </div>
+
+        <div class="grid-2 mt-10">
+          <button id="afxRuBanksBtn" type="button" class="btn btn-xs dfx-btn-icon">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 3 3 8 21 8"/><line x1="5" y1="8" x2="5" y2="17"/><line x1="10" y1="8" x2="10" y2="17"/><line x1="14" y1="8" x2="14" y2="17"/><line x1="19" y1="8" x2="19" y2="17"/><line x1="3" y1="20" x2="21" y2="20"/></svg>
+            <span>Банки РФ в обход</span>
+          </button>
+          <button id="afxGoRulesBtn" type="button" class="btn btn-xs btn-ghost dfx-btn-icon">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            <span>Точечные правила</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="card dfx-card">
+        <div class="card-head">
+          <h2 class="card-title">Список приложений</h2>
           <span id="afCountBadge" class="badge badge-muted mono">0</span>
         </div>
 
@@ -849,7 +891,10 @@
         </div>
 
         <div class="row mt-10">
-          <input id="afSearch" type="search" class="input" placeholder="Поиск по названию или пакету..." autocomplete="off" spellcheck="false">
+          <div class="dfx-input-well" style="flex:1;min-width:0">
+            <svg class="dfx-input-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="afSearch" type="search" class="input dfx-input" placeholder="Поиск по названию или пакету..." autocomplete="off" spellcheck="false">
+          </div>
           <button id="afReloadBtn" type="button" class="btn btn-sm btn-ghost" title="Обновить список">↻</button>
         </div>
 
@@ -865,8 +910,14 @@
         </div>
 
         <div class="grid-2 mt-12">
-          <button id="afClearBtn" type="button" class="btn btn-ghost" data-mutating="1">Сбросить выбор</button>
-          <button id="applyAfBtn" type="button" class="btn btn-primary" data-mutating="1">Применить</button>
+          <button id="afClearBtn" type="button" class="btn btn-ghost dfx-btn-icon" data-mutating="1">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            <span>Сбросить выбор</span>
+          </button>
+          <button id="applyAfBtn" type="button" class="btn btn-primary dfx-btn-icon" data-mutating="1">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            <span>Применить</span>
+          </button>
         </div>
       </section>
     </div>
@@ -1229,6 +1280,7 @@
 <script src="dashboard/nodes-fx.js"></script>
 <script src="dashboard/dpi-fx.js"></script>
 <script src="dashboard/bridge-fx.js"></script>
+<script src="dashboard/apps-fx.js"></script>
 <script src="dashboard/system-fx.js"></script>
 <script src="dashboard/index.js"></script>
 

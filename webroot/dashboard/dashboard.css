@@ -859,6 +859,43 @@
 .dfx-legend-item.drop { color: #fb923c; border-color: rgba(249, 115, 22, 0.28); background: rgba(249, 115, 22, 0.09); }
 .dfx-legend-item.warn { color: #fbbf24; border-color: rgba(245, 158, 11, 0.28); background: rgba(245, 158, 11, 0.09); }
 
+/* Apps Tab Visual Enhancer */
+.afx-hero-card {
+  background: rgba(255, 255, 255, 0.025);
+  border-color: rgba(255, 255, 255, 0.09);
+  transition: background .2s ease, border-color .2s ease;
+}
+.afx-hero-card.afx-exclude {
+  background: linear-gradient(140deg, rgba(245, 158, 11, 0.12), rgba(15, 23, 42, 0.82) 60%);
+  border-color: rgba(245, 158, 11, 0.34);
+}
+.afx-hero-card.afx-include {
+  background: linear-gradient(140deg, rgba(34, 197, 94, 0.12), rgba(15, 23, 42, 0.82) 60%);
+  border-color: rgba(34, 197, 94, 0.34);
+}
+.afx-emblem {
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #c4b5fd;
+  background: rgba(139, 92, 246, 0.16);
+  border: 1px solid rgba(139, 92, 246, 0.38);
+  flex-shrink: 0;
+}
+.afx-hero-card.afx-exclude .afx-emblem {
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.4);
+}
+.afx-hero-card.afx-include .afx-emblem {
+  color: #4ade80;
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(34, 197, 94, 0.4);
+}
+
 /* System Tab helpers */
 .sys-plain-inp { padding-left: 11px; }
 .sys-console-tall { min-height: 260px; max-height: 55vh; }
