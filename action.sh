@@ -14,6 +14,7 @@ Z2_BIN="$MODDIR/bin/nfqws2"
 RUNTIME_CFG="$RUN_DIR/config.yaml"
 SUB_FILE="$RUN_DIR/sub.url"
 NODES_FILE="$RUN_DIR/nodes.txt"
+UI_PREFS_FILE="$RUN_DIR/ui_prefs.json"
 NODES_CFG="$CFG_DIR/custom_nodes.txt"
 
 BOOT_MODE=none
@@ -899,6 +900,11 @@ case "$1" in
         _pdns=$(settings get global private_dns_mode 2>/dev/null | tr -d '\r\n[:space:]')
         [ -n "$_pdns" ] && [ "$_pdns" != "null" ] || _pdns="off"
         echo "PRIVATE_DNS=$_pdns"
+        _uip_b64=""
+        if [ -s "$UI_PREFS_FILE" ]; then
+            _uip_b64=$(base64 < "$UI_PREFS_FILE" 2>/dev/null | tr -d '\r\n' || true)
+        fi
+        echo "UI_PREFS_B64=$_uip_b64"
         _nfq=0
         if command -v iptables >/dev/null 2>&1; then
             iptables -w 2 -t mangle -N NB_NFQ_CHK 2>/dev/null || true
@@ -935,6 +941,38 @@ case "$1" in
         fi
         echo "===TESTLOG==="
         tail -n 90 "$TEST_LOG" 2>/dev/null || true
+        ;;
+    ui-prefs-get)
+        if [ -s "$UI_PREFS_FILE" ]; then
+            cat "$UI_PREFS_FILE" 2>/dev/null || echo '{}'
+        else
+            echo '{}'
+        fi
+        ;;
+    ui-prefs-set)
+        _b64="$2"
+        [ -n "$_b64" ] || { echo "[ERR] Пустые настройки UI"; exit 1; }
+        _tmp_uip="$RUN_DIR/.ui_prefs.tmp.$$"
+        if ! printf '%s' "$_b64" | base64 -d | tr -d '\r' > "$_tmp_uip" 2>/dev/null; then
+            rm -f "$_tmp_uip"
+            echo "[ERR] Ошибка декодирования Base64"
+            exit 1
+        fi
+        _sz=$(wc -c < "$_tmp_uip" 2>/dev/null | tr -d '[:space:]')
+        if [ -z "$_sz" ] || [ "$_sz" -le 0 ] || [ "$_sz" -gt 65536 ]; then
+            rm -f "$_tmp_uip"
+            echo "[ERR] Недопустимый размер ui_prefs.json"
+            exit 1
+        fi
+        _first=$(tr -d ' \t\n' < "$_tmp_uip" | cut -c1)
+        if [ "$_first" != "{" ]; then
+            rm -f "$_tmp_uip"
+            echo "[ERR] Ожидался JSON-объект"
+            exit 1
+        fi
+        chmod 0600 "$_tmp_uip" 2>/dev/null || true
+        mv -f "$_tmp_uip" "$UI_PREFS_FILE"
+        echo "[OK] Настройки UI сохранены"
         ;;
     preset-quiet)
         NEW_P="$2"
@@ -1129,6 +1167,23 @@ case "$1" in
                         [ -s "$_dr_dst" ] || rm -f "$_dr_dst"
                     else
                         rm -f "$_dr_dst"
+                    fi
+                    ;;
+                UI_PREFS_B64)
+                    if [ -n "$_v" ]; then
+                        _tmp_uip="$RUN_DIR/.ui_prefs.tmp.$$"
+                        if printf '%s' "$_v" | base64 -d | tr -d '\r' > "$_tmp_uip" 2>/dev/null; then
+                            _sz=$(wc -c < "$_tmp_uip" 2>/dev/null | tr -d '[:space:]')
+                            _first=$(tr -d ' \t\n' < "$_tmp_uip" | cut -c1)
+                            if [ -n "$_sz" ] && [ "$_sz" -gt 0 ] && [ "$_sz" -le 65536 ] && [ "$_first" = "{" ]; then
+                                chmod 0600 "$_tmp_uip" 2>/dev/null || true
+                                mv -f "$_tmp_uip" "$UI_PREFS_FILE"
+                            else
+                                rm -f "$_tmp_uip"
+                            fi
+                        else
+                            rm -f "$_tmp_uip"
+                        fi
                     fi
                     ;;
                 BOOT_MODE)

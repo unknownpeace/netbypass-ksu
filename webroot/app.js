@@ -73,6 +73,13 @@ function toBase64(str) {
   return btoa(bin);
 }
 
+function fromBase64(b64) {
+  const bin = atob(String(b64 || "").replace(/\s+/g, ""));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
 function ksuExec(cmd, timeoutMs = 30000) {
   return new Promise((resolve) => {
     if (typeof ksu !== "object" || ksu === null || typeof ksu.exec !== "function") {
@@ -191,7 +198,11 @@ function renderStatusBadge() {
   if (glow) glow.className = glowCls;
 }
 
-function getFavPresets() {
+let favPresetsCache = null;
+let presetAliasesCache = null;
+let uiPrefsDiskMigrated = false;
+
+function readLocalFavPresets() {
   try {
     const raw = localStorage.getItem("nb_fav_presets");
     const arr = raw ? JSON.parse(raw) : [];
@@ -201,13 +212,79 @@ function getFavPresets() {
   }
 }
 
+function readLocalPresetAliases() {
+  try {
+    const raw = localStorage.getItem("nb_preset_aliases");
+    const obj = raw ? JSON.parse(raw) : {};
+    return obj && typeof obj === "object" && !Array.isArray(obj) ? obj : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function sanitizePresetAliases(obj) {
+  const clean = {};
+  if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+    Object.keys(obj).forEach((k) => {
+      if (typeof k === "string" && k && typeof obj[k] === "string" && obj[k].trim()) {
+        clean[k] = obj[k].trim();
+      }
+    });
+  }
+  return clean;
+}
+
+function mirrorUiPrefsLocal() {
+  try {
+    localStorage.setItem("nb_fav_presets", JSON.stringify(Array.from(favPresetsCache || [])));
+    localStorage.setItem("nb_preset_aliases", JSON.stringify(presetAliasesCache || {}));
+  } catch (_) {}
+}
+
+function persistUiPrefsToDisk() {
+  const payload = {
+    favPresets: Array.from(getFavPresets()),
+    presetAliases: sanitizePresetAliases(getPresetAliases())
+  };
+  mirrorUiPrefsLocal();
+  const b64 = toBase64(JSON.stringify(payload) + "\n");
+  ksuExec(`${ACT} ui-prefs-set '${escSh(b64)}'`, 8000).catch(() => {});
+}
+
+function loadUiPrefsFromDisk(b64) {
+  const rawB64 = String(b64 || "").trim();
+  if (rawB64) {
+    try {
+      const parsed = JSON.parse(fromBase64(rawB64));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        favPresetsCache = new Set(Array.isArray(parsed.favPresets) ? parsed.favPresets.filter((x) => typeof x === "string" && x) : []);
+        presetAliasesCache = sanitizePresetAliases(parsed.presetAliases);
+        mirrorUiPrefsLocal();
+        return;
+      }
+    } catch (_) {}
+  }
+  const localFavs = readLocalFavPresets();
+  const localAliases = sanitizePresetAliases(readLocalPresetAliases());
+  favPresetsCache = localFavs;
+  presetAliasesCache = localAliases;
+  if (!uiPrefsDiskMigrated && (localFavs.size > 0 || Object.keys(localAliases).length > 0)) {
+    uiPrefsDiskMigrated = true;
+    persistUiPrefsToDisk();
+  }
+}
+
+function getFavPresets() {
+  if (favPresetsCache === null) favPresetsCache = readLocalFavPresets();
+  return new Set(favPresetsCache);
+}
+
 function toggleFavPreset(name) {
   const favs = getFavPresets();
   if (favs.has(name)) favs.delete(name);
   else favs.add(name);
-  try {
-    localStorage.setItem("nb_fav_presets", JSON.stringify(Array.from(favs)));
-  } catch (_) {}
+  favPresetsCache = favs;
+  persistUiPrefsToDisk();
   lastTop3Hash = "";
   lastTop3ItemsSig = "";
   if (Array.isArray(state.presets)) {
@@ -220,13 +297,8 @@ function toggleFavPreset(name) {
 }
 
 function getPresetAliases() {
-  try {
-    const raw = localStorage.getItem("nb_preset_aliases");
-    const obj = raw ? JSON.parse(raw) : {};
-    return obj && typeof obj === "object" && !Array.isArray(obj) ? obj : {};
-  } catch (_) {
-    return {};
-  }
+  if (presetAliasesCache === null) presetAliasesCache = sanitizePresetAliases(readLocalPresetAliases());
+  return { ...presetAliasesCache };
 }
 
 function displayPresetName(name) {
@@ -243,9 +315,8 @@ function applyAliasValue(name, nextVal) {
   const trimmed = String(nextVal || "").trim();
   if (trimmed) aliases[name] = trimmed;
   else delete aliases[name];
-  try {
-    localStorage.setItem("nb_preset_aliases", JSON.stringify(aliases));
-  } catch (_) {}
+  presetAliasesCache = aliases;
+  persistUiPrefsToDisk();
   lastTop3Hash = "";
   lastTop3ItemsSig = "";
   if (Array.isArray(state.presets)) {
@@ -486,6 +557,7 @@ async function refresh() {
   state.afMode = ["off", "exclude", "include"].includes(kv.APP_FILTER_MODE) ? kv.APP_FILTER_MODE : "off";
   state.afList = kv.APP_FILTER_LIST || "";
   state.privateDns = kv.PRIVATE_DNS || "off";
+  loadUiPrefsFromDisk(kv.UI_PREFS_B64 || "");
   state.nfqOk = kv.NFQUEUE_OK !== "0";
   state.nodesCnt = parseInt(kv.NODES_CNT || "0", 10);
   state.wd = kv.WATCHDOG !== undefined ? parseInt(kv.WATCHDOG, 10) : 1;
@@ -2648,10 +2720,14 @@ function bindEvents() {
       if (typeof data.proxyDoh === "string") lines.push(`PROXY_DOH=${cleanLine(data.proxyDoh)}`);
       if (typeof data.directDoh === "string") lines.push(`DIRECT_DOH=${cleanLine(data.directDoh)}`);
       if (Array.isArray(data.favPresets)) {
-        try { localStorage.setItem("nb_fav_presets", JSON.stringify(data.favPresets.filter((x) => typeof x === "string" && x))); } catch (_) {}
+        favPresetsCache = new Set(data.favPresets.filter((x) => typeof x === "string" && x));
       }
       if (data.presetAliases && typeof data.presetAliases === "object" && !Array.isArray(data.presetAliases)) {
-        try { localStorage.setItem("nb_preset_aliases", JSON.stringify(data.presetAliases)); } catch (_) {}
+        presetAliasesCache = sanitizePresetAliases(data.presetAliases);
+      }
+      if (Array.isArray(data.favPresets) || (data.presetAliases && typeof data.presetAliases === "object" && !Array.isArray(data.presetAliases))) {
+        mirrorUiPrefsLocal();
+        lines.push(`UI_PREFS_B64=${toBase64(JSON.stringify({ favPresets: Array.from(getFavPresets()), presetAliases: getPresetAliases() }) + "\n")}`);
       }
       if (typeof data.accentTheme === "string" && ["purple", "red", "yellow", "green", "pink"].includes(data.accentTheme)) {
         try { localStorage.setItem("nb_accent_theme", data.accentTheme); } catch (_) {}
