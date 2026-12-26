@@ -337,7 +337,7 @@ update_module() {
     done
     chmod 0644 "$MODDIR/module.prop" "$CFG_DIR/config.template.yaml" "$CFG_DIR/test_domains.conf" 2>/dev/null || true
     chmod -R 0644 "$MODDIR/webroot" 2>/dev/null || true
-    chmod 0755 "$MODDIR/webroot" 2>/dev/null || true
+    find "$MODDIR/webroot" -type d -exec chmod 0755 {} + 2>/dev/null || true
     chmod 0755 "$MODDIR"/*.sh "$MODDIR/scripts"/*.sh 2>/dev/null || true
     echo "[OK] Updated module scripts to $NEW_VER (code $NEW_CODE)"
 }
