@@ -209,6 +209,7 @@ function toggleFavPreset(name) {
     localStorage.setItem("nb_fav_presets", JSON.stringify(Array.from(favs)));
   } catch (_) {}
   lastTop3Hash = "";
+  lastTop3ItemsSig = "";
   if (Array.isArray(state.presets)) {
     fillSelect("wifiPreset", state.presets, $("wifiPreset") ? $("wifiPreset").value : state.wifiPreset);
     fillSelect("mobPreset", state.presets, $("mobPreset") ? $("mobPreset").value : state.mobPreset);
@@ -234,18 +235,19 @@ function displayPresetName(name) {
   return a || name;
 }
 
-function promptPresetAlias(name) {
+let aliasTargetName = "";
+let aliasOpenerEl = null;
+
+function applyAliasValue(name, nextVal) {
   const aliases = getPresetAliases();
-  const cur = typeof aliases[name] === "string" ? aliases[name] : "";
-  const next = window.prompt(`Своё имя для:\n${name}\n\n(оставьте пустым, чтобы сбросить)`, cur);
-  if (next === null) return;
-  const trimmed = next.trim();
+  const trimmed = String(nextVal || "").trim();
   if (trimmed) aliases[name] = trimmed;
   else delete aliases[name];
   try {
     localStorage.setItem("nb_preset_aliases", JSON.stringify(aliases));
   } catch (_) {}
   lastTop3Hash = "";
+  lastTop3ItemsSig = "";
   if (Array.isArray(state.presets)) {
     fillSelect("wifiPreset", state.presets, $("wifiPreset") ? $("wifiPreset").value : state.wifiPreset);
     fillSelect("mobPreset", state.presets, $("mobPreset") ? $("mobPreset").value : state.mobPreset);
@@ -253,6 +255,147 @@ function promptPresetAlias(name) {
   if (Array.isArray(state.customPresets)) renderCustomPresets(state.customPresets);
   renderFavPresets(state.presets || [], state.preset || "");
   if (lastTestLogText) renderTop3(lastTestLogText, state.preset || "");
+}
+
+function promptPresetAlias(name) {
+  const modal = $("aliasModal");
+  const inp = $("aliasInput");
+  const orig = $("aliasOrigName");
+  const aliases = getPresetAliases();
+  const cur = typeof aliases[name] === "string" ? aliases[name] : "";
+  if (!modal || !inp) {
+    const next = window.prompt(`Своё имя для:\n${name}`, cur);
+    if (next !== null) applyAliasValue(name, next);
+    return;
+  }
+  aliasTargetName = name;
+  aliasOpenerEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  if (orig) orig.textContent = name;
+  inp.value = cur;
+  modal.hidden = false;
+  setTimeout(() => { if (!modal.hidden) { inp.focus(); inp.select(); } }, 60);
+}
+
+(function initAliasModal() {
+  const modal = $("aliasModal");
+  const inp = $("aliasInput");
+  const closeBtn = $("aliasCloseBtn");
+  const resetBtn = $("aliasResetBtn");
+  const saveBtn = $("aliasSaveBtn");
+  if (!modal || !inp) return;
+  const close = () => {
+    modal.hidden = true;
+    aliasTargetName = "";
+    const prev = aliasOpenerEl;
+    aliasOpenerEl = null;
+    if (prev && prev.isConnected && typeof prev.focus === "function") {
+      try { prev.focus(); } catch (_) {}
+    }
+  };
+  const save = () => {
+    if (!aliasTargetName) return;
+    applyAliasValue(aliasTargetName, inp.value);
+    close();
+  };
+  if (closeBtn) closeBtn.addEventListener("click", close);
+  if (resetBtn) resetBtn.addEventListener("click", () => {
+    if (!aliasTargetName) return;
+    applyAliasValue(aliasTargetName, "");
+    close();
+  });
+  if (saveBtn) saveBtn.addEventListener("click", save);
+  inp.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); save(); }
+  });
+  modal.addEventListener("keydown", (e) => {
+    if (modal.hidden) return;
+    if (e.key === "Escape") { e.preventDefault(); close(); return; }
+    if (e.key !== "Tab") return;
+    const focusables = Array.from(
+      modal.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])')
+    ).filter((el) => el.offsetParent !== null);
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) close();
+  });
+})();
+
+let confirmModalOpen = false;
+
+function openConfirmModal({ title = "Подтверждение", message = "", confirmText = "Удалить", cancelText = "Отмена" } = {}) {
+  const modal = $("confirmModal");
+  const titleEl = $("confirmModalTitle");
+  const msgEl = $("confirmModalMsg");
+  const cancelBtn = $("confirmCancelBtn");
+  const okBtn = $("confirmOkBtn");
+  if (!modal || !cancelBtn || !okBtn || confirmModalOpen) return Promise.resolve(false);
+
+  confirmModalOpen = true;
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  if (titleEl) titleEl.textContent = title;
+  if (msgEl) msgEl.textContent = message;
+  cancelBtn.textContent = cancelText;
+  okBtn.textContent = confirmText;
+  cancelBtn.disabled = false;
+  okBtn.disabled = false;
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      cancelBtn.disabled = true;
+      okBtn.disabled = true;
+      modal.hidden = true;
+      confirmModalOpen = false;
+      cancelBtn.removeEventListener("click", onCancel);
+      okBtn.removeEventListener("click", onOk);
+      modal.removeEventListener("keydown", onKey);
+      modal.removeEventListener("click", onBackdrop);
+      if (opener && opener.isConnected && typeof opener.focus === "function") {
+        try { opener.focus(); } catch (_) {}
+      }
+      resolve(val);
+    };
+    const onCancel = () => finish(false);
+    const onOk = () => finish(true);
+    const onBackdrop = (e) => { if (e.target === modal) finish(false); };
+    const onKey = (e) => {
+      if (modal.hidden) return;
+      if (e.key === "Escape") { e.preventDefault(); finish(false); return; }
+      if (e.key !== "Tab") return;
+      const focusables = Array.from(
+        modal.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])')
+      ).filter((el) => el.offsetParent !== null);
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    cancelBtn.addEventListener("click", onCancel);
+    okBtn.addEventListener("click", onOk);
+    modal.addEventListener("keydown", onKey);
+    modal.addEventListener("click", onBackdrop);
+    modal.hidden = false;
+    setTimeout(() => { if (!modal.hidden && !settled) cancelBtn.focus(); }, 0);
+  });
 }
 
 function fillSelect(id, list, selected) {
@@ -372,12 +515,19 @@ async function refresh() {
   $("heroMeta").textContent = `${displayPresetName(state.preset)} • ${state.autoNet ? `Авто (${state.net})` : "Ручной"}`;
   $("stMh").textContent = state.running && state.mhPid !== "-" ? `PID ${state.mhPid}` : (state.running ? "ON" : "Выкл");
   $("stZ2").textContent = state.running && state.z2Pid !== "-" ? `PID ${state.z2Pid}` : (state.running ? "ON" : "Выкл");
-  $("stTun").textContent = state.running ? "MetaTun" : "Выкл";
+  $("stTun").textContent = "Не проверяется";
+  $("stTun").title = "Состояние интерфейса MetaTun не проверяется отдельно";
+  setBentoState("stMh", state.running && state.mhPid !== "-" ? "ok" : (state.running ? "warn" : "off"));
+  setBentoState("stZ2", !state.z2Enabled ? "off" : (state.running && state.z2Pid !== "-" ? "ok" : (state.running ? "warn" : "off")));
+  // ui-state has no separate MetaTun iface probe; always report unknown instead of ok/off
+  setBentoState("stTun", "unknown");
 
   const totalKb = state.mhRss + state.z2Rss;
   $("hlRam").textContent = totalKb > 0 ? `${(totalKb / 1024).toFixed(1)} MB` : "—";
   $("monMhRam").textContent = state.mhRss > 0 ? `${(state.mhRss / 1024).toFixed(1)} MB` : "—";
   $("monZ2Ram").textContent = state.z2Rss > 0 ? `${(state.z2Rss / 1024).toFixed(1)} MB` : "—";
+  setBentoState("monMhRam", state.mhRss > 0 ? "ok" : "off");
+  setBentoState("monZ2Ram", state.z2Rss > 0 ? "ok" : "off");
 
   $("ovDns").textContent = `DNS ${state.dnsPort}`;
   $("ovPreset").textContent = state.preset;
@@ -496,37 +646,80 @@ async function refresh() {
   if (state.tab === "diagnostics") pollMihomoApi();
 }
 
+function setBentoState(id, st) {
+  const el = $(id);
+  const tile = el && el.closest(".bento-tile");
+  if (tile) tile.dataset.state = st;
+}
+
+let apiPollInFlight = false;
+
+function yieldToPaint() {
+  if (document.hidden || typeof requestAnimationFrame !== "function") {
+    return new Promise((r) => setTimeout(r, 0));
+  }
+  return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+}
+
 async function pollMihomoApi() {
   if (!state.running) {
     $("monApi").textContent = "Выкл";
     $("monConns").textContent = "—";
+    setBentoState("monApi", "off");
+    setBentoState("monConns", "off");
     return;
   }
+  if (apiPollInFlight) return;
+  apiPollInFlight = true;
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), 1500);
   try {
-    const ctrl = new AbortController();
-    const tid = setTimeout(() => ctrl.abort(), 1500);
-    const [memRes, connRes] = await Promise.all([
-      fetch(`${MH_API}/memory`, { signal: ctrl.signal }).catch(() => null),
+    const [verRes, connRes] = await Promise.all([
+      fetch(`${MH_API}/version`, { signal: ctrl.signal }).catch(() => null),
       fetch(`${MH_API}/connections`, { signal: ctrl.signal }).catch(() => null)
     ]);
-    clearTimeout(tid);
 
-    if (memRes?.ok) {
-      const m = await memRes.json();
-      $("monApi").textContent = m.inuse ? `${(m.inuse / 1048576).toFixed(1)} MB` : "OK";
+    if (verRes?.ok) {
+      try {
+        const v = await verRes.json();
+        if (v && typeof v === "object" && (typeof v.version === "string" || v.meta === true)) {
+          $("monApi").textContent = v.version ? String(v.version) : "OK";
+          setBentoState("monApi", "ok");
+        } else {
+          $("monApi").textContent = "Недоступно";
+          setBentoState("monApi", "err");
+        }
+      } catch (_) {
+        $("monApi").textContent = "Недоступно";
+        setBentoState("monApi", "err");
+      }
     } else {
       $("monApi").textContent = "Недоступно";
+      setBentoState("monApi", "err");
     }
 
     if (connRes?.ok) {
-      const c = await connRes.json();
-      $("monConns").textContent = String(Array.isArray(c.connections) ? c.connections.length : 0);
+      try {
+        const c = await connRes.json();
+        const cnt = Array.isArray(c.connections) ? c.connections.length : 0;
+        $("monConns").textContent = String(cnt);
+        setBentoState("monConns", "ok");
+      } catch (_) {
+        $("monConns").textContent = "—";
+        setBentoState("monConns", "err");
+      }
     } else {
       $("monConns").textContent = "—";
+      setBentoState("monConns", "warn");
     }
   } catch (_) {
     $("monApi").textContent = "Недоступно";
     $("monConns").textContent = "—";
+    setBentoState("monApi", "err");
+    setBentoState("monConns", "err");
+  } finally {
+    clearTimeout(tid);
+    apiPollInFlight = false;
   }
 }
 
@@ -557,6 +750,8 @@ async function runAct(arg, timeoutMs = 45000, btnEl = null, phase = "restarting"
   const label = getActionLabel(arg);
   showToast(label, "work");
   setOut(label);
+
+  await yieldToPaint();
 
   let ok = false;
   try {
@@ -591,7 +786,7 @@ async function runToggleOptimistic(key, arg, applyFn, rollbackFn, el = null, tim
   if (el) el.setAttribute("aria-busy", "true");
 
   // Yield to paint so the visual toggle renders on the next frame before IPC exec
-  await new Promise((r) => setTimeout(r, 0));
+  await yieldToPaint();
 
   try {
     const res = await ksuExec(`${ACT} ${arg}`, timeoutMs);
@@ -992,6 +1187,8 @@ function buildTestedCard(it, rank, activePreset) {
   return card;
 }
 
+let lastTop3ItemsSig = "";
+
 function renderTop3(logText, activePreset = "") {
   const wrap = $("top3Wrap");
   const list = $("top3List");
@@ -1003,9 +1200,28 @@ function renderTop3(logText, activePreset = "") {
   lastTop3Hash = hash;
   lastTestLogText = logText || "";
 
-  const prevScroll = allList ? allList.scrollTop : 0;
   const items = parseAllTested(logText);
   updateTestProgress(logText, items, state.testing);
+
+  const favs = getFavPresets();
+  const itemsSig = JSON.stringify([
+    activePreset,
+    state.busy ? 1 : 0,
+    state.testing ? 1 : 0,
+    items.map((it) => [
+      it.name,
+      displayPresetName(it.name),
+      favs.has(it.name) ? 1 : 0,
+      it.score,
+      it.max,
+      it.ms,
+      it.tokens || []
+    ])
+  ]);
+  if (itemsSig === lastTop3ItemsSig) return;
+  lastTop3ItemsSig = itemsSig;
+
+  const prevScroll = allList ? allList.scrollTop : 0;
   list.textContent = "";
   if (allList) allList.textContent = "";
   if (!items.length) {
@@ -1261,6 +1477,8 @@ async function startBgTest(mode, btnEl) {
   if (btnEl) btnEl.classList.add("loading");
   renderTop3("");
 
+  await yieldToPaint();
+
   const effTo = state.net === "Wi-Fi" ? "3" : "5";
   let args = `${mode === "all" ? "--all" : "--quick"} --targets='${escSh(cats || "none")}' --timeout='${escSh(effTo)}'`;
   if (doms) args += ` --domains '${escSh(doms)}'`;
@@ -1285,6 +1503,7 @@ async function stopBgTest() {
   state.testing = false;
   if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
   setBusy(true);
+  await yieldToPaint();
   try {
     const res = await ksuExec(`${ACT} test-stop`, 50000);
     setOut(($("out").textContent || "") + "\n" + (res.stdout + "\n" + res.stderr).trim());
@@ -1305,6 +1524,8 @@ async function startBgUpdate(flag, btnEl = null) {
   const label = flag === "--check" ? "Проверяю обновления..." : "Скачиваю обновления...";
   showToast(label, "work");
   setOut(label);
+
+  await yieldToPaint();
 
   const res = await ksuExec(`${ACT} update-bg ${flag}`.trim(), 15000);
   if (res.errno !== 0) {
@@ -1346,12 +1567,23 @@ async function startBgUpdate(flag, btnEl = null) {
   updTimer = setTimeout(pollUpd, 800);
 }
 
+let logsInFlight = false;
+
 async function fetchLogs() {
   const box = $("logsBox");
-  if (!box) return;
+  const btn = $("fetchLogsBtn");
+  if (!box || logsInFlight) return;
+  logsInFlight = true;
+  if (btn) { btn.disabled = true; btn.classList.add("loading"); }
   box.textContent = "Загружаю журналы...";
-  const res = await ksuExec(`${ACT} logs-tail`, 15000);
-  box.textContent = (res.errno === 0 && res.stdout) ? res.stdout : (res.stderr || "Не удалось прочитать журналы.");
+  await yieldToPaint();
+  try {
+    const res = await ksuExec(`${ACT} logs-tail`, 15000);
+    box.textContent = (res.errno === 0 && res.stdout) ? res.stdout : (res.stderr || "Не удалось прочитать журналы.");
+  } finally {
+    logsInFlight = false;
+    if (btn) { btn.disabled = false; btn.classList.remove("loading"); }
+  }
 }
 
 function switchTab(tab) {
@@ -2389,9 +2621,41 @@ function bindEvents() {
       });
       const customPresets = {};
       if (state.customPresets && state.customPresets.length) {
-        for (const cp of state.customPresets) {
-          const cr = await ksuExec(`${ACT} preset-read '${escSh(cp)}'`, 8000);
-          if (cr.errno === 0 && cr.stdout) customPresets[cp] = cr.stdout;
+        const list = state.customPresets;
+        const presetEntries = new Array(list.length).fill(null);
+        const failedPresets = [];
+        const concurrency = Math.min(4, list.length);
+        let nextIdx = 0;
+        const worker = async () => {
+          while (nextIdx < list.length) {
+            const idx = nextIdx++;
+            const cp = list[idx];
+            try {
+              const cr = await ksuExec(`${ACT} preset-read '${escSh(cp)}'`, 8000);
+              if (cr.errno !== 0) {
+                failedPresets.push({ name: cp, reason: `errno=${cr.errno}${(cr.stderr || "").trim() ? ` (${(cr.stderr || "").trim()})` : ""}` });
+              } else if (!cr.stdout || !String(cr.stdout).trim()) {
+                failedPresets.push({ name: cp, reason: "empty stdout" });
+              } else {
+                presetEntries[idx] = [cp, cr.stdout];
+              }
+            } catch (err) {
+              failedPresets.push({ name: cp, reason: String(err?.message || err) });
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: concurrency }, () => worker()));
+        if (failedPresets.length > 0) {
+          const lines = [
+            `[ERR] Экспорт backup прерван: не удалось прочитать ${failedPresets.length} из ${list.length} пользовательских стратегий.`,
+            ...failedPresets.map((f) => `- ${f.name}: ${f.reason}`)
+          ];
+          setOut(lines.join("\n"));
+          showToast(`Экспорт прерван: ошибка чтения ${failedPresets.length} стратегий (см. Консоль)`, "err");
+          return;
+        }
+        for (const pair of presetEntries) {
+          if (pair) customPresets[pair[0]] = pair[1];
         }
       }
       const backup = {
@@ -3003,7 +3267,11 @@ refresh();
     });
   }
 
-  if (appSearchEl) appSearchEl.addEventListener("input", () => renderAppPicker());
+  let appSearchTimer = null;
+  if (appSearchEl) appSearchEl.addEventListener("input", () => {
+    clearTimeout(appSearchTimer);
+    appSearchTimer = setTimeout(() => renderAppPicker(), 80);
+  });
   if (appReloadBtn) {
     appReloadBtn.addEventListener("click", async () => {
       if (typeof loadInstalledApps === "function") {
@@ -3035,6 +3303,7 @@ refresh();
       const prevTxt = saveAllBtn.textContent;
       saveAllBtn.disabled = true;
       saveAllBtn.textContent = "Сохраняю...";
+      await yieldToPaint();
       let okAll = true;
       const logs = [];
       for (const c of cmds) {
@@ -3059,8 +3328,10 @@ refresh();
     });
   }
 
+  let delGroupInFlight = false;
   if (delGroupBtn) {
     delGroupBtn.addEventListener("click", async () => {
+      if (delGroupInFlight) return;
       const grp = customGroups.find((g) => g.name === activeGroup);
       if (!grp) return;
       const tCnt = tagRules.filter((r) => r.target === grp.name).length;
@@ -3068,13 +3339,24 @@ refresh();
       const dCnt = domainRules.filter((r) => r.target === grp.name).length;
       if (tCnt > 0 || aCnt > 0 || dCnt > 0) {
         const msg = `Удалить группу «${grp.name}» вместе со всеми правилами (${tCnt} тег., ${aCnt} прил., ${dCnt} дом.)?`;
-        if (!window.confirm(msg)) return;
+        const confirmed = await openConfirmModal({
+          title: "Удалить группу?",
+          message: msg,
+          confirmText: "Удалить",
+          cancelText: "Отмена"
+        });
+        if (!confirmed) return;
       }
-      const flag = tCnt > 0 || aCnt > 0 || dCnt > 0 ? " --cascade" : "";
-      const ok = await runAct(`groups-del '${escSh(grp.name)}'${flag}`, 30000, delGroupBtn, "restarting");
-      if (ok) {
-        activeGroup = "🌍 Мир";
-        await refreshAll();
+      delGroupInFlight = true;
+      try {
+        const flag = tCnt > 0 || aCnt > 0 || dCnt > 0 ? " --cascade" : "";
+        const ok = await runAct(`groups-del '${escSh(grp.name)}'${flag}`, 30000, delGroupBtn, "restarting");
+        if (ok) {
+          activeGroup = "🌍 Мир";
+          await refreshAll();
+        }
+      } finally {
+        delGroupInFlight = false;
       }
     });
   }
@@ -3168,12 +3450,17 @@ refresh();
     return `Wi-Fi (${name})`;
   }
 
+  let tetherInFlight = false;
+
   async function pollTether() {
-    const res = await ksuExec(`${ACT} tether-info`, 6000);
-    const lines = String(res.stdout || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    const active = lines.includes("ACTIVE=1");
-    card.hidden = !active;
-    if (!active) return;
+    if (tetherInFlight) return;
+    tetherInFlight = true;
+    try {
+      const res = await ksuExec(`${ACT} tether-info`, 6000);
+      const lines = String(res.stdout || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const active = lines.includes("ACTIVE=1");
+      card.hidden = !active;
+      if (!active) return;
 
     const ifaces = [];
     const clients = [];
@@ -3236,6 +3523,9 @@ refresh();
       row.appendChild(left);
       row.appendChild(right);
       listEl.appendChild(row);
+    }
+    } finally {
+      tetherInFlight = false;
     }
   }
 
