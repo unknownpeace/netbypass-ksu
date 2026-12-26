@@ -265,6 +265,16 @@
           <button id="reloadSubBtn" type="button" class="btn" data-mutating="1">Обновить</button>
           <button id="clearSubBtn" type="button" class="btn btn-ghost" data-mutating="1">Очистить</button>
         </div>
+        <div id="subInfoBox" class="mt-10" hidden style="padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.08);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;">
+            <span id="subInfoTraffic" class="mono">—</span>
+            <span id="subInfoExpire" class="badge badge-muted">—</span>
+          </div>
+          <div id="subInfoBarWrap" hidden style="margin-top:7px;height:4px;border-radius:99px;background:rgba(255,255,255,0.08);overflow:hidden;">
+            <div id="subInfoBar" style="height:100%;width:0%;border-radius:99px;background:var(--accent,#6c8cff);transition:width .25s ease;"></div>
+          </div>
+          <div id="subInfoUpdated" class="switch-sub mono" style="margin-top:5px;font-size:11px;"></div>
+        </div>
       </section>
 
       <section class="card">
