@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "📖 Документация и установка (README)"
+    url: https://github.com/unknownpeace/netbypass-ksu#readme
+    about: Перед созданием баг-репорта проверьте требования и настройку Частного DNS.
+  - name: "📦 Последние релизы и weekly-сборки"
+    url: https://github.com/unknownpeace/netbypass-ksu/releases
+    about: Убедитесь, что проблема не исправлена в свежей версии.

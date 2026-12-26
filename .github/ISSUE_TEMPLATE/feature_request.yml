@@ -1,0 +1,40 @@
+name: "💡 Предложение / Feature request"
+description: Предложить новую функцию, улучшение маршрутизации, Zapret2 или WebUI
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: К чему относится идея?
+      options:
+        - "Маршрутизация и правила"
+        - "Zapret2 / стратегии"
+        - "WebUI / удобство"
+        - "Подписки / ноды"
+        - "Диагностика / логи"
+        - "Документация / CI"
+        - "Другое"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какую задачу или проблему это решает?
+      placeholder: "Опишите, чего сейчас не хватает или что приходится делать вручную."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Как вы видите решение?
+      placeholder: "Опишите желаемое поведение, интерфейс или настройки."
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Альтернативы (необязательно)
+      placeholder: "Если уже пробовали обходной способ — расскажите о нём."
