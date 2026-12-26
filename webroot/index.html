@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="dark">
   <title>NetBypass KSU</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="dashboard/dashboard.css">
 </head>
 <body>
 <div class="ambient" id="ambientGlow" aria-hidden="true"></div>
@@ -76,7 +77,7 @@
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18"/><path d="M14 9l3 3-3 3"/>
           </svg>
-          <span>Zashboard</span>
+          <span>Панель</span>
         </button>
       </div>
     </section>
@@ -222,12 +223,15 @@
 
   <!-- TAB 2: NETWORK -->
   <main id="tab-network" class="panel" role="tabpanel" aria-labelledby="nav-network">
-    <div class="subtabs" role="tablist" aria-label="Настройки сети">
-      <button type="button" class="subtab active" data-subtab="nodes">Узлы</button>
+    <div class="subtabs" role="tablist" aria-label="Панель управления">
+      <button type="button" class="subtab active" data-subtab="groups">Группы</button>
+      <button type="button" class="subtab" data-subtab="analyzer">Анализатор</button>
+      <button type="button" class="subtab" data-subtab="clients">Клиенты</button>
       <button type="button" class="subtab" data-subtab="rules">
         <span>Правила</span>
         <span id="geoRulesBadge" class="badge badge-muted">0</span>
       </button>
+      <button type="button" class="subtab" data-subtab="nodes">Узлы</button>
       <button type="button" class="subtab" data-subtab="dpi">DPI</button>
       <button type="button" class="subtab" data-subtab="bridge">
         <span>Мост</span>
@@ -240,7 +244,76 @@
     </div>
 
     <!-- Subtab 1: Nodes & Subscription -->
-    <div id="sub-nodes" class="subpanel active">
+    <div id="sub-groups" class="subpanel active">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Группы и ноды</h2>
+            <div class="switch-sub">Переключение в 1 тап, пинг с подсветкой мёртвых нод</div>
+          </div>
+          <div class="row-gap">
+            <span id="dashGroupsCount" class="badge badge-muted mono">0</span>
+            <button id="dashGroupsPingBtn" type="button" class="btn btn-xs btn-accent">Пинг всех</button>
+            <button id="dashGroupsReloadBtn" type="button" class="btn btn-xs btn-ghost">↻</button>
+          </div>
+        </div>
+        <div id="dashGroupsList">
+          <div class="hint">Откройте вкладку при запущенном Mihomo для загрузки групп</div>
+        </div>
+      </section>
+    </div>
+
+    
+    <div id="sub-clients" class="subpanel">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Клиенты</h2>
+            <div class="switch-sub">Смартфон и подключённые устройства (Hotspot / USB)</div>
+          </div>
+          <button id="dashClientsReloadBtn" type="button" class="btn btn-xs btn-ghost">↻</button>
+        </div>
+        <div id="dashClientsList">
+          <div class="hint">Загрузка клиентов...</div>
+        </div>
+      </section>
+    </div>
+
+    
+    <div id="sub-analyzer" class="subpanel">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Анализатор трафика</h2>
+            <div class="switch-sub">В выключенном состоянии — 0% нагрузки</div>
+          </div>
+          <div class="row-gap">
+            <span id="dashAnStatus" class="badge badge-muted mono">Выкл</span>
+            <button id="dashAnToggle" type="button" class="switch" role="switch" aria-checked="false" aria-label="Включить анализатор"><span class="switch-knob"></span></button>
+          </div>
+        </div>
+
+        <div id="dashAnViewSeg" class="seg mt-8" role="tablist" aria-label="Режим отображения">
+          <button type="button" class="seg-btn active" data-dash-view="list">Список</button>
+          <button type="button" class="seg-btn" data-dash-view="flow">Схема</button>
+        </div>
+
+        <div class="row mt-10">
+          <input id="dashAnSearch" type="search" class="input" placeholder="Фильтр по домену, IP или группе..." autocomplete="off" spellcheck="false">
+          <select id="dashAnProto" class="select" style="width:92px;flex-shrink:0">
+            <option value="">Все</option>
+            <option value="tcp">TCP</option>
+            <option value="udp">UDP</option>
+          </select>
+        </div>
+        <div id="dashAnClientChips" class="dash-filter-chips"></div>
+        <div id="dashAnList" class="mt-10">
+          <div class="hint">Анализатор выключен (0% нагрузки). Нажмите переключатель выше.</div>
+        </div>
+      </section>
+    </div>
+
+    <div id="sub-nodes" class="subpanel">
       <section class="card">
         <div class="card-head">
           <h2 class="card-title">Подписка Mihomo</h2>
@@ -721,11 +794,12 @@
   </button>
   <button id="nav-network" type="button" class="nav-btn" role="tab" aria-selected="false" aria-controls="tab-network" data-tab="network">
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
-      <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
-      <circle cx="12" cy="20" r="1"/>
+      <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+      <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+      <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+      <rect x="14" y="14" width="7" height="7" rx="1.5"/>
     </svg>
-    <span>Сеть</span>
+    <span>Панель</span>
   </button>
   <button id="nav-diagnostics" type="button" class="nav-btn" role="tab" aria-selected="false" aria-controls="tab-diagnostics" data-tab="diagnostics">
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -845,6 +919,12 @@
 <script src="apps.js"></script>
 <script src="rules.js"></script>
 <script src="tether.js"></script>
+<script src="dashboard/icons.js"></script>
+<script src="dashboard/device-detect.js"></script>
+<script src="dashboard/groups.js"></script>
+<script src="dashboard/clients.js"></script>
+<script src="dashboard/analyzer.js"></script>
+<script src="dashboard/index.js"></script>
 
 </body>
 </html>

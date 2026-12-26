@@ -50,8 +50,7 @@ jobs:
           node-version: '24'
       - run: |
           set -e
-          for jf in webroot/*.js; do
-            [ -f "$jf" ] || continue
+          for jf in $(find webroot -name '*.js' | sort); do
             node --check "$jf"
             echo "OK: $jf"
           done

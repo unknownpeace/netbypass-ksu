@@ -104,13 +104,17 @@
         const zbBtn = document.createElement("button");
         zbBtn.type = "button";
         zbBtn.className = "btn btn-xs btn-ghost";
-        zbBtn.textContent = "Zashboard";
-        zbBtn.title = "Скопировать IP и открыть Zashboard";
+        zbBtn.textContent = "Анализ";
+        zbBtn.title = "Открыть анализатор трафика для этого клиента";
         zbBtn.onclick = async () => {
           vib();
-          await copyText(c.ip);
-          showToast(`IP ${c.ip} скопирован — вставь в Connections`, "ok");
-          await ksuExec(`${ACT} open-ui`, 15000);
+          if (window.NetBypassDashboard?.openAnalyzer) {
+            window.NetBypassDashboard.openAnalyzer(c.ip);
+          } else {
+            await copyText(c.ip);
+            showToast(`IP ${c.ip} скопирован — вставь в Connections`, "ok");
+            await ksuExec(`${ACT} open-ui`, 15000);
+          }
         };
         right.appendChild(badge);
         right.appendChild(zbBtn);
@@ -123,10 +127,25 @@
     }
   }
 
+  let tetherTimer = null;
+  function stopTetherPoll() {
+    if (tetherTimer) { clearInterval(tetherTimer); tetherTimer = null; }
+  }
+  function startTetherPoll() {
+    stopTetherPoll();
+    tetherTimer = setInterval(() => {
+      if (document.visibilityState === "visible" && state.tab === "overview") pollTether();
+      else stopTetherPoll();
+    }, 3000);
+  }
+
   pollTether();
+  startTetherPoll();
   const rBtn = $("refreshBtn");
   if (rBtn) rBtn.addEventListener("click", () => pollTether());
-  setInterval(() => {
-    if (document.visibilityState === "visible" && state.tab === "overview") pollTether();
-  }, 5000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopTetherPoll();
+    else if (state.tab === "overview") { pollTether(); startTetherPoll(); }
+  });
+  window.addEventListener("pagehide", stopTetherPoll);
 })();

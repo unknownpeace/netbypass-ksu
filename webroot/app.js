@@ -1113,6 +1113,8 @@ function switchTab(tab) {
     b.setAttribute("aria-selected", active ? "true" : "false");
   });
   if (tab === "diagnostics" || tab === "network") pollMihomoApi();
+  if (tab === "network") window.NetBypassDashboard?.onSubtab?.(state.subtab);
+  else window.DashAnalyzer?.pauseIfHidden?.();
 }
 
 
@@ -1137,13 +1139,14 @@ function confirmTap(btn, origText) {
 function switchSubtab(subtab) {
   state.subtab = subtab;
   try { localStorage.setItem("nb_subtab", subtab); } catch (_) {}
-  document.querySelectorAll(".subtab").forEach((b) => b.classList.toggle("active", b.dataset.subtab === subtab));
-  document.querySelectorAll(".subpanel").forEach((p) => p.classList.toggle("active", p.id === `sub-${subtab}`));
+  document.querySelectorAll("#tab-network .subtab").forEach((b) => b.classList.toggle("active", b.dataset.subtab === subtab));
+  document.querySelectorAll("#tab-network .subpanel").forEach((p) => p.classList.toggle("active", p.id === `sub-${subtab}`));
   if (subtab === "apps" && !state.afAppsLoaded && !state.afAppsLoading) {
     loadInstalledApps(false);
   } else if (subtab === "nodes" && state.running) {
     pollMihomoApi();
   }
+  if (window.NetBypassDashboard?.onSubtab) window.NetBypassDashboard.onSubtab(subtab);
 }
 
 function setConsoleView(mode) {
@@ -1186,7 +1189,7 @@ function bindEvents() {
   document.querySelectorAll(".nav-btn").forEach((b) => {
     b.addEventListener("click", () => switchTab(b.dataset.tab));
   });
-  document.querySelectorAll(".subtab").forEach((b) => {
+  document.querySelectorAll("#tab-network .subtab").forEach((b) => {
     b.addEventListener("click", () => switchSubtab(b.dataset.subtab));
   });
 
@@ -1205,7 +1208,10 @@ function bindEvents() {
   });
   $("btn_restart").addEventListener("click", (e) => runAct("start", 45000, e.currentTarget, "restarting"));
   $("reloadSubBtn").addEventListener("click", (e) => runAct("reload-sub", 30000, e.currentTarget));
-  $("openUiBtn").addEventListener("click", (e) => runAct("open-ui", 15000, e.currentTarget));
+  $("openUiBtn").addEventListener("click", () => {
+    vib();
+    if (window.NetBypassDashboard?.openGroups) window.NetBypassDashboard.openGroups();
+  });
 
   const syncBootUi = () => {
     $("boot_none").classList.toggle("active", state.boot === "none");
@@ -1873,14 +1879,17 @@ function bindEvents() {
     if (document.hidden) {
       if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
       if (updTimer) { clearTimeout(updTimer); updTimer = null; }
+      window.NetBypassDashboard?.onVisibilityChange?.(true);
     } else {
       refresh();
       if (state.testing) scheduleTestPoll();
+      window.NetBypassDashboard?.onVisibilityChange?.(false);
     }
   });
   window.addEventListener("pagehide", () => {
     if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
     if (updTimer) { clearTimeout(updTimer); updTimer = null; }
+    window.NetBypassDashboard?.onVisibilityChange?.(true);
   });
 }
 

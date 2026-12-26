@@ -12,6 +12,7 @@ Buildless vanilla HTML/CSS/JS running inside KernelSU / APatch WebView (no bundl
 - `apps.js` — installed apps loader, App Filter UI, and Bridge app picker.
 - `rules.js` — unified Groups, `.mrs` tags, apps & domains/IP rules editor (`initRulesEditor`).
 - `tether.js` — `tetherCard` polling (`action.sh tether-info` + `MH_API=1`/`MH_CONN=`).
+- `dashboard/` — modular native replacement for Zashboard (see `dashboard/AGENTS.md`).
 
 ## Conventions & Safety Checks
 - Keep JS files **flat inside `webroot/`** (or ensure `update.sh` preserves `0755` on subdirs) so OTA updates from older releases never lose directory `+x` permissions.
