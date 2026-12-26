@@ -114,6 +114,7 @@ bypass_setup() {
     iptables -w 5 -t mangle -I ZAPRET2_POST 1 -m owner --uid-owner "$BENCH_UID" -j RETURN 2>/dev/null || true
     iptables -w 5 -t mangle -I OUTPUT 1 -m owner --uid-owner "$BENCH_UID" -p tcp --dport 443 -j NFQUEUE --queue-num "$BENCH_QNUM" --queue-bypass || return 1
     iptables -w 5 -t mangle -I OUTPUT 1 -m owner --uid-owner "$BENCH_UID" -p udp --dport 443 -j NFQUEUE --queue-num "$BENCH_QNUM" --queue-bypass || true
+    echo "$$" > "$TEST_BYPASS" || return 1
     return 0
 }
 
@@ -123,6 +124,7 @@ bypass_teardown() {
     iptables -w 5 -t mangle -D OUTPUT -m owner --uid-owner "$BENCH_UID" -p udp --dport 443 -j NFQUEUE --queue-num "$BENCH_QNUM" --queue-bypass 2>/dev/null || true
     iptables -w 5 -t mangle -D ZAPRET2_POST -m owner --uid-owner "$BENCH_UID" -j RETURN 2>/dev/null || true
     ip rule del pref "$BENCH_PREF" uidrange "${BENCH_UID}-${BENCH_UID}" goto 9010 2>/dev/null || true
+    [ "$(cat "$TEST_BYPASS" 2>/dev/null)" = "$$" ] && rm -f "$TEST_BYPASS"
     rm -f "$BENCH_CURL"
 }
 
