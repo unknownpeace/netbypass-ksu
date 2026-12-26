@@ -15,15 +15,34 @@ jobs:
       - name: Check shell scripts syntax & LF line endings
         run: |
           set -e
-          for f in action.sh service.sh customize.sh uninstall.sh update.sh scripts/*.sh; do
+          for f in action.sh service.sh customize.sh uninstall.sh update.sh scripts/*.sh config/*.conf config/*.yaml module.prop; do
             [ -f "$f" ] || continue
             if grep -q $'\r' "$f"; then
               echo "::error file=$f::CRLF line ending detected"
               exit 1
             fi
+          done
+          for f in action.sh service.sh customize.sh uninstall.sh update.sh scripts/*.sh; do
+            [ -f "$f" ] || continue
             sh -n "$f"
           done
-          echo "All shell scripts passed sh -n and LF checks."
+          echo "All shell scripts and config files passed LF and sh -n checks."
+
+      - name: Validate module.prop
+        run: |
+          set -e
+          MOD_VER=$(sed -n 's/^version=//p' module.prop | head -n1)
+          MOD_CODE=$(sed -n 's/^versionCode=//p' module.prop | head -n1)
+          [ -n "$MOD_VER" ] || { echo "::error file=module.prop::Missing version"; exit 1; }
+          case "$MOD_CODE" in
+            ''|*[!0-9]*) echo "::error file=module.prop::Invalid versionCode: $MOD_CODE"; exit 1 ;;
+          esac
+          echo "module.prop OK: version=$MOD_VER versionCode=$MOD_CODE"
+
+      - name: Run shellcheck (non-blocking)
+        continue-on-error: true
+        run: |
+          shellcheck -s sh -S warning action.sh service.sh customize.sh uninstall.sh update.sh scripts/*.sh
 
       - name: Check WebUI JavaScript syntax
         uses: actions/setup-node@v7
@@ -49,8 +68,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -e
-          MH_TAG=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
-          curl -fsSL "https://github.com/MetaCubeX/mihomo/releases/download/${MH_TAG}/mihomo-linux-amd64-compatible-${MH_TAG}.gz" | gzip -dc > /tmp/mihomo
+          MH_TAG=$(curl -fsSL --retry 3 --retry-delay 2 -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
+          [ -n "$MH_TAG" ] || { echo "::error::Failed to resolve latest Mihomo tag"; exit 1; }
+          curl -fsSL --retry 3 --retry-delay 2 "https://github.com/MetaCubeX/mihomo/releases/download/${MH_TAG}/mihomo-linux-amd64-compatible-${MH_TAG}.gz" | gzip -dc > /tmp/mihomo
           chmod +x /tmp/mihomo
           mkdir -p /tmp/mh_cfg
           sed -e 's|__SUB_URL__||g' -e 's|__DNS_PORT__|10553|g' config/config.template.yaml | awk '
