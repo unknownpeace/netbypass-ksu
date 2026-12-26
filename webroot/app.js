@@ -3617,6 +3617,8 @@ refresh();
 
     const ifaces = [];
     const clients = [];
+    const mhConns = new Map();
+    let mhApi = false;
     let tx = 0;
     let rx = 0;
     for (const l of lines) {
@@ -3630,6 +3632,11 @@ refresh();
         const [t, r] = l.slice(8).split("|");
         tx = Number(t) || 0;
         rx = Number(r) || 0;
+      } else if (l === "MH_API=1") {
+        mhApi = true;
+      } else if (l.startsWith("MH_CONN=")) {
+        const [ip, cnt] = l.slice(8).split("|");
+        if (ip) mhConns.set(ip, Number(cnt) || 0);
       }
     }
     if (metaEl) metaEl.textContent = ifaces.join("  |  ") || "—";
@@ -3658,8 +3665,25 @@ refresh();
       right.className = "row-gap";
       const badge = document.createElement("span");
       const reachable = c.st === "REACHABLE";
-      badge.className = reachable ? "badge badge-ok" : "badge badge-muted";
-      badge.textContent = reachable ? "онлайн" : (c.st || "idle").toLowerCase();
+      const conns = mhConns.get(c.ip) || 0;
+      if (mhApi) {
+        if (conns > 0) {
+          badge.className = "badge badge-ok";
+          badge.textContent = `онлайн · ${conns}`;
+          badge.title = `Активных соединений в Mihomo: ${conns} (${c.st || "—"})`;
+        } else if (reachable) {
+          badge.className = "badge badge-muted";
+          badge.textContent = "в сети · 0";
+          badge.title = "Клиент REACHABLE по Wi-Fi/USB, но активных соединений в Mihomo нет";
+        } else {
+          badge.className = "badge badge-muted";
+          badge.textContent = `${(c.st || "idle").toLowerCase()} · 0`;
+          badge.title = "Нет активных соединений в Mihomo";
+        }
+      } else {
+        badge.className = reachable ? "badge badge-ok" : "badge badge-muted";
+        badge.textContent = reachable ? "онлайн" : (c.st || "idle").toLowerCase();
+      }
       const zbBtn = document.createElement("button");
       zbBtn.type = "button";
       zbBtn.className = "btn btn-xs btn-ghost";
