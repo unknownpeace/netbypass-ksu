@@ -7,6 +7,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/unknownpeace/netbypass-ksu/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/unknownpeace/netbypass-ksu/actions/workflows/ci.yml)
 [![Last Commit](https://img.shields.io/github/last-commit/unknownpeace/netbypass-ksu?style=flat-square&label=updated)](https://github.com/unknownpeace/netbypass-ksu/commits/main)
 [![Platform](https://img.shields.io/badge/platform-Android%20%7C%20KernelSU-3ddc84?style=flat-square)](https://github.com/tiann/KernelSU)
+[![License](https://img.shields.io/github/license/unknownpeace/netbypass-ksu?style=flat-square&label=license)](LICENSE)
 
 [Features](#key-features) · [Requirements](#requirements) · [Installation](#installation) · [SOCKS5 Bridge](#local-socks5-bridge) · [Structure](#repository-structure) · [CI & Releases](#ci--releases)
 
@@ -95,3 +96,17 @@ It wraps upstream open-source networking components — [`Mihomo`](https://githu
 
 - `.github/workflows/ci.yml` — Checks LF line endings (scripts, configs, `module.prop`), validates shell syntax (`sh -n`) and `module.prop`, runs non-blocking `shellcheck`, checks WebUI JS syntax (`node --check`), and validates `config/config.template.yaml` with `mihomo -t`.
 - `.github/workflows/release.yml` — Builds on `v*` tags, Monday schedule (`03:00 UTC`, updating the `weekly` prerelease), or manual `workflow_dispatch`. Fetches the latest upstream `mihomo`, `zashboard`, `nfqws2`, `static-curl`, and presets with retries and binary checks; records bundled versions in `config/versions.env` and the job summary; and publishes `netbypass_ksu.zip`, `netbypass_ksu.zip.sha256`, plus `netbypass_scripts.tar.gz` and `update.json` for tagged releases.
+
+---
+
+## Credits & License
+
+This project integrates the following open-source components:
+
+- [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo) — MIT License
+- [bol-van/zapret2](https://github.com/bol-van/zapret2) — MIT License (`docs/LICENSE.txt`)
+- [Zephyruso/zashboard](https://github.com/Zephyruso/zashboard) — MIT License
+- [stunnel/static-curl](https://github.com/stunnel/static-curl) — MIT License
+- [zapret2-youtube-discord](https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord) — community presets & lists
+
+Released under the [MIT License](LICENSE).

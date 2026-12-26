@@ -7,6 +7,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/unknownpeace/netbypass-ksu/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/unknownpeace/netbypass-ksu/actions/workflows/ci.yml)
 [![Last Commit](https://img.shields.io/github/last-commit/unknownpeace/netbypass-ksu?style=flat-square&label=updated)](https://github.com/unknownpeace/netbypass-ksu/commits/main)
 [![Platform](https://img.shields.io/badge/platform-Android%20%7C%20KernelSU-3ddc84?style=flat-square)](https://github.com/tiann/KernelSU)
+[![License](https://img.shields.io/github/license/unknownpeace/netbypass-ksu?style=flat-square&label=license)](LICENSE)
 
 [Возможности](#основные-возможности) · [Требования](#требования) · [Установка](#установка) · [SOCKS5-мост](#локальный-socks5-мост) · [Структура](#структура-репозитория) · [CI и релизы](#ci-и-релизы)
 
@@ -95,3 +96,17 @@
 
 - `.github/workflows/ci.yml` — проверка LF-окончаний (скрипты, конфиги, `module.prop`), синтаксиса shell (`sh -n`) и `module.prop`, неблокирующий `shellcheck`, проверка JS в WebUI (`node --check`) и валидация `config/config.template.yaml` через `mihomo -t`.
 - `.github/workflows/release.yml` — сборка по тегам `v*`, по расписанию каждый понедельник (`03:00 UTC`, обновление пререлиза `weekly`) или вручную (`workflow_dispatch`). Тянет актуальные релизы `mihomo`, `zashboard`, `nfqws2`, `static-curl` и пресетов с повторными попытками и проверкой бинарников; записывает версии в `config/versions.env` и в `Summary` сборки; публикует `netbypass_ksu.zip`, `netbypass_ksu.zip.sha256`, а для тегов `v*` — также `netbypass_scripts.tar.gz` и `update.json`.
+
+---
+
+## Благодарности и лицензия
+
+В проекте используются следующие открытые компоненты:
+
+- [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo) — MIT License
+- [bol-van/zapret2](https://github.com/bol-van/zapret2) — MIT License (`docs/LICENSE.txt`)
+- [Zephyruso/zashboard](https://github.com/Zephyruso/zashboard) — MIT License
+- [stunnel/static-curl](https://github.com/stunnel/static-curl) — MIT License
+- [zapret2-youtube-discord](https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord) — пресеты и списки сообщества
+
+Распространяется под лицензией [MIT License](LICENSE).
