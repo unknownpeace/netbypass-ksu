@@ -19,7 +19,7 @@ Context for AI agents working on `netbypass-ksu` (KernelSU / APatch module for A
 All user data lives in `/data/adb/netbypass_ksu/` (`0700`, files `0600`):
 - `sub.url`, `nodes.txt`, `config.yaml` (rendered), `geo_tags.cache`
 - `custom_groups.conf` (`name|type|filter`)
-- `custom_rules.conf` (`geosite|geoip|tag|target`)
+- `custom_rules.conf` (`type|tag|target`, where `type` is `geosite` or `geoip`)
 - `app_rules.conf` (`package|target`) — `find-process-mode` is automatically `strict` when non-empty and `off` when empty
 - `domain_rules.conf` (`DOMAIN-SUFFIX|IP-CIDR|value|target`)
 - Logs: `mihomo.log` (`log-level: error`), `mihomo_check.log` (`mihomo -t` output — NEVER overwrite `mihomo.log` with `mihomo -t`), `zapret2.log`, `watchdog.log`, `service.log`, `update.log`, `test.log`, `dryrun.log`.

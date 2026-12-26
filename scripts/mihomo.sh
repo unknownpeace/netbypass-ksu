@@ -430,6 +430,7 @@ render_mh_cfg() {
                 _grp_snip="${_grp_snip}      - \"🌍 Мир\"
       - \"⚡ Zapret2\"
       - DIRECT
+      - REJECT
 "
                 if [ -n "$_use_snip" ]; then
                     _grp_snip="${_grp_snip}    use:
@@ -774,6 +775,16 @@ custom_groups_add() {
         select|url-test|fallback) ;;
         *) echo "[ERR] Тип должен быть select, url-test или fallback"; return 1 ;;
     esac
+    if [ "$_ag_type" = "url-test" ] || [ "$_ag_type" = "fallback" ]; then
+        _ag_sub=""
+        [ -s "$SUB_FILE" ] && _ag_sub=$(tr -d '\r\n' < "$SUB_FILE" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+        _ag_has_n=0
+        [ -s "${NODES_FILE:-$RUN_DIR/nodes.txt}" ] && _ag_has_n=1
+        if [ -z "$_ag_sub" ] && [ "$_ag_has_n" != "1" ]; then
+            echo "[ERR] Для ${_ag_type} нужна подписка или свои узлы"
+            return 1
+        fi
+    fi
     _ag_cg="${CUSTOM_GROUPS_FILE:-$RUN_DIR/custom_groups.conf}"
     _ag_bak="$_ag_cg.bak.$$"
     [ -f "$_ag_cg" ] && cp "$_ag_cg" "$_ag_bak" || : > "$_ag_bak"
