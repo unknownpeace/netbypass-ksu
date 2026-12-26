@@ -715,7 +715,7 @@ async function refresh() {
     renderTop3(testLog, state.preset);
   }
 
-  if (state.tab === "diagnostics") pollMihomoApi();
+  if (state.tab === "diagnostics" || state.tab === "network") pollMihomoApi();
 }
 
 function setBentoState(id, st) {
@@ -739,6 +739,7 @@ async function pollMihomoApi() {
     $("monConns").textContent = "—";
     setBentoState("monApi", "off");
     setBentoState("monConns", "off");
+    updateSubInfoUI(null);
     return;
   }
   if (apiPollInFlight) return;
@@ -1741,7 +1742,7 @@ function switchTab(tab) {
     b.classList.toggle("active", active);
     b.setAttribute("aria-selected", active ? "true" : "false");
   });
-  if (tab === "diagnostics") pollMihomoApi();
+  if (tab === "diagnostics" || tab === "network") pollMihomoApi();
 }
 
 
@@ -2098,6 +2099,8 @@ function switchSubtab(subtab) {
   document.querySelectorAll(".subpanel").forEach((p) => p.classList.toggle("active", p.id === `sub-${subtab}`));
   if (subtab === "apps" && !state.afAppsLoaded && !state.afAppsLoading) {
     loadInstalledApps(false);
+  } else if (subtab === "nodes" && state.running) {
+    pollMihomoApi();
   }
 }
 
