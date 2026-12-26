@@ -1,0 +1,93 @@
+name: "🐞 Баг-репорт / Bug report"
+description: Сообщить о сбое, ошибке в работе Mihomo, Zapret2, DNS, раздачи или WebUI
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо за отчёт! Пожалуйста, **не публикуйте** ссылку на подписку, пароли прокси, ключи нод или полный `config.yaml`.
+        Встроенная кнопка **«Диагностика»** в WebUI сохраняет безопасный отчёт в `/sdcard/Download/netbypass_diag.txt` (ссылки в нём уже маскируются, но всё равно бегло проверьте перед отправкой).
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Где возникла проблема?
+      options:
+        - "Mihomo TUN / маршрутизация"
+        - "nfqws2 / Zapret2 (обход DPI)"
+        - "DNS / DoH / Частный DNS"
+        - "WebUI (интерфейс)"
+        - "Раздача (Wi-Fi Hotspot / USB)"
+        - "Тест стратегий"
+        - "Установка / обновление"
+        - "Другое"
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Версия модуля
+      description: Посмотрите в шапке WebUI или в KernelSU Manager (например, `v2.58` или `weekly`).
+      placeholder: "v2.58"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: manager
+    attributes:
+      label: Менеджер root
+      options:
+        - KernelSU
+        - "KernelSU Next / форк"
+        - APatch
+        - Magisk
+        - Другое
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: network
+    attributes:
+      label: В какой сети проявляется?
+      options:
+        - label: Wi-Fi
+        - label: Мобильная сеть (LTE / 5G)
+        - label: Раздача интернета (Hotspot / USB)
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Что произошло и что ожидалось?
+      placeholder: "Например: после обновления на Wi-Fi не открывается YouTube, при этом остальные сайты работают."
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги воспроизведения
+      placeholder: |
+        1. Запустить модуль с профилем...
+        2. Переключиться на...
+        3. Открыть...
+    validations:
+      required: true
+
+  - type: textarea
+    id: diag
+    attributes:
+      label: Отчёт «Диагностика» (очень помогает)
+      description: Откройте WebUI → «Диагностика» → «Копировать» (или приложите содержимое `/sdcard/Download/netbypass_diag.txt`).
+      render: text
+      placeholder: "=== NetBypass KSU v2.58 Diagnostics ==="
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Чеклист перед отправкой
+      options:
+        - label: Проверил, что в тексте и логах нет ссылки на подписку, ключей и паролей
+          required: true
+        - label: В настройках Android «Частный DNS» отключён (Выкл), либо проблема не связана с DNS
+          required: true
