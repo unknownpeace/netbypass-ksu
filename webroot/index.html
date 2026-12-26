@@ -297,9 +297,23 @@
           </div>
         </div>
 
-        <div id="dashAnViewSeg" class="seg mt-8" role="tablist" aria-label="Режим отображения">
+        <div id="dashAnViewSeg" class="seg mt-8 dash-an-seg" role="tablist" aria-label="Режим отображения">
           <button type="button" class="seg-btn active" data-dash-view="list">Список</button>
           <button type="button" class="seg-btn" data-dash-view="flow">Схема</button>
+          <button type="button" class="seg-btn dash-seg-blk" data-dash-view="blocked">Блок<span id="dashAnBlockedBadge" class="badge badge-muted mono dash-seg-badge">0</span></button>
+        </div>
+
+        <div id="dashAnSplit" class="dash-split-wrap" aria-label="Соотношение трафика">
+          <div class="dash-split-bar">
+            <div id="dashSplitRu" class="dash-split-seg dash-split-ru" style="width:0%"></div>
+            <div id="dashSplitGlobal" class="dash-split-seg dash-split-global" style="width:0%"></div>
+            <div id="dashSplitBlk" class="dash-split-seg dash-split-blk" style="width:0%"></div>
+          </div>
+          <div class="dash-split-legend mono">
+            <span class="dash-sl-item"><i class="dash-sl-dot ru"></i>РФ <b id="dashCntRu">0</b></span>
+            <span class="dash-sl-item"><i class="dash-sl-dot gl"></i>Зарубеж <b id="dashCntGlobal">0</b></span>
+            <span class="dash-sl-item dash-sl-click" id="dashGoBlocked"><i class="dash-sl-dot bk"></i>Блок <b id="dashCntBlk">0</b></span>
+          </div>
         </div>
 
         <div class="row mt-10">

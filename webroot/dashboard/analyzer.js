@@ -10,13 +10,44 @@
   if (!listEl || !toggleBtn) return;
 
   let enabled = false;
-  let viewMode = "list"; // "list" | "flow"
+  let viewMode = "list"; // "list" | "flow" | "blocked"
   let filterIp = "";
   let filterProto = "";
   let searchQuery = "";
   let ws = null;
+  let logsWs = null;
   let pollTimer = null;
   let latestConns = [];
+  let blockedItems = [];
+  const MAX_BLOCKED = 60;
+  const blockedBadgeEl = $("dashAnBlockedBadge");
+  const splitRuEl = $("dashSplitRu");
+  const splitGlEl = $("dashSplitGlobal");
+  const splitBkEl = $("dashSplitBlk");
+  const cntRuEl = $("dashCntRu");
+  const cntGlEl = $("dashCntGlobal");
+  const cntBkEl = $("dashCntBlk");
+  const goBlockedEl = $("dashGoBlocked");
+
+  const RU_KEYS = new Set(["ru", "bank", "yandex", "vk", "ozon", "wb", "avito", "gov", "rustore", "magnit", "pyaterochka", "dodo", "max", "rutube", "carrier"]);
+
+  function updateTrafficSplit() {
+    let ru = 0;
+    let gl = 0;
+    const bk = blockedItems.length;
+    for (const c of latestConns) {
+      const s = window.DashIcons ? window.DashIcons.classify(c) : { key: "other" };
+      if (RU_KEYS.has(s.key)) ru++;
+      else gl++;
+    }
+    const total = ru + gl + bk;
+    if (cntRuEl) cntRuEl.textContent = String(ru);
+    if (cntGlEl) cntGlEl.textContent = String(gl);
+    if (cntBkEl) cntBkEl.textContent = String(bk);
+    if (splitRuEl) splitRuEl.style.width = total ? `${(ru / total) * 100}%` : "0%";
+    if (splitGlEl) splitGlEl.style.width = total ? `${(gl / total) * 100}%` : "0%";
+    if (splitBkEl) splitBkEl.style.width = total ? `${(bk / total) * 100}%` : "0%";
+  }
 
   function fmtBytes(n) {
     const v = Number(n) || 0;
@@ -27,7 +58,52 @@
 
   function stopStream() {
     if (ws) { try { ws.close(); } catch (_) {} ws = null; }
+    if (logsWs) { try { logsWs.close(); } catch (_) {} logsWs = null; }
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  }
+
+  function updateBlockedBadge() {
+    if (!blockedBadgeEl) return;
+    blockedBadgeEl.textContent = String(blockedItems.length);
+    blockedBadgeEl.className = `badge mono ${blockedItems.length > 0 ? "dash-adblock-badge" : "badge-muted"}`;
+  }
+
+  function parseBlockedLog(msg) {
+    const p = String(msg?.payload || "");
+    if (!p) return null;
+    if (!/REJECT|Фильтр|hagezi/i.test(p)) return null;
+    // Example Mihomo line: "[TCP] 198.18.0.1:51234 --> doubleclick.net:443 match RuleSet(hagezi-pro) using 🛡 Фильтр[REJECT]"
+    const mHost = p.match(/-->\s*([^\s:]+)(?::(\d+))?/);
+    const mSrc = p.match(/\[(TCP|UDP)\]\s+([^\s:]+)/i);
+    const mRule = p.match(/match\s+([^\s]+(?:\([^)]*\))?)/i);
+    const now = new Date();
+    const ts = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`;
+    return {
+      proto: mSrc ? mSrc[1].toUpperCase() : "TCP",
+      src: mSrc ? mSrc[2] : "—",
+      host: mHost ? mHost[1] : p.slice(0, 60),
+      port: mHost && mHost[2] ? mHost[2] : "",
+      rule: mRule ? mRule[1] : "REJECT",
+      ts
+    };
+  }
+
+  function startLogsStream() {
+    if (logsWs) { try { logsWs.close(); } catch (_) {} logsWs = null; }
+    if (!window.MihomoAPI?.openLogsWS) return;
+    try {
+      logsWs = window.MihomoAPI.openLogsWS({
+        level: "info",
+        onMessage: (data) => {
+          const item = parseBlockedLog(data);
+          if (!item) return;
+          blockedItems.unshift(item);
+          if (blockedItems.length > MAX_BLOCKED) blockedItems.length = MAX_BLOCKED;
+          updateBlockedBadge();
+          if (viewMode === "blocked") render();
+        }
+      });
+    } catch (_) {}
   }
 
   function setStatus(text, cls) {
@@ -38,6 +114,7 @@
 
   function startStream() {
     stopStream();
+    startLogsStream();
     setStatus("Подключение...", "badge-muted");
     let gotWs = false;
     try {
@@ -106,7 +183,7 @@
       if (filterIp && m.sourceIP !== filterIp) return false;
       if (filterProto && String(m.network || "").toLowerCase() !== filterProto) return false;
       if (q) {
-        const hay = `${m.host || ""} ${m.destinationIP || ""} ${m.sourceIP || ""} ${(c.chains || []).join(" ")}`.toLowerCase();
+        const hay = `${m.host || ""} ${m.destinationIP || ""} ${m.sourceIP || ""} ${m.process || ""} ${c.rule || ""} ${c.rulePayload || ""} ${(c.chains || []).join(" ")}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -166,9 +243,23 @@
       protoPill.className = `dash-proto ${net === "UDP" ? "dash-proto-udp" : "dash-proto-tcp"}`;
       protoPill.textContent = net || "TCP";
       meta.appendChild(protoPill);
+      const procName = m.process || (m.processPath ? m.processPath.split("/").pop() : "");
+      if (procName) {
+        const procPill = document.createElement("span");
+        procPill.className = "dash-proto dash-proto-proc";
+        procPill.textContent = procName;
+        meta.appendChild(procPill);
+      }
       const metaTxt = document.createElement("span");
       metaTxt.textContent = `${m.sourceIP || "—"} · ${chains || "—"}`;
       meta.appendChild(metaTxt);
+
+      const ruleTxt = c.rule ? `${c.rule}${c.rulePayload ? `: ${c.rulePayload}` : ""}` : "";
+      const ruleRow = ruleTxt ? document.createElement("div") : null;
+      if (ruleRow) {
+        ruleRow.className = "dash-conn-rule mono";
+        ruleRow.textContent = `Правило: ${ruleTxt}`;
+      }
 
       const actions = document.createElement("div");
       actions.className = "dash-conn-actions";
@@ -192,6 +283,7 @@
 
       row.appendChild(head);
       row.appendChild(meta);
+      if (ruleRow) row.appendChild(ruleRow);
       row.appendChild(actions);
       listEl.appendChild(row);
     }
@@ -267,14 +359,121 @@
     }
   }
 
+  function renderBlocked() {
+    const q = searchQuery.trim().toLowerCase();
+    const items = blockedItems.filter((b) => {
+      if (filterIp && b.src !== filterIp) return false;
+      if (filterProto && b.proto.toLowerCase() !== filterProto) return false;
+      if (q && !`${b.host} ${b.src} ${b.rule}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const sumBar = document.createElement("div");
+    sumBar.className = "dash-an-summary dash-adblock-bar";
+    const left = document.createElement("span");
+    left.className = "mono";
+    left.style.display = "inline-flex";
+    left.style.alignItems = "center";
+    left.style.gap = "6px";
+    if (window.DashIcons?.SVGS?.adblock) {
+      const ico = document.createElement("span");
+      ico.className = "dash-svc-ico";
+      ico.style.color = "#f43f5e";
+      ico.innerHTML = window.DashIcons.SVGS.adblock;
+      left.appendChild(ico);
+    }
+    left.appendChild(document.createTextNode(`Заблокировано: ${items.length}`));
+    const clrBtn = document.createElement("button");
+    clrBtn.type = "button";
+    clrBtn.className = "btn btn-xs btn-ghost";
+    clrBtn.textContent = "Очистить";
+    clrBtn.onclick = () => {
+      vib();
+      blockedItems = [];
+      updateBlockedBadge();
+      render();
+    };
+    sumBar.appendChild(left);
+    sumBar.appendChild(clrBtn);
+    listEl.appendChild(sumBar);
+
+    if (!items.length) {
+      const h = document.createElement("div");
+      h.className = "hint";
+      h.textContent = "Пока блокировок нет — откройте сайт с рекламой/трекерами, и они появятся здесь в реальном времени.";
+      listEl.appendChild(h);
+      return;
+    }
+
+    for (const b of items) {
+      const row = document.createElement("div");
+      row.className = "dash-conn-row dash-adblock-row";
+
+      const head = document.createElement("div");
+      head.className = "dash-conn-head";
+      const hostEl = document.createElement("div");
+      hostEl.className = "dash-conn-host mono";
+      hostEl.style.display = "flex";
+      hostEl.style.alignItems = "center";
+      hostEl.style.gap = "6px";
+      if (window.DashIcons?.SVGS?.adblock) {
+        const ico = document.createElement("span");
+        ico.className = "dash-svc-ico";
+        ico.style.color = "#f43f5e";
+        ico.innerHTML = window.DashIcons.SVGS.adblock;
+        hostEl.appendChild(ico);
+      }
+      const ht = document.createElement("span");
+      ht.style.overflow = "hidden";
+      ht.style.textOverflow = "ellipsis";
+      ht.textContent = `${b.host}${b.port ? `:${b.port}` : ""}`;
+      hostEl.appendChild(ht);
+
+      const tsEl = document.createElement("span");
+      tsEl.className = "badge badge-muted mono";
+      tsEl.textContent = b.ts;
+      head.appendChild(hostEl);
+      head.appendChild(tsEl);
+
+      const meta = document.createElement("div");
+      meta.className = "dash-conn-meta mono";
+      const protoPill = document.createElement("span");
+      protoPill.className = "dash-proto dash-proto-adb";
+      protoPill.textContent = b.proto;
+      meta.appendChild(protoPill);
+      const mt = document.createElement("span");
+      mt.textContent = `${b.src} · ${b.rule}`;
+      meta.appendChild(mt);
+
+      const actions = document.createElement("div");
+      actions.className = "dash-conn-actions";
+      const allowBtn = document.createElement("button");
+      allowBtn.type = "button";
+      allowBtn.className = "btn btn-xs btn-ghost";
+      allowBtn.textContent = "+ В правило";
+      allowBtn.onclick = () => { vib(); sendToRule(b.host); };
+      actions.appendChild(allowBtn);
+
+      row.appendChild(head);
+      row.appendChild(meta);
+      row.appendChild(actions);
+      listEl.appendChild(row);
+    }
+  }
+
   function render() {
     renderClientChips();
+    updateTrafficSplit();
     listEl.innerHTML = "";
     if (!enabled) {
       const h = document.createElement("div");
       h.className = "hint";
-      h.textContent = "Анализатор выключен (0% нагрузки). Нажмите «Включить» для просмотра живых соединений.";
+      h.textContent = "Анализатор выключен (0% нагрузки). Нажмите «Включить» для просмотра живых соединений и блокировок рекламы.";
       listEl.appendChild(h);
+      return;
+    }
+    if (viewMode === "blocked") {
+      renderBlocked();
       return;
     }
     const items = filteredConns();
@@ -319,6 +518,8 @@
     else {
       stopStream();
       latestConns = [];
+      blockedItems = [];
+      updateBlockedBadge();
       setStatus("Выкл", "badge-muted");
     }
     render();
@@ -336,6 +537,14 @@
   }
   if (protoSel) protoSel.addEventListener("change", () => { filterProto = protoSel.value; render(); });
   if (searchEl) searchEl.addEventListener("input", () => { searchQuery = searchEl.value; render(); });
+  if (goBlockedEl) {
+    goBlockedEl.addEventListener("click", () => {
+      vib();
+      viewMode = "blocked";
+      if (viewSeg) viewSeg.querySelectorAll("button").forEach((x) => x.classList.toggle("active", x.dataset.dashView === "blocked"));
+      render();
+    });
+  }
 
   window.DashAnalyzer = {
     setFilterIp(ip) {

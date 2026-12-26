@@ -62,6 +62,19 @@
       if (onError) ws.onerror = onError;
       if (onClose) ws.onclose = onClose;
       return ws;
+    },
+    openLogsWS({ level = "info", secret = "", onMessage, onError, onClose } = {}) {
+      const wsBase = baseUrl().replace(/^http/i, "ws");
+      const q = new URLSearchParams({ level: String(level) });
+      if (secret) q.set("token", secret);
+      const ws = new WebSocket(`${wsBase}/logs?${q.toString()}`);
+      ws.onmessage = (ev) => {
+        if (!onMessage) return;
+        try { onMessage(JSON.parse(ev.data)); } catch (_) {}
+      };
+      if (onError) ws.onerror = onError;
+      if (onClose) ws.onclose = onClose;
+      return ws;
     }
   };
 })();

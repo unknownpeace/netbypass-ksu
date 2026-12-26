@@ -308,6 +308,23 @@
   background: rgba(251, 191, 36, 0.16);
   color: #fbbf24;
 }
+.dash-proto-proc {
+  background: rgba(236, 72, 153, 0.16);
+  color: #f472b6;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dash-conn-rule {
+  margin-top: 3px;
+  font-size: 10px;
+  color: #c4b5fd;
+  opacity: 0.9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .snap-row-link {
   cursor: pointer;
   border-radius: 8px;
@@ -899,6 +916,99 @@
 /* System Tab helpers */
 .sys-plain-inp { padding-left: 11px; }
 .sys-console-tall { min-height: 260px; max-height: 55vh; }
+
+/* Live AdBlock Stream Styles */
+.dash-adblock-badge {
+  background: rgba(244, 63, 94, 0.22);
+  color: #fb7185;
+  border: 1px solid rgba(244, 63, 94, 0.4);
+  margin-left: 4px;
+  font-size: 9px;
+  padding: 1px 5px;
+}
+.dash-adblock-bar {
+  border-color: rgba(244, 63, 94, 0.28);
+  background: rgba(244, 63, 94, 0.08);
+  color: #fda4af;
+}
+.dash-adblock-row {
+  border-color: rgba(244, 63, 94, 0.2);
+  background: rgba(244, 63, 94, 0.045);
+}
+.dash-proto-adb {
+  background: rgba(244, 63, 94, 0.18);
+  color: #fb7185;
+}
+
+/* Fix Analyzer 3-button segmented bar + Traffic split visualizer */
+.dash-an-seg {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 4px;
+}
+.dash-an-seg .seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  padding: 7px 6px;
+  font-size: 12px;
+  min-width: 0;
+}
+.dash-seg-badge {
+  font-size: 9.5px;
+  padding: 1px 5px;
+  margin-left: 2px;
+  line-height: 1.2;
+}
+.dash-split-wrap {
+  margin-top: 9px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: rgba(2, 6, 23, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.dash-split-bar {
+  display: flex;
+  height: 7px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.07);
+  gap: 1px;
+}
+.dash-split-seg {
+  height: 100%;
+  transition: width .3s ease;
+}
+.dash-split-ru { background: #38bdf8; }
+.dash-split-global { background: #8b5cf6; }
+.dash-split-blk { background: #f43f5e; }
+.dash-split-legend {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 7px;
+  font-size: 10.5px;
+  color: var(--sub);
+}
+.dash-sl-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.dash-sl-item b { color: var(--txt); font-weight: 700; }
+.dash-sl-click { cursor: pointer; }
+.dash-sl-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  display: inline-block;
+}
+.dash-sl-dot.ru { background: #38bdf8; }
+.dash-sl-dot.gl { background: #8b5cf6; }
+.dash-sl-dot.bk { background: #f43f5e; }
 
 .dash-flow-dest {
   background: rgba(139, 92, 246, 0.16);
