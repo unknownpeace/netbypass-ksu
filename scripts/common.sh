@@ -11,6 +11,7 @@ Z2_PID="$RUN_DIR/nfqws2.pid"
 Z2_LOG="$RUN_DIR/zapret2.log"
 WD_PID="$RUN_DIR/watchdog.pid"
 TEST_PID="$RUN_DIR/test.pid"
+TEST_BYPASS="$RUN_DIR/test.bypass"
 TEST_LOG="$RUN_DIR/test.log"
 CUSTOM_PRESETS_DIR="$RUN_DIR/custom_presets"
 
