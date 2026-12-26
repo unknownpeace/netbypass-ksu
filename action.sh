@@ -71,6 +71,7 @@ stop_all() {
     ENGINE_MODE=none
     stop_mh
     stop_z2
+    update_ksu_desc "Остановлен — откройте WebUI или нажмите Действие"
     echo "[OK] All engines stopped."
 }
 
@@ -106,6 +107,9 @@ start_engine() {
     conf_set ENGINE_MODE running 0
     ENGINE_MODE=running
     start_wd
+    _kd_z2="Zapret2: ${ACTIVE_PRESET%.txt}"
+    [ "${Z2_ENABLED:-1}" != 1 ] && _kd_z2="Zapret2: Выкл"
+    update_ksu_desc "Активен: Mihomo + ${_kd_z2} | ${NET_TYPE}"
     echo "[OK] NetBypass RUNNING (MH=$(cat "$MH_PID" 2>/dev/null), Z2=$(cat "$Z2_PID" 2>/dev/null), $NET_TYPE: $ACTIVE_PRESET) | http://127.0.0.1:9090/ui"
 }
 
@@ -208,6 +212,10 @@ case "$1" in
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         check_from_wd "$@"
         reload_z2
+        resolve_preset
+        _kd_z2="Zapret2: ${ACTIVE_PRESET%.txt}"
+        [ "${Z2_ENABLED:-1}" != 1 ] && _kd_z2="Zapret2: Выкл"
+        update_ksu_desc "Активен: Mihomo + ${_kd_z2} | ${NET_TYPE}"
         ;;
     fwmark-sync)
         shift

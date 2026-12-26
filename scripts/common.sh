@@ -246,3 +246,10 @@ find_preset_file() {
     fi
     return 1
 }
+
+update_ksu_desc() {
+    command -v ksud >/dev/null 2>&1 || return 0
+    _kd_txt="$1"
+    [ -n "$_kd_txt" ] || return 0
+    KSU_MODULE=netbypass_ksu ksud module config set override.description "$_kd_txt" >/dev/null 2>&1 || true
+}
