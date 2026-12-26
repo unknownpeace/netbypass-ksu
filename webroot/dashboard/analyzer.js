@@ -161,7 +161,14 @@
 
       const meta = document.createElement("div");
       meta.className = "dash-conn-meta mono";
-      meta.textContent = `${m.sourceIP || "—"} · ${String(m.network || "").toUpperCase()} · ${chains || "—"}`;
+      const net = String(m.network || "").toUpperCase();
+      const protoPill = document.createElement("span");
+      protoPill.className = `dash-proto ${net === "UDP" ? "dash-proto-udp" : "dash-proto-tcp"}`;
+      protoPill.textContent = net || "TCP";
+      meta.appendChild(protoPill);
+      const metaTxt = document.createElement("span");
+      metaTxt.textContent = `${m.sourceIP || "—"} · ${chains || "—"}`;
+      meta.appendChild(metaTxt);
 
       const actions = document.createElement("div");
       actions.className = "dash-conn-actions";
@@ -278,6 +285,28 @@
       listEl.appendChild(h);
       return;
     }
+    const totDl = items.reduce((s, c) => s + (c.download || 0), 0);
+    const totUl = items.reduce((s, c) => s + (c.upload || 0), 0);
+    const sumBar = document.createElement("div");
+    sumBar.className = "dash-an-summary";
+    const sumTxt = document.createElement("span");
+    sumTxt.className = "mono";
+    sumTxt.textContent = `${items.length} соед. · ↓${fmtBytes(totDl)} · ↑${fmtBytes(totUl)}`;
+    const closeAllBtn = document.createElement("button");
+    closeAllBtn.type = "button";
+    closeAllBtn.className = "btn btn-xs btn-danger";
+    closeAllBtn.textContent = "Закрыть все";
+    closeAllBtn.onclick = async () => {
+      vib();
+      await Promise.all(items.map((c) => window.MihomoAPI.closeConnection(c.id).catch(() => {})));
+      const closedIds = new Set(items.map((c) => c.id));
+      latestConns = latestConns.filter((c) => !closedIds.has(c.id));
+      showToast(`Закрыто соединений: ${items.length}`, "ok");
+      render();
+    };
+    sumBar.appendChild(sumTxt);
+    sumBar.appendChild(closeAllBtn);
+    listEl.appendChild(sumBar);
     if (viewMode === "flow") renderFlow(items);
     else renderList(items);
   }

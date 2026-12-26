@@ -205,17 +205,21 @@
         <span class="badge badge-accent mono">DNS :10553</span>
       </div>
       <div class="snap-list">
-        <div class="snap-row">
-          <span class="snap-lbl">Раздача (Hotspot / USB)</span>
-          <span class="snap-val mono">Авто</span>
+        <div class="snap-row snap-row-link" role="button" tabindex="0" onclick="window.NetBypassDashboard?.openGroups?.()">
+          <span class="snap-lbl">Группы и ноды</span>
+          <span class="snap-val mono accent-val">Открыть →</span>
+        </div>
+        <div class="snap-row snap-row-link" role="button" tabindex="0" onclick="window.NetBypassDashboard?.openClients?.()">
+          <span class="snap-lbl">Раздача и клиенты</span>
+          <span class="snap-val mono accent-val">Открыть →</span>
+        </div>
+        <div class="snap-row snap-row-link" role="button" tabindex="0" onclick="window.NetBypassDashboard?.openAnalyzer?.('')">
+          <span class="snap-lbl">Анализатор трафика</span>
+          <span class="snap-val mono accent-val">Live →</span>
         </div>
         <div class="snap-row">
-          <span class="snap-lbl">Блокировка рекламы</span>
-          <span class="snap-val mono accent-val">hagezi-pro</span>
-        </div>
-        <div class="snap-row">
-          <span class="snap-lbl">Шифрованный DNS</span>
-          <span class="snap-val mono accent-val">DoH</span>
+          <span class="snap-lbl">Защита и DNS</span>
+          <span class="snap-val mono">hagezi-pro · DoH</span>
         </div>
       </div>
     </section>

@@ -11,6 +11,7 @@
   let nodeInfoMap = new Map();
   let loading = false;
   const openGroups = new Set(["🌍 Мир", "Игры"]);
+  const groupSearch = new Map();
 
   function lastDelay(name) {
     const p = nodeInfoMap.get(name) || proxiesMap[name];
@@ -77,6 +78,13 @@
       nowSub.className = "dash-group-now mono";
       const nowDelay = lastDelay(g.now);
       nowSub.textContent = `${g.type} · ${g.now || "—"}${nowDelay !== null ? ` (${delayText(nowDelay)})` : ""}`;
+      if (nowDelay === 0) {
+        const warn = document.createElement("span");
+        warn.className = "dash-delay err";
+        warn.style.marginLeft = "6px";
+        warn.textContent = "не отвечает";
+        nowSub.appendChild(warn);
+      }
       titleWrap.appendChild(title);
       titleWrap.appendChild(nowSub);
 
@@ -116,11 +124,31 @@
       card.appendChild(head);
 
       if (isOpen && Array.isArray(g.all) && g.all.length) {
+        const q = (groupSearch.get(g.name) || "").trim().toLowerCase();
+        if (g.all.length > 8) {
+          const inp = document.createElement("input");
+          inp.type = "search";
+          inp.className = "input dash-node-search";
+          inp.placeholder = `Поиск ноды (${g.all.length})...`;
+          inp.value = groupSearch.get(g.name) || "";
+          inp.oninput = () => {
+            groupSearch.set(g.name, inp.value);
+            const curGrid = card.querySelector(".dash-nodes-grid");
+            if (!curGrid) return;
+            const needle = inp.value.trim().toLowerCase();
+            curGrid.querySelectorAll(".dash-node-btn").forEach((nb) => {
+              nb.style.display = !needle || (nb.dataset.nodeName || "").includes(needle) ? "" : "none";
+            });
+          };
+          card.appendChild(inp);
+        }
         const grid = document.createElement("div");
         grid.className = "dash-nodes-grid";
         for (const nodeName of g.all) {
           const btn = document.createElement("button");
           btn.type = "button";
+          btn.dataset.nodeName = nodeName.toLowerCase();
+          if (q && !btn.dataset.nodeName.includes(q)) btn.style.display = "none";
           const d = lastDelay(nodeName);
           btn.className = `dash-node-btn${g.now === nodeName ? " active" : ""}${d === 0 ? " dead" : ""}`;
           const nameSpan = document.createElement("span");
