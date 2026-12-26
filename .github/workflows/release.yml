@@ -4,8 +4,6 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '0 3 * * 1'
-  release:
-    types: [published]
   push:
     tags:
       - 'v*'
@@ -17,71 +15,127 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+
+      - name: Validate module.prop
+        run: |
+          set -euo pipefail
+          MOD_VER=$(sed -n 's/^version=//p' module.prop | head -n1)
+          MOD_CODE=$(sed -n 's/^versionCode=//p' module.prop | head -n1)
+          [ -n "$MOD_VER" ] || { echo "::error file=module.prop::Missing version"; exit 1; }
+          case "$MOD_CODE" in
+            ''|*[!0-9]*) echo "::error file=module.prop::Invalid versionCode: $MOD_CODE"; exit 1 ;;
+          esac
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            if [ "$MOD_VER" != "${GITHUB_REF_NAME}" ]; then
+              echo "::error::Tag ${GITHUB_REF_NAME} does not match module.prop version ${MOD_VER}"
+              exit 1
+            fi
+          fi
+          echo "module.prop OK: version=${MOD_VER} versionCode=${MOD_CODE}"
+
       - name: Fetch official cores, Zashboard & zapret2 presets
         run: |
+          set -euo pipefail
           mkdir -p build/bin build/config/ui build/zapret2
           cp -r action.sh customize.sh module.prop service.sh uninstall.sh update.sh META-INF scripts webroot build/
           cp config/config.template.yaml config/zapret2.conf config/test_domains.conf build/config/
 
           gh_latest_tag() {
             _repo="$1"
-            _t=$(curl -fsSL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" "https://api.github.com/repos/${_repo}/releases/latest" 2>/dev/null | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
-            [ -n "$_t" ] || _t=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${_repo}/releases/latest" | awk -F/ '{print $NF}')
-            [ -n "$_t" ] && [ "$_t" != "latest" ] || { echo "Failed tag $_repo" >&2; return 1; }
+            _t=$(curl -fsSL --retry 3 --retry-delay 2 -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" "https://api.github.com/repos/${_repo}/releases/latest" 2>/dev/null | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4 || true)
+            [ -n "$_t" ] || _t=$(curl -fsSLI --retry 3 --retry-delay 2 -o /dev/null -w '%{url_effective}' "https://github.com/${_repo}/releases/latest" | awk -F/ '{print $NF}')
+            [ -n "$_t" ] && [ "$_t" != "latest" ] || { echo "::error::Failed to resolve latest tag for $_repo"; return 1; }
             printf '%s\n' "$_t"
           }
 
           MH_TAG=$(gh_latest_tag "MetaCubeX/mihomo")
-          curl -fsSL "https://github.com/MetaCubeX/mihomo/releases/download/${MH_TAG}/mihomo-android-arm64-v8-${MH_TAG}.gz" | gzip -dc > build/bin/mihomo
+          curl -fsSL --retry 3 --retry-delay 2 "https://github.com/MetaCubeX/mihomo/releases/download/${MH_TAG}/mihomo-android-arm64-v8-${MH_TAG}.gz" | gzip -dc > build/bin/mihomo
+          [ -s build/bin/mihomo ] || { echo "::error::mihomo binary is empty"; exit 1; }
           chmod +x build/bin/mihomo
 
           ZASH_TAG=$(gh_latest_tag "Zephyruso/zashboard")
-          curl -fsSL "https://github.com/Zephyruso/zashboard/releases/download/${ZASH_TAG}/dist.zip" -o /tmp/zash.zip
+          curl -fsSL --retry 3 --retry-delay 2 "https://github.com/Zephyruso/zashboard/releases/download/${ZASH_TAG}/dist.zip" -o /tmp/zash.zip
           mkdir -p /tmp/zash && unzip -oq /tmp/zash.zip -d /tmp/zash
-          ZASH_ROOT=$(dirname "$(find /tmp/zash -maxdepth 3 -name index.html -type f | head -n1)")
+          ZASH_INDEX=$(find /tmp/zash -maxdepth 3 -name index.html -type f | head -n1)
+          [ -n "$ZASH_INDEX" ] || { echo "::error::Zashboard index.html not found"; exit 1; }
+          ZASH_ROOT=$(dirname "$ZASH_INDEX")
           cp -r "$ZASH_ROOT"/. build/config/ui/
           printf '%s\n' "$ZASH_TAG" > build/config/ui/.version
 
           Z2_TAG=$(gh_latest_tag "bol-van/zapret2")
-          curl -fsSL "https://github.com/bol-van/zapret2/releases/download/${Z2_TAG}/zapret2-${Z2_TAG}.tar.gz" -o /tmp/z2.tar.gz
+          curl -fsSL --retry 3 --retry-delay 2 "https://github.com/bol-van/zapret2/releases/download/${Z2_TAG}/zapret2-${Z2_TAG}.tar.gz" -o /tmp/z2.tar.gz
           mkdir -p /tmp/z2 && tar -xzf /tmp/z2.tar.gz -C /tmp/z2
-          cp "$(find /tmp/z2 -path '*/binaries/android-arm64/nfqws2' | head -n1)" build/bin/nfqws2
+          NFQ_BIN=$(find /tmp/z2 -path '*/binaries/android-arm64/nfqws2' | head -n1)
+          [ -s "$NFQ_BIN" ] || { echo "::error::nfqws2 android-arm64 binary not found"; exit 1; }
+          cp "$NFQ_BIN" build/bin/nfqws2
           chmod +x build/bin/nfqws2
 
           CURL_TAG=$(gh_latest_tag "stunnel/static-curl")
-          curl -fsSL "https://github.com/stunnel/static-curl/releases/download/${CURL_TAG}/curl-linux-aarch64-musl-${CURL_TAG}.tar.xz" -o /tmp/curl.tar.xz
+          curl -fsSL --retry 3 --retry-delay 2 "https://github.com/stunnel/static-curl/releases/download/${CURL_TAG}/curl-linux-aarch64-musl-${CURL_TAG}.tar.xz" -o /tmp/curl.tar.xz
           mkdir -p /tmp/curl && tar -xJf /tmp/curl.tar.xz -C /tmp/curl
-          cp "$(find /tmp/curl -name curl -type f | head -n1)" build/bin/curl
+          CURL_BIN=$(find /tmp/curl -name curl -type f | head -n1)
+          [ -s "$CURL_BIN" ] || { echo "::error::static curl binary not found"; exit 1; }
+          cp "$CURL_BIN" build/bin/curl
           chmod +x build/bin/curl
 
           OK_P=0
+          PRESET_MIRROR=""
           for u in \
             "https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz" \
             "https://git2.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz" \
             "https://git3.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz" \
             "https://git4.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord/archive/main.tar.gz"; do
-            if curl -fsSL --connect-timeout 8 --max-time 60 "$u" -o /tmp/presets.tar.gz; then
+            if curl -fsSL --retry 2 --connect-timeout 8 --max-time 60 "$u" -o /tmp/presets.tar.gz; then
               OK_P=1
+              PRESET_MIRROR="$u"
               break
             fi
           done
-          [ "$OK_P" = 1 ] || { echo "Failed to download presets from all mirrors"; exit 1; }
+          [ "$OK_P" = 1 ] || { echo "::error::Failed to download presets from all mirrors"; exit 1; }
           mkdir -p /tmp/p && tar -xzf /tmp/presets.tar.gz -C /tmp/p
-          P_ROOT=$(dirname "$(find /tmp/p -type d -name presets | head -n1)")
+          P_DIR=$(find /tmp/p -type d -name presets | head -n1)
+          [ -n "$P_DIR" ] || { echo "::error::presets directory not found in archive"; exit 1; }
+          P_ROOT=$(dirname "$P_DIR")
           cp -r "$P_ROOT"/{presets,lua,lists,bin} build/zapret2/
-          Z2_LUA=$(find /tmp/z2 -maxdepth 3 -type d -name lua | head -n1)
-          [ -d "$Z2_LUA" ] && cp -rf "$Z2_LUA"/. build/zapret2/lua/
+          Z2_LUA=$(find /tmp/z2 -maxdepth 3 -type d -name lua | head -n1 || true)
+          [ -n "$Z2_LUA" ] && [ -d "$Z2_LUA" ] && cp -rf "$Z2_LUA"/. build/zapret2/lua/
 
-          cd build && zip -r ../netbypass_ksu.zip .
-          cd ..
+          BUILT_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          cat <<EOF > build/config/versions.env
+          MIHOMO_VERSION=${MH_TAG}
+          ZASHBOARD_VERSION=${ZASH_TAG}
+          ZAPRET2_VERSION=${Z2_TAG}
+          CURL_VERSION=${CURL_TAG}
+          PRESETS_SOURCE=${PRESET_MIRROR}
+          BUILT_AT=${BUILT_AT}
+          EOF
+
+          {
+            echo "### Bundled component versions"
+            echo "| Component | Version |"
+            echo "| --- | --- |"
+            echo "| Mihomo | \`${MH_TAG}\` |"
+            echo "| Zashboard | \`${ZASH_TAG}\` |"
+            echo "| zapret2 / nfqws2 | \`${Z2_TAG}\` |"
+            echo "| static-curl | \`${CURL_TAG}\` |"
+            echo "| Built at (UTC) | \`${BUILT_AT}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          (cd build && zip -r ../netbypass_ksu.zip .)
+          sha256sum netbypass_ksu.zip > netbypass_ksu.zip.sha256
+          # Keep config/zapret2.conf out of scripts-only updates so user settings are preserved (see update.sh).
           tar -czf netbypass_scripts.tar.gz \
             module.prop action.sh service.sh customize.sh uninstall.sh update.sh \
             scripts webroot config/config.template.yaml config/test_domains.conf
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: netbypass_ksu
-          path: netbypass_ksu.zip
+          path: |
+            netbypass_ksu.zip
+            netbypass_ksu.zip.sha256
+
       - name: Generate update.json
         if: startsWith(github.ref, 'refs/tags/')
         run: |
@@ -96,14 +150,17 @@ jobs:
             "changelog": "https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}"
           }
           EOF
+
       - name: Release on tag
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: |
             netbypass_ksu.zip
+            netbypass_ksu.zip.sha256
             netbypass_scripts.tar.gz
             update.json
+
       - name: Update weekly rolling release
         if: github.event_name == 'schedule'
         uses: softprops/action-gh-release@v2
@@ -111,4 +168,6 @@ jobs:
           tag_name: weekly
           name: Weekly Build (Latest Cores & Presets)
           prerelease: true
-          files: netbypass_ksu.zip
+          files: |
+            netbypass_ksu.zip
+            netbypass_ksu.zip.sha256
