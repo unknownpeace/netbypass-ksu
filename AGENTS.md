@@ -43,11 +43,11 @@ All HTTP `rule-providers` include `proxy: "🌍 Мир"`. `⚡ Auto-Best` exclud
 - **`update.sh` ordering:** in `all` mode, run `update_presets` **first** (before stopping `mihomo`/`nfqws2`), otherwise `git.zapret.moe` may fail without tunnel bypass. `update_presets()` must not overwrite existing core `bol-van/zapret2` Lua files (`zapret-lib.lua`, `zapret-antidpi.lua`, `zapret-auto.lua`, `zapret-obfs.lua`, `zapret-pcap.lua`, `zapret-tests.lua`, `zapret-wgobfs.lua`). Keep `scripts/mihomo.sh` in the archive integrity check.
 - **WebUI toggles (`runToggleOptimistic`):** quick toggles (`boot`, `watchdog`, `autonet`, `voice-udp`, `quic-block`) update UI immediately without global `setBusy(true)` or full `refresh()`, rolling back on `errno !== 0`.
 - **Hot-reload vs `watchdog.sh`:** after editing `scripts/common.sh`, restart `watchdog.sh` so the long-running process picks up new helper functions.
-- **Termux environment:** no `python3` or `node` by default; use `sh -n`, `awk`/`grep`/`comm` for local checks. CI (`.github/workflows/ci.yml`) runs `sh -n` + LF check, `node --check webroot/app.js`, and `mihomo -t`.
+- **Termux environment:** no `python3` or `node` by default; use `sh -n`, `awk`/`grep`/`comm` for local checks. CI (`.github/workflows/ci.yml`) runs LF checks (scripts, configs, `module.prop`), `sh -n`, `module.prop` validation, non-blocking `shellcheck`, `node --check webroot/app.js`, and `mihomo -t`.
 - **HTML/JS IDs:** keep all `id="..."` referenced by `$("...")` in `webroot/app.js`. Verify with `comm` after editing `webroot/index.html`.
 - **POSIX `sh` scoping:** no `local` keyword — prefix temp variables in helpers to avoid clobbering callers (e.g., `render_mh_cfg()`).
 
 ## Git & Release Conventions
 - **Never commit or print:** subscription URLs/tokens, `sub.url`, `nodes.txt`, `config.yaml`, `config/cache.db` (gitignored), GitHub PATs, or proxy credentials.
-- Release workflow (`.github/workflows/release.yml`) triggers on `v*` tags and builds `netbypass_ksu.zip`, `netbypass_scripts.tar.gz`, and `update.json` using the latest upstream `mihomo`, `zashboard`, `nfqws2`, `curl`, and presets.
+- Release workflow (`.github/workflows/release.yml`) triggers on `v*` tags, Monday schedule (`03:00 UTC`, updating the `weekly` prerelease), or `workflow_dispatch`; builds `netbypass_ksu.zip`, `netbypass_ksu.zip.sha256`, `netbypass_scripts.tar.gz`, and `update.json` (the latter two on `v*` tags) using the latest upstream `mihomo`, `zashboard`, `nfqws2`, `curl`, and presets, and records bundled versions in `config/versions.env` and the job summary.
 - Always keep `module.prop` (`version` / `versionCode`) in sync with released tags so OTA updates never downgrade newer local scripts.
