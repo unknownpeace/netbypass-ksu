@@ -14,6 +14,7 @@ Context for AI agents working on `netbypass-ksu` (KernelSU / APatch module for A
   - `scripts/common.sh` — shared helpers (`wifi_active`, `has_tether_iface`, `find_busybox`, `find_curl`, `acquire_lock`, `rotate_log`, `update_ksu_desc()` using `ksud module config set override.description`).
   - `webroot/` — buildless pure HTML/CSS/JS WebUI (`Tactical Aurora OLED`, **no Zashboard**), see nested `webroot/AGENTS.md` and `webroot/dashboard/AGENTS.md`. 3 bottom tabs (`Обзор`, `Панель` with 8 subtabs `Группы`/`Анализатор`/`Клиенты`/`Правила`/`Узлы`/`DPI`/`Мост`/`Приложения`, `Система` with `Статус`/`Настройки`/`Логи`). Client-side `localStorage` stores `nb_fav_presets` (`★`) and `nb_preset_aliases` (`✎`).
   - Backup v2 export/import (`webroot/app.js`) includes `proxyDoh`, `directDoh`, `favPresets`, and `presetAliases` alongside groups, rules, nodes, DPI profiles, bridge, and app filter. Imports require `openConfirmModal`.
+  - `mcp/` — optional standalone Go MCP server (`v0.4.0`, zero external dependencies, `60` tools, `3` resources, `3` prompts, embedded `zapret2_docs.md`, Dead-Man's Switch auto-rollback). See `mcp/README.md` and `mcp/SKILL.md`. Managed via `action.sh mcp-enabled {0|1}` / `mcp-status` / `mcp-port` / `mcp-token-rotate` (`MCP_ENABLED=0` default, loopback-only `127.0.0.1:8791` with Bearer token in `mcp.token` `0600`).
 
 ## Runtime State (survives OTA & ZIP reinstalls)
 All user data lives in `/data/adb/netbypass_ksu/` (`0700`, files `0600`):
@@ -46,6 +47,8 @@ All HTTP `rule-providers` include `proxy: "🌍 Мир"`. `⚡ Auto-Best` exclud
 - **Verification commands:** `sh -n action.sh service.sh customize.sh uninstall.sh update.sh scripts/*.sh`, `find webroot -name '*.js' -exec node --check {} +`. CI (`.github/workflows/ci.yml`) also runs LF checks, `module.prop` validation, non-blocking `shellcheck`, and `mihomo -t`.
 - **HTML/JS IDs:** keep all `id="..."` referenced by `$("...")` in `webroot/**/*.js` in sync with `webroot/index.html`.
 - **POSIX `sh` scoping:** no `local` keyword — prefix temp variables in helpers to avoid clobbering callers (e.g., `render_mh_cfg()`).
+- **Go MCP build target (`GOOS=android`):** always compile `mcp/` with `CGO_ENABLED=0 GOOS=android GOARCH=arm64`. `GOOS=linux` triggers `SIGSYS` on `faccessat2` under Android seccomp inside `os/exec.LookPath`.
+- **`mcp/` secret hygiene:** `action.sh ui-state` must only expose `MCP_ENABLED`, `MCP_PORT`, `MCP_RUNNING`, `MCP_PID`, and `MCP_HAS_TOKEN` — never `mcp.token`. Non-secret snapshots live in `mcp_snapshots/` (max 10) and audit logs in `mcp_audit.log` (`0600`).
 
 ## Git & Release Conventions
 - **Never commit or print:** subscription URLs/tokens, `sub.url`, `nodes.txt`, `config.yaml`, `config/cache.db` (gitignored), GitHub PATs, or proxy credentials.

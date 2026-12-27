@@ -11,10 +11,13 @@ FW="$MODDIR/scripts/firewall.sh"
 
 MH_BIN="$MODDIR/bin/mihomo"
 Z2_BIN="$MODDIR/bin/nfqws2"
+MCP_BIN="$MODDIR/bin/netbypass-mcp"
 RUNTIME_CFG="$RUN_DIR/config.yaml"
 SUB_FILE="$RUN_DIR/sub.url"
 NODES_FILE="$RUN_DIR/nodes.txt"
 UI_PREFS_FILE="$RUN_DIR/ui_prefs.json"
+MCP_PID="$RUN_DIR/mcp.pid"
+MCP_TOKEN_FILE="$RUN_DIR/mcp.token"
 NODES_CFG="$CFG_DIR/custom_nodes.txt"
 
 BOOT_MODE=none
@@ -38,6 +41,8 @@ LOCAL_PROXY_PKG=""
 LOCAL_PROXY_USER=""
 LOCAL_PROXY_PASS=""
 LOG_ENABLED=1
+MCP_ENABLED=0
+MCP_PORT=8791
 [ -f "$CONF" ] && . "$CONF"
 
 mkdir -p "$RUN_DIR"
@@ -49,6 +54,46 @@ trap 'release_lock; exit 1' INT TERM
 
 stop_wd() {
     kill_pidfile "$WD_PID"
+}
+
+mcp_running() {
+    alive_pid "$MCP_PID" netbypass-mcp
+}
+
+ensure_mcp_token() {
+    if [ ! -s "$MCP_TOKEN_FILE" ]; then
+        umask 077
+        _tok=$(head -c 24 /dev/urandom 2>/dev/null | od -An -tx1 2>/dev/null | tr -d ' \n' || true)
+        [ -n "$_tok" ] || _tok="$(date +%s)$$$RANDOM"
+        printf '%s' "$_tok" > "$MCP_TOKEN_FILE"
+        chmod 600 "$MCP_TOKEN_FILE" 2>/dev/null || true
+    fi
+}
+
+stop_mcp() {
+    kill_pidfile "$MCP_PID"
+    for _mp in $(pidof netbypass-mcp 2>/dev/null); do
+        kill -TERM "$_mp" 2>/dev/null || true
+    done
+    rm -f "$MCP_PID" 2>/dev/null || true
+}
+
+start_mcp() {
+    [ -x "$MCP_BIN" ] || { echo "[ERR] netbypass-mcp binary missing: $MCP_BIN"; return 1; }
+    mcp_running && return 0
+    ensure_mcp_token
+    _port="${MCP_PORT:-8791}"
+    if command -v setsid >/dev/null 2>&1; then
+        setsid "$MCP_BIN" --http "127.0.0.1:${_port}" --token-file "$MCP_TOKEN_FILE" >/dev/null 2>&1 </dev/null &
+    else
+        nohup "$MCP_BIN" --http "127.0.0.1:${_port}" --token-file "$MCP_TOKEN_FILE" >/dev/null 2>&1 </dev/null &
+    fi
+    _mcp_pid=$!
+    echo "$_mcp_pid" > "$MCP_PID"
+    escape_cgroup "$_mcp_pid"
+    sleep 0.5 2>/dev/null || sleep 1
+    mcp_running || { rm -f "$MCP_PID"; echo "[ERR] netbypass-mcp failed to start"; return 1; }
+    return 0
 }
 
 start_wd() {
@@ -751,6 +796,16 @@ case "$1" in
         _zp=$(cat "$Z2_PID" 2>/dev/null || pidof nfqws2 || true)
         echo "MH_RSS_KB=$(proc_rss_kb "$_mp")"
         echo "Z2_RSS_KB=$(proc_rss_kb "$_zp")"
+        echo "MCP_ENABLED=${MCP_ENABLED:-0}"
+        echo "MCP_PORT=${MCP_PORT:-8791}"
+        if mcp_running; then
+            echo "MCP_RUNNING=1"
+            echo "MCP_PID=$(cat "$MCP_PID" 2>/dev/null || pidof netbypass-mcp || true)"
+        else
+            echo "MCP_RUNNING=0"
+            echo "MCP_PID="
+        fi
+        [ -s "$MCP_TOKEN_FILE" ] && echo "MCP_HAS_TOKEN=1" || echo "MCP_HAS_TOKEN=0"
         if alive_pid "$TEST_PID"; then
             echo "TEST_STATE=RUNNING"
         else
@@ -1286,6 +1341,67 @@ case "$1" in
             echo "IDLE"
         fi
         tail -n 60 "$UPD_LOG" 2>/dev/null || true
+        ;;
+    mcp-enabled)
+        case "${2:-}" in
+            0)
+                acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+                conf_set MCP_ENABLED 0 0
+                MCP_ENABLED=0
+                stop_mcp
+                echo "[OK] MCP-сервер остановлен (MCP_ENABLED=0)"
+                ;;
+            1)
+                acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+                conf_set MCP_ENABLED 1 0
+                MCP_ENABLED=1
+                if start_mcp; then
+                    echo "[OK] MCP-сервер запущен (127.0.0.1:${MCP_PORT:-8791}, PID $(cat "$MCP_PID" 2>/dev/null))"
+                else
+                    conf_set MCP_ENABLED 0 0
+                    exit 1
+                fi
+                ;;
+            *) echo "Usage: $0 mcp-enabled {0|1}"; exit 1 ;;
+        esac
+        ;;
+    mcp-status)
+        _mst="STOPPED"
+        _mpid=""
+        if mcp_running; then
+            _mst="RUNNING"
+            _mpid=$(cat "$MCP_PID" 2>/dev/null || pidof netbypass-mcp || true)
+        fi
+        _mtok="missing"
+        [ -s "$MCP_TOKEN_FILE" ] && _mtok="set"
+        echo "$_mst | Port: ${MCP_PORT:-8791} | PID: ${_mpid:--} | Token: $_mtok | Enabled: ${MCP_ENABLED:-0}"
+        ;;
+    mcp-port)
+        _np="${2:-}"
+        case "$_np" in
+            ''|*[!0-9]*) echo "[ERR] Invalid port"; exit 1 ;;
+        esac
+        if [ "$_np" -lt 1024 ] || [ "$_np" -gt 65535 ]; then
+            echo "[ERR] Port must be 1024..65535"; exit 1
+        fi
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        conf_set MCP_PORT "$_np" 0
+        MCP_PORT="$_np"
+        if mcp_running; then
+            stop_mcp
+            start_mcp || exit 1
+        fi
+        echo "[OK] MCP_PORT=$MCP_PORT"
+        ;;
+    mcp-token-rotate)
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        rm -f "$MCP_TOKEN_FILE" 2>/dev/null || true
+        ensure_mcp_token
+        if mcp_running; then
+            stop_mcp
+            start_mcp || exit 1
+        fi
+        echo "[OK] MCP token rotated"
         ;;
     ""|toggle)
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }

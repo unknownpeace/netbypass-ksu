@@ -5,7 +5,7 @@ CONF="$MODDIR/config/zapret2.conf"
 . "$MODDIR/scripts/common.sh"
 
 mkdir -p "$RUN_DIR"
-rm -f "$MH_PID" "$Z2_PID" "$WD_PID" "$TEST_PID" "$RUN_DIR/update.pid"
+rm -f "$MH_PID" "$Z2_PID" "$WD_PID" "$TEST_PID" "$RUN_DIR/update.pid" "$RUN_DIR/mcp.pid"
 rm -f "$RUN_DIR"/*.tmp.* "$RUN_DIR"/nodes.bak.* "$RUN_DIR"/custom_dry.* "$RUN_DIR"/wbody.* "$RUN_DIR"/chk_*.* "$RUN_DIR"/wget.tmp.*
 rm -f "$MODDIR/config"/zapret2.conf.tmp.*
 rm -rf "$RUN_DIR/action.lock"
@@ -37,3 +37,6 @@ case "$BOOT_MODE" in
         fi
         ;;
 esac
+if [ "${MCP_ENABLED:-0}" = "1" ]; then
+    /system/bin/sh "$MODDIR/action.sh" mcp-enabled 1 >>"$RUN_DIR/service.log" 2>&1 || true
+fi

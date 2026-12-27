@@ -93,6 +93,11 @@ The native **Tactical Aurora OLED** dashboard lives directly in `webroot/dashboa
 - **Event-Driven `watchdog.sh`** — Uses `ip monitor` for Wi-Fi ↔ Mobile preset switching, core recovery, and safe tether handling during benchmarks (`test.bypass`).
 - **Hardened Standalone `update.sh`** — Verifies `scriptsSha256`, downloads presets *before* stopping services, and performs atomic `webroot/` swaps (`webroot.new` → `webroot.bak` → `webroot`). No external KernelSU `updateJson=` dependency.
 
+### Optional AI / MCP Control Plane (`netbypass-mcp`)
+- **Zero-Dependency Static Go Binary (`bin/netbypass-mcp`)** — Runs via `stdio` (0% background overhead, 0 open ports) or optional **off-by-default** loopback HTTP (`127.0.0.1:8791`, Bearer token `0600`) managed via `action.sh mcp-enabled {0|1}` / `mcp-status` / `mcp-token-rotate` / `mcp-port`.
+- **`60` tools · `3` resources · `3` prompts** covering every tab: diagnostics (`ISP_RAW`, `nb_leak_audit`), live Analyzer & app profiler (`nb_analyzer_sample`, `nb_app_profile`), rules/groups/apps/bridge/clients/nodes, non-secret backups, live `bol-van/zapret2` docs (`nb_dpi_docs`), and closed-loop `BYPASS`-isolated DPI tuning.
+- **Safety Built In** — Strict secret redaction (`sub.url`, URIs, bridge password never leave the device), `dryRun: true` defaults, non-secret snapshots (ring buffer of 10), `mcp_audit.log` (`0600`), and **Dead-Man's Switch** auto-rollback if Mihomo API stops responding after a mutation. See [`mcp/README.md`](mcp/README.md) and [`mcp/SKILL.md`](mcp/SKILL.md).
+
 ---
 
 ## Requirements
@@ -145,6 +150,9 @@ netbypass-ksu/
 ├── webroot/                   # Buildless Tactical Aurora OLED WebUI
 │   ├── index.html, styles.css, app.js, mihomo-api.js, xray.js, dpi.js, apps.js, rules.js, tether.js
 │   └── dashboard/             # Native panel (icons, device-detect, groups, clients, analyzer, *-fx.js)
+├── mcp/                       # Optional zero-dependency Go MCP server (v0.4.0) + SKILL.md
+│   ├── main.go, safety.go, tools_read.go, tools_write.go, tools_v03.go, tools_v04.go
+│   └── zapret2_docs.md, README.md, SKILL.md
 ├── .github/workflows/         # ci.yml & release.yml
 └── AGENTS.md                  # Architecture & gotchas for contributors and AI agents
 ```
@@ -157,7 +165,7 @@ netbypass-ksu/
 <br>
 
 - **`.github/workflows/ci.yml`** — Validates LF endings, `sh -n`, `module.prop`, non-blocking `shellcheck`, recursive `node --check` across `webroot/`, and `mihomo -t` on `config/config.template.yaml`.
-- **`.github/workflows/release.yml`** — Triggered on `v*` tags, Monday schedule (`03:00 UTC`), or `workflow_dispatch`. Bundles latest `mihomo`, `nfqws2`, `static-curl`, and presets; records versions in `config/versions.env`; publishes `netbypass_ksu.zip`, `.sha256`, `netbypass_scripts.tar.gz`, and `update.json` (with `scriptsSha256`).
+- **`.github/workflows/release.yml`** — Triggered on `v*` tags, Monday schedule (`03:00 UTC`), or `workflow_dispatch`. Bundles latest `mihomo`, `nfqws2`, `static-curl`, static `netbypass-mcp` (`GOOS=android GOARCH=arm64`), and presets; records versions in `config/versions.env`; publishes `netbypass_ksu.zip`, `.sha256`, `netbypass_scripts.tar.gz`, and `update.json` (with `scriptsSha256`).
 
 </details>
 

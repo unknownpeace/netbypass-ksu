@@ -16,6 +16,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+
       - name: Validate module.prop
         run: |
           set -euo pipefail
@@ -68,6 +72,10 @@ jobs:
           [ -s "$CURL_BIN" ] || { echo "::error::static curl binary not found"; exit 1; }
           cp "$CURL_BIN" build/bin/curl
           chmod +x build/bin/curl
+
+          (cd mcp && go vet ./... && CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -ldflags="-s -w" -o ../build/bin/netbypass-mcp .)
+          [ -s build/bin/netbypass-mcp ] || { echo "::error::netbypass-mcp binary is empty"; exit 1; }
+          chmod +x build/bin/netbypass-mcp
 
           OK_P=0
           PRESET_MIRROR=""

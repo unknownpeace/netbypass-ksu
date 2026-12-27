@@ -93,6 +93,11 @@ flowchart LR
 - **Событийный `watchdog.sh`** — на базе `ip monitor` автоматически переключает `Wi-Fi ↔ LTE`, поднимает ядро и бережно держит раздачу во время бенчмарка (`test.bypass`).
 - **Усиленный автономный `update.sh`** — проверяет `scriptsSha256`, скачивает пресеты *до* остановки сервисов и делает атомарную подмену `webroot/` (`webroot.new` → `webroot.bak` → `webroot`). Без зависимости от внешнего `updateJson=` в KernelSU.
 
+### Опциональный AI / MCP-сервер (`netbypass-mcp`)
+- **Автономный статический Go-бинарник (`bin/netbypass-mcp`)** — работает без Python и Node.js: по `stdio` (0% фонового оверхеда, 0 открытых портов) или в **выключенном по умолчанию** режиме loopback HTTP (`127.0.0.1:8791`, Bearer-токен `0600`) через `action.sh mcp-enabled {0|1}` / `mcp-status` / `mcp-token-rotate` / `mcp-port`.
+- **`60` инструментов · `3` ресурса · `3` промпта** по всем вкладкам: диагностика (`ISP_RAW`, `nb_leak_audit`, `nb_whitelist_check`), живой Анализатор и профилировщик игр (`nb_analyzer_sample`, `nb_app_profile`), правила/группы/приложения/мост/клиенты/узлы, не-секретные бэкапы, живая дока `bol-van/zapret2` (`nb_dpi_docs`) и изолированный `BYPASS`-подбор DPI.
+- **Безопасность из коробки** — строгая фильтрация секретов (`sub.url`, URI, пароли моста не покидают телефон), `dryRun: true` по умолчанию, не-секретные снимки (кольцо на 10), `mcp_audit.log` (`0600`) и **Dead-Man's Switch** (авто-откат снимка при отказе Mihomo API). Подробнее: [`mcp/README.md`](mcp/README.md) и [`mcp/SKILL.md`](mcp/SKILL.md).
+
 ---
 
 ## Требования
@@ -145,6 +150,9 @@ netbypass-ksu/
 ├── webroot/                   # WebUI Tactical Aurora OLED без сборщиков
 │   ├── index.html, styles.css, app.js, mihomo-api.js, xray.js, dpi.js, apps.js, rules.js, tether.js
 │   └── dashboard/             # Встроенная панель (icons, device-detect, groups, clients, analyzer, *-fx.js)
+├── mcp/                       # Опциональный Go MCP-сервер (v0.4.0, 0 зависимостей) + SKILL.md
+│   ├── main.go, safety.go, tools_read.go, tools_write.go, tools_v03.go, tools_v04.go
+│   └── zapret2_docs.md, README.md, SKILL.md
 ├── .github/workflows/         # ci.yml и release.yml
 └── AGENTS.md                  # Архитектура и нюансы для контрибьюторов и ИИ-агентов
 ```
@@ -157,7 +165,7 @@ netbypass-ksu/
 <br>
 
 - **`.github/workflows/ci.yml`** — проверяет LF-окончания, `sh -n`, `module.prop`, неблокирующий `shellcheck`, рекурсивный `node --check` по `webroot/` и `mihomo -t` для `config/config.template.yaml`.
-- **`.github/workflows/release.yml`** — запускается по тегам `v*`, по понедельникам (`03:00 UTC`) или вручную (`workflow_dispatch`). Собирает актуальные `mihomo`, `nfqws2`, `static-curl` и пресеты; записывает версии в `config/versions.env`; публикует `netbypass_ksu.zip`, `.sha256`, `netbypass_scripts.tar.gz` и `update.json` (с `scriptsSha256`).
+- **`.github/workflows/release.yml`** — запускается по тегам `v*`, по понедельникам (`03:00 UTC`) или вручную (`workflow_dispatch`). Собирает актуальные `mihomo`, `nfqws2`, `static-curl`, статический `netbypass-mcp` (`GOOS=android GOARCH=arm64`) и пресеты; записывает версии в `config/versions.env`; публикует `netbypass_ksu.zip`, `.sha256`, `netbypass_scripts.tar.gz` и `update.json` (с `scriptsSha256`).
 
 </details>
 
