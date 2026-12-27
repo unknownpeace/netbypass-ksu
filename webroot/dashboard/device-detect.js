@@ -87,6 +87,9 @@
     }
 
     // 1. Live traffic fingerprint (strongest platform clue)
+    if (/msftconnecttest|windowsupdate|delivery\.mp\.microsoft|msftncsi/i.test(hosts)) {
+      return { kind: "pc", label: "Windows ПК", color: "#38bdf8", svg: SVGS.pc, confidence: "high" };
+    }
     if (/playstation|sonyentertainmentnetwork|psn\.com/i.test(hosts)) {
       return { kind: "console", label: "PlayStation", color: "#60a5fa", svg: SVGS.console, confidence: "high" };
     }
@@ -98,9 +101,6 @@
     }
     if (/tizen|samsungcloudsolution|webos|lgtvsdp|roku\.com|androidtv|smartshare/i.test(hosts)) {
       return { kind: "tv", label: "Smart TV", color: "#fbbf24", svg: SVGS.tv, confidence: "high" };
-    }
-    if (/msftconnecttest|windowsupdate|delivery\.mp\.microsoft|msftncsi/i.test(hosts)) {
-      return { kind: "pc", label: "Windows ПК", color: "#38bdf8", svg: SVGS.pc, confidence: "high" };
     }
     if (/raspberrypi|raspbian|debian\.org|ubuntu\.com|archlinux/i.test(hosts) && !/windows/i.test(hosts)) {
       return { kind: "sbc", label: "Одноплатник / Linux", color: "#fb7185", svg: SVGS.sbc, confidence: "probable" };
