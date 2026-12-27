@@ -263,7 +263,7 @@ update_module() {
         *) echo "[ERR] Untrusted scriptsUrl: $SCRIPTS_URL"; return 1 ;;
     esac
     dl "$SCRIPTS_URL" "$TMP/scripts.tar.gz" || { echo "[ERR] Module scripts download failed"; return 1; }
-    SCRIPTS_SHA=$(sed -n 's/.*"scriptsSha256":[[:space:]]*"\([0-9a-fA-F]\{64\}\)".*/\1/p' "$TMP/mod.json" | head -n 1)
+    SCRIPTS_SHA=$(sed -n 's/.*"scriptsSha256":[[:space:]]*"\([0-9a-fA-F]\{64\}\)".*/\1/p' "$TMP/mod_upd.json" | head -n 1)
     if [ -n "$SCRIPTS_SHA" ]; then
         GOT_SHA=$(sha256sum "$TMP/scripts.tar.gz" 2>/dev/null | awk '{print $1}')
         [ -n "$GOT_SHA" ] || GOT_SHA=$("$BB" sha256sum "$TMP/scripts.tar.gz" 2>/dev/null | awk '{print $1}')
