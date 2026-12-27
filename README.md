@@ -1,111 +1,181 @@
+<div align="center">
+
 # NetBypass KSU
 
-**English** | [Русский](README.ru.md)
+**Modular policy-based routing, encrypted DNS, `nfqws2` packet processing & native OLED dashboard for KernelSU / APatch**
 
-[![Release](https://img.shields.io/github/v/release/unknownpeace/netbypass-ksu?style=flat-square&label=release)](https://github.com/unknownpeace/netbypass-ksu/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/unknownpeace/netbypass-ksu/latest/netbypass_ksu.zip?style=flat-square&label=downloads&color=blue)](https://github.com/unknownpeace/netbypass-ksu/releases/latest)
-[![CI](https://img.shields.io/github/actions/workflow/status/unknownpeace/netbypass-ksu/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/unknownpeace/netbypass-ksu/actions/workflows/ci.yml)
-[![Last Commit](https://img.shields.io/github/last-commit/unknownpeace/netbypass-ksu?style=flat-square&label=updated)](https://github.com/unknownpeace/netbypass-ksu/commits/main)
-[![Platform](https://img.shields.io/badge/platform-Android%20%7C%20KernelSU-3ddc84?style=flat-square)](https://github.com/tiann/KernelSU)
-[![License](https://img.shields.io/github/license/unknownpeace/netbypass-ksu?style=flat-square&label=license)](LICENSE)
+**English** · [Русский](README.ru.md)
 
-[Features](#key-features) · [Requirements](#requirements) · [Installation](#installation) · [SOCKS5 Bridge](#local-socks5-bridge) · [Structure](#repository-structure) · [CI & Releases](#ci--releases)
+<br>
 
-A modular policy-based network routing, encrypted DNS, and packet-processing manager for rooted Android devices running **KernelSU** or **APatch**.
+[![Release](https://img.shields.io/github/v/release/unknownpeace/netbypass-ksu?style=for-the-badge&color=7c3aed&label=Release)](https://github.com/unknownpeace/netbypass-ksu/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/unknownpeace/netbypass-ksu/latest/netbypass_ksu.zip?style=for-the-badge&color=0ea5e9&label=Downloads)](https://github.com/unknownpeace/netbypass-ksu/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/unknownpeace/netbypass-ksu/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/unknownpeace/netbypass-ksu/actions/workflows/ci.yml)
+[![Platform](https://img.shields.io/badge/Android-KernelSU%20%7C%20APatch-3ddc84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/tiann/KernelSU)
+[![License](https://img.shields.io/github/license/unknownpeace/netbypass-ksu?style=for-the-badge&color=64748b)](LICENSE)
 
-It wraps upstream open-source networking components — [`Mihomo`](https://github.com/MetaCubeX/mihomo) (TUN router), [`nfqws2`](https://github.com/bol-van/zapret2) (`NFQUEUE` packet processor), and [`Zashboard`](https://github.com/Zephyruso/zashboard) (web dashboard) — behind a single lightweight WebUI with hot-reload configuration and zero background app overhead.
+<br>
 
-> **Disclaimer:** This project is intended strictly for technical networking, research, diagnostics, and personal traffic management on devices you own. It ships with no credentials, subscriptions, or preconfigured regional target lists. You are solely responsible for complying with local laws and network policies.
+[Overview](#architecture) · [Features](#features) · [vs. Zashboard](#native-panel-vs-zashboard) · [Install](#installation) · [Bridge](#local-socks5-bridge) · [Roadmap](#roadmap)
+
+</div>
 
 ---
 
-## Key Features
+**NetBypass KSU** wraps [`Mihomo`](https://github.com/MetaCubeX/mihomo) (`TUN` policy router), [`nfqws2`](https://github.com/bol-van/zapret2) (`NFQUEUE` packet processor), and a **zero-dependency native dashboard (`443 KB`)** into a single self-contained KernelSU / APatch module — with hot-reload configuration, live AdBlock tracking, 4-layer ISP whitelist detection, and **0% background WebUI overhead**.
 
-### Routing & DNS
-- **Hybrid Split-Tunneling (`Mihomo TUN` + `nfqws2`)** — Routes selected traffic by domain, IP/CIDR, geo-database (`.mrs`), or package name via `Mihomo` while optionally applying `nfqws2` (`NFQUEUE 200`) to `DIRECT` connections. Operates at the kernel level with no system VPN icon in the status bar.
-- **Custom Proxy & Direct DoH/DNS** — Separate encrypted DNS (`DoH` / `DoT`) settings for proxied and direct traffic (`127.0.0.1:10553`), built-in 2026 presets, strict input validation, and automatic rollback if validation fails.
-- **Minimal Default Rule Set** — Ships with only essential defaults (`geoip-private`, `geosite-private`, `hagezi-pro` ad-blocking provider, and `MATCH` fallback). No built-in regional bypass lists; all custom routing rules are user-defined.
-- **Local SOCKS5 Upstream Bridge (`dialer-proxy`)** — Routes outbound traffic through an external local SOCKS5 listener (e.g., `127.0.0.1:1080`) with a live connectivity check, automatic `exclude-package` handling to prevent routing loops, and clear warnings for UDP-based transports (`hysteria2`, `tuic`, `wireguard`).
-- **Tethering & Hotspot Support** — Automatically tracks active Wi-Fi hotspot (`ap0`) and USB tethering (`rndis0`) interfaces by IPv4 address, applies `ip rule` / `iptables` forwarding and DNS redirection, preserves real client `sourceIP`s for `Zashboard → Connections` (no `MASQUERADE -o MetaTun`), displays live connected clients with a quick **Zashboard** button (copies client IP and opens dashboard), and tears rules down cleanly when sharing stops.
-- **IPv6 & DNS Leak Protection** — `MH_BLOCK6`, `MH_LOCAL_DNS`, `MH_DNS_GUARD`, and strict `0700`/`0600` config permissions.
+> [!IMPORTANT]
+> This project is intended strictly for networking research, diagnostics, and personal traffic management on devices you own. It ships with **no** credentials, subscriptions, or preconfigured regional target lists. You are solely responsible for complying with local laws and network policies.
 
-### WebUI (Tactical Aurora OLED)
-- **Overview** — Central status orb showing live `Mihomo`, `nfqws2`, `TUN`, and RSS memory metrics; toggles for `Watchdog`, `Auto-Net`, and boot autostart; quick refresh button.
-- **Network**
-  - **Nodes** — Subscription URL with selectable `User-Agent` (`Mihomo`, `v2rayNG`, `Happ`, `ClashMeta`, `FlClash`), custom node URIs, and Xray JSON import.
-  - **Rules** — Unified rule editor with custom policy groups (`select` / `url-test` / `fallback` + regex node filter), in-place **edit group** modal, and a **single Save button** spanning three tabs:
-    - **`.mrs` Tags** — Searchable MetaCubeX catalog with multi-select.
-    - **Apps** — Multi-select per-app routing (`find-process-mode: off ↔ strict` toggled automatically).
-    - **Domains / IP** — Batch editor for `DOMAIN-SUFFIX` and `IP-CIDR` entries.
-  - **Packet Profiles** — Separate `Wi-Fi` and `Mobile` `nfqws2` profiles, voice UDP port ranges, optional QUIC rejection, custom strategy editor, dedicated **Favorites (`★`)** list with 1-tap **Apply** / **custom display aliases (`✎`)** / unstar, and an **isolated strategy benchmark (`BYPASS` mode)**.
-  - **Bridge** — Local SOCKS5 endpoint, credentials, donor app selector, and **Test** button.
-  - **Apps** — `MetaTun` inclusion/exclusion filter (`All` / `Exclude` / `Only`), including Work Profile (`User 10`).
-- **System** — Process telemetry, live tethering clients card, full diagnostics dump, log viewer (with separate `mihomo_check.log`, update/test logs, and log clearing), component updater, and **Backup v2** export/import.
+---
 
-### Reliability & Performance
-- **Hot-Reload Configuration** — Applies group, rule, app, DNS, subscription, and filter changes through the Mihomo REST API (`PUT /configs?force=true` with `--skip-render`) in ~1.5–2.5 s end-to-end without restarting `mihomo` or `nfqws2`.
-- **Isolated Strategy Benchmark (`scripts/test_strategies.sh`)** — Runs a temporary `nfqws2` instance on `NFQUEUE 201` with test traffic marked under `uid 9998:3003` (`ip rule pref 8989`, skipping `ZAPRET2_POST` queue `200`) so benchmarking never disrupts the active tunnel or main `nfqws2`. Reports per-target status and latency (`OK/FAIL(code:ms)`), live segmented progress bar, persistent expanded domain cards, and explicit per-card **Apply** buttons (no silent auto-apply).
-- **Raw-ISP Whitelist Probe (`MODE=ISP_RAW`)** — Diagnostics test the raw cellular/Wi-Fi line via isolated `uid 9996:3003` (`ip rule pref 8988`, bypassing both `MetaTun` and `nfqws2`) to distinguish full access, 16 KB DPI drops, and whitelist mode independently of the tunnel.
-- **Event-Driven Network Switching (`scripts/watchdog.sh`)** — Uses `ip monitor` to automatically switch Wi-Fi / Mobile profiles and keep `ip rule` (`pref 5000`) synchronized across connectivity changes.
-- **Low Memory Footprint** — Configured Go runtime limits (`GOGC`, `GOMEMLIMIT`), `xt_connbytes` scoping for `NFQUEUE`, `escape_cgroup` isolation, and `proxy` routing on HTTP `rule-providers`.
-- **Complete Backup v2** — Exports and restores `/sdcard/Download/netbypass_backup.json` including subscription settings, custom nodes, groups, `.mrs` rules, app rules, domain/IP rules, **proxy & direct DoH/DNS**, **favorite profiles**, **profile aliases**, custom strategies, bridge config, and app filter.
-- **Two-Tier Updates** — In-place component/preset updates from the WebUI (`update.sh`, downloading presets before stopping services) and OTA module releases via KernelSU Manager (`updateJson`).
+## Architecture
+
+```mermaid
+flowchart LR
+    A["Android Apps\n(198.18.0.1)"] --> TUN["Mihomo TUN\n(MetaTun)"]
+    B["Hotspot / USB\n(ap0 · rndis0)"] --> TUN
+    TUN --> F{"Rule Pipeline"}
+    F -->|"Private / Direct"| D["DIRECT"]
+    F -->|"hagezi-pro"| R["AdBlock\n(REJECT / PASS)"]
+    F -->|"Domains · Apps · .mrs"| P["Proxy Groups\n(url-test / select)"]
+    D --> Z["nfqws2\n(NFQUEUE 200)"]
+    P --> S["Upstream / Local\nSOCKS5 Bridge"]
+    PROBE["ISP_RAW Probe\n(uid 9996 · pref 8988)"] -.->|"bypasses TUN & nfqws2"| NET(("Raw ISP"))
+    BENCH["Strategy Bench\n(uid 9998 · NFQUEUE 201)"] -.->|"isolated test"| NET
+    Z --> NET
+    S --> NET
+```
+
+---
+
+## Native Panel vs. Zashboard
+
+The native **Tactical Aurora OLED** dashboard lives directly in `webroot/dashboard/` — buildless vanilla HTML/CSS/JS with crisp inline SVG icons and zero external CDN requests.
+
+| Metric | Legacy (with Zashboard) | Native Panel (`feat/native-dashboard`) | Delta |
+| :--- | :---: | :---: | :---: |
+| **WebUI size** | `9.14 MB` (`dist.zip`) | **`443 KB`** | **−95%** |
+| **Release ZIP** | `38.10 MB` (`v2.59`) | **`28.77 MB`** | **−9.33 MB (−24.5%)** |
+| **Release CI build** | `~29 s` | **`~15 s`** | **−48%** |
+| **Background CPU / WS** | Always-on tab polling | **`0%`** (paused on hide) | Auto-pause |
+| **AdBlock / DPI / Bridge UX** | External UI split | **Unified 3-tab Panel** | Built-in |
+
+---
+
+## Features
+
+### Routing, DNS & Tethering
+- **Hybrid Split-Tunneling (`Mihomo TUN` + `nfqws2`)** — Routes traffic by domain, IP/CIDR, `.mrs` geo-databases, or Android package name via `Mihomo`, while applying `nfqws2` (`NFQUEUE 200`) to `DIRECT` traffic. Kernel-level operation with no system VPN key icon.
+- **Custom Proxy & Direct DoH/DoT** — Separate encrypted DNS settings for proxied and direct traffic (`127.0.0.1:10553`), strict validation, and automatic rollback on failure.
+- **Minimal Clean Defaults** — Ships only with `geoip-private`, `geosite-private`, `hagezi-pro` ad-blocker, and `MATCH` fallback.
+- **Local SOCKS5 Upstream Bridge (`dialer-proxy`)** — Chains outbound traffic through an external local SOCKS5 listener (e.g. `127.0.0.1:1080`) with connectivity check, automatic `exclude-package` loop prevention, and warnings for UDP transports (`hysteria2`, `tuic`, `wireguard`).
+- **4-Layer ISP Whitelist Detector (`MODE=ISP_RAW`)** — Isolated probe (`uid 9996:3003`, `ip rule pref 8988`) checks raw cellular/Wi-Fi even while the tunnel is UP: RU reachability, L3 raw IP, 40 KB payload test, and RST/TLS analysis → `OK`, `TSPU_16KB`, `TSPU_RST`, `WHITELIST`, `OFFLINE`, or `PARTIAL`.
+- **Smart Hotspot & USB Tethering** — Tracks `ap0` / `rndis0` by active IPv4 address, preserves real client `sourceIP`s (no `MASQUERADE -o MetaTun`), shows live connection counts, and cleans up rules automatically when sharing stops.
+- **IPv6 & DNS Leak Protection** — `MH_BLOCK6`, `MH_LOCAL_DNS`, `MH_DNS_GUARD`, and strict `0700`/`0600` runtime permissions.
+
+### Built-in Dashboard (`Обзор · Панель · Система`)
+- **Обзор (Overview)** — Live status orb for `Mihomo`, `nfqws2`, `TUN`, and RSS memory; optimistic toggles for `Watchdog`, `Auto-Net`, and boot autostart; quick-link rows.
+- **Панель (Panel)** — 8 modular subtabs:
+  - **Группы** — Selector / `url-test` / `fallback` cards, live search, dead-node warning badge, one-tap switching, provider healthchecks.
+  - **Анализатор** — Toggleable `WS /connections` + live `WS /logs` AdBlock tracker (`Блок` view), 3-color traffic split bar (`РФ / Зарубеж / Блок`), schematic & list views, `process` + matched `rule` display, inline brand SVGs (AI, global & RU services, banks), one-tap `+ В правило` and `Закрыть`.
+  - **Клиенты** — Phone (`198.18.0.1`) + Hotspot/USB clients with offline SVG platform detection (phone, PC, console, TV, SBC), active service chips, expandable host breakdown, and session reset.
+  - **Правила** — Visual priority pipeline, SVG quick-search chips, live `GET /rules` viewer, custom groups, `.mrs` catalog, app rules (`find-process-mode: off ↔ strict`), and batch domain/IP editor.
+  - **Узлы** — Provider KPIs, protocol pills, subscription URL with selectable `User-Agent`, custom URIs, and Xray JSON importer.
+  - **DPI** — Glassmorphism `nfqws2` manager with separate `Wi-Fi` / `Mobile` profiles, packet-flow SVG diagram, custom SVG status indicators (`Прошёл` / `ТСПУ` / `Разрыв` / `DNS`), favorites (`★`), aliases (`✎`), and **isolated `BYPASS` benchmark (`NFQUEUE 201`)**.
+  - **Мост** — Local SOCKS5 configuration + live 4-layer **Whitelist Detector** card.
+  - **Приложения** — `MetaTun` filter (`Все` / `В обход` / `Только эти`), Work Profile support, SVG mode flow, and one-tap **RU Banks bypass**.
+- **Система (System)** — Split into `Статус` / `Настройки` / `Логи`: telemetry, diagnostics, log viewer, safe backup restore with confirmation modal (`Экспорт` / `Импорт` / `Из SD`), and self-contained component/script updater.
+
+### Reliability & Self-Contained Updates
+- **Hot-Reload (`PUT /configs?force=true`)** — Applies rules, groups, apps, DNS, and filters in ~1.5–2.5 s without restarting `mihomo` or `nfqws2`.
+- **Live KernelSU Card Status** — Updates module description dynamically via `ksud module config set override.description`.
+- **Event-Driven `watchdog.sh`** — Uses `ip monitor` for Wi-Fi ↔ Mobile preset switching, core recovery, and safe tether handling during benchmarks (`test.bypass`).
+- **Hardened Standalone `update.sh`** — Verifies `scriptsSha256`, downloads presets *before* stopping services, and performs atomic `webroot/` swaps (`webroot.new` → `webroot.bak` → `webroot`). No external KernelSU `updateJson=` dependency.
 
 ---
 
 ## Requirements
 
-- Rooted Android device running **KernelSU** (or **APatch** / compatible manager).
+- Rooted Android device with **KernelSU** (or **APatch** / compatible manager).
 - Kernel support for `xt_NFQUEUE` (required for `nfqws2` packet profiles).
-- Android system **Private DNS** set to **Off** so DNS traffic resolves through `127.0.0.1:10553`.
-
----
+- Android **Private DNS** set to **Off** so DNS resolves through `127.0.0.1:10553`.
 
 ## Installation
 
-1. Download `netbypass_ksu.zip` (and optionally `netbypass_ksu.zip.sha256` to verify integrity) from the [latest release](https://github.com/unknownpeace/netbypass-ksu/releases/latest).
-2. Flash the archive in **KernelSU Manager** (or **APatch**) under **Modules → Install**.
+1. Download `netbypass_ksu.zip` (and optional `netbypass_ksu.zip.sha256`) from [Releases](https://github.com/unknownpeace/netbypass-ksu/releases/latest).
+2. Flash in **KernelSU Manager** (or **APatch**) → **Modules → Install**.
 3. Reboot your device.
 4. Disable Android **Private DNS** (**Settings → Network & internet → Private DNS → Off**).
-5. Open the **NetBypass KSU** WebUI from KernelSU Manager and configure your nodes, rules, or packet profiles.
+5. Open **NetBypass KSU** WebUI from the manager and configure your nodes, rules, or DPI profiles.
 
-> **Tip:** Weekly rolling builds with the newest upstream cores and presets are published every Monday under the [`weekly`](https://github.com/unknownpeace/netbypass-ksu/releases/tag/weekly) prerelease tag.
+> [!TIP]
+> Rolling builds with the latest upstream cores and presets are published every Monday under the [`weekly`](https://github.com/unknownpeace/netbypass-ksu/releases/tag/weekly) prerelease tag.
+
+<details>
+<summary><b>Local SOCKS5 Bridge Setup</b></summary>
+
+<br>
+
+1. Start an external local proxy app in SOCKS5 listener mode (no VPN interface, e.g. `127.0.0.1:1080`).
+2. Open **Панель → Мост** in the WebUI, enter host/port (and optional credentials), and select the donor package.
+3. Tap **Проверить** to verify connectivity, then **Применить**.
+
+</details>
+
+<details>
+<summary><b>Repository Structure</b></summary>
+
+<br>
+
+```text
+netbypass-ksu/
+├── action.sh                  # Central CLI/WebUI dispatcher
+├── service.sh                 # Boot starter
+├── update.sh                  # Self-contained OTA & preset updater (scriptsSha256 + atomic swap)
+├── scripts/
+│   ├── common.sh              # Shared helpers & ksud override.description
+│   ├── diag.sh                # 4-layer ISP_RAW probe, diag, logs, tether-info
+│   ├── mihomo.sh              # Config rendering, hot-reload, rule/group CRUD
+│   ├── firewall.sh            # ZAPRET2_POST, DNS guard, IPv6 block, tether rules
+│   ├── watchdog.sh            # Event-driven Wi-Fi/LTE switching & recovery
+│   ├── test_strategies.sh     # Isolated BYPASS DPI benchmark (NFQUEUE 201)
+│   └── zapret2.sh             # nfqws2 lifecycle & profiles
+├── config/                    # config.template.yaml, zapret2.conf, test_domains.conf
+├── webroot/                   # Buildless Tactical Aurora OLED WebUI
+│   ├── index.html, styles.css, app.js, mihomo-api.js, xray.js, dpi.js, apps.js, rules.js, tether.js
+│   └── dashboard/             # Native panel (icons, device-detect, groups, clients, analyzer, *-fx.js)
+├── .github/workflows/         # ci.yml & release.yml
+└── AGENTS.md                  # Architecture & gotchas for contributors and AI agents
+```
+
+</details>
+
+<details>
+<summary><b>CI & Release Pipeline</b></summary>
+
+<br>
+
+- **`.github/workflows/ci.yml`** — Validates LF endings, `sh -n`, `module.prop`, non-blocking `shellcheck`, recursive `node --check` across `webroot/`, and `mihomo -t` on `config/config.template.yaml`.
+- **`.github/workflows/release.yml`** — Triggered on `v*` tags, Monday schedule (`03:00 UTC`), or `workflow_dispatch`. Bundles latest `mihomo`, `nfqws2`, `static-curl`, and presets; records versions in `config/versions.env`; publishes `netbypass_ksu.zip`, `.sha256`, `netbypass_scripts.tar.gz`, and `update.json` (with `scriptsSha256`).
+
+</details>
 
 ---
 
-## Local SOCKS5 Bridge
+## Roadmap
 
-1. Start an external local proxy app in SOCKS5 listener mode (without its own VPN interface, e.g., `127.0.0.1:1080`).
-2. Open **Network → Bridge** in the WebUI, enter the address (and optional username/password), and select the donor package name.
-3. Tap **Test** to verify the listener responds, then **Apply**.
-
----
-
-## Repository Structure
-
-- `action.sh` — Central CLI controller invoked by the WebUI, `service.sh`, and `watchdog.sh`.
-- `scripts/` — Core modules (`mihomo.sh`, `firewall.sh`, `watchdog.sh`, `test_strategies.sh`, `common.sh`, etc.).
-- `config/` — `config.template.yaml`, `zapret2.conf`, and `test_domains.conf`.
-- `webroot/` — Self-contained WebUI (`index.html`, `app.js`, `styles.css`).
-- `update.sh` — Component and preset updater.
-- [AGENTS.md](AGENTS.md) — Architecture notes, invariants, and Android 16 details for contributors and coding agents.
-
----
-
-## CI & Releases
-
-- `.github/workflows/ci.yml` — Checks LF line endings (scripts, configs, `module.prop`), validates shell syntax (`sh -n`) and `module.prop`, runs non-blocking `shellcheck`, checks WebUI JS syntax (`node --check`), and validates `config/config.template.yaml` with `mihomo -t`.
-- `.github/workflows/release.yml` — Builds on `v*` tags, Monday schedule (`03:00 UTC`, updating the `weekly` prerelease), or manual `workflow_dispatch`. Fetches the latest upstream `mihomo`, `zashboard`, `nfqws2`, `static-curl`, and presets with retries and binary checks; records bundled versions in `config/versions.env` and the job summary; and publishes `netbypass_ksu.zip`, `netbypass_ksu.zip.sha256`, plus `netbypass_scripts.tar.gz` and `update.json` for tagged releases.
+Tracked in GitHub Issues:
+- [#15](https://github.com/unknownpeace/netbypass-ksu/issues/15) — Port concept to **OpenWrt 25.12+** (`apk` + `nftables/fw4`).
+- [#16](https://github.com/unknownpeace/netbypass-ksu/issues/16) — Built-in offline `action.sh selftest` + expanded CI unit tests.
 
 ---
 
 ## Credits & License
 
-This project integrates the following open-source components:
-
+Built on top of:
 - [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo) — MIT License
-- [bol-van/zapret2](https://github.com/bol-van/zapret2) — MIT License (`docs/LICENSE.txt`)
-- [Zephyruso/zashboard](https://github.com/Zephyruso/zashboard) — MIT License
+- [bol-van/zapret2](https://github.com/bol-van/zapret2) — MIT License
 - [stunnel/static-curl](https://github.com/stunnel/static-curl) — MIT License
 - [zapret2-youtube-discord](https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord) — community presets & lists
 

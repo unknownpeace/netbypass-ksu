@@ -1,112 +1,182 @@
+<div align="center">
+
 # NetBypass KSU
 
-[English](README.md) | **Русский**
+**Модульная маршрутизация, шифрованный DNS, `nfqws2` и встроенная OLED-панель для KernelSU / APatch**
 
-[![Release](https://img.shields.io/github/v/release/unknownpeace/netbypass-ksu?style=flat-square&label=release)](https://github.com/unknownpeace/netbypass-ksu/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/unknownpeace/netbypass-ksu/latest/netbypass_ksu.zip?style=flat-square&label=downloads&color=blue)](https://github.com/unknownpeace/netbypass-ksu/releases/latest)
-[![CI](https://img.shields.io/github/actions/workflow/status/unknownpeace/netbypass-ksu/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/unknownpeace/netbypass-ksu/actions/workflows/ci.yml)
-[![Last Commit](https://img.shields.io/github/last-commit/unknownpeace/netbypass-ksu?style=flat-square&label=updated)](https://github.com/unknownpeace/netbypass-ksu/commits/main)
-[![Platform](https://img.shields.io/badge/platform-Android%20%7C%20KernelSU-3ddc84?style=flat-square)](https://github.com/tiann/KernelSU)
-[![License](https://img.shields.io/github/license/unknownpeace/netbypass-ksu?style=flat-square&label=license)](LICENSE)
+[English](README.md) · **Русский**
 
-[Возможности](#основные-возможности) · [Требования](#требования) · [Установка](#установка) · [SOCKS5-мост](#локальный-socks5-мост) · [Структура](#структура-репозитория) · [CI и релизы](#ci-и-релизы)
+<br>
 
-Модульный менеджер сетевой маршрутизации на базе политик, шифрованного DNS и диагностики пакетов для устройств Android с **KernelSU** или **APatch**.
+[![Release](https://img.shields.io/github/v/release/unknownpeace/netbypass-ksu?style=for-the-badge&color=7c3aed&label=Релиз)](https://github.com/unknownpeace/netbypass-ksu/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/unknownpeace/netbypass-ksu/latest/netbypass_ksu.zip?style=for-the-badge&color=0ea5e9&label=Скачиваний)](https://github.com/unknownpeace/netbypass-ksu/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/unknownpeace/netbypass-ksu/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/unknownpeace/netbypass-ksu/actions/workflows/ci.yml)
+[![Platform](https://img.shields.io/badge/Android-KernelSU%20%7C%20APatch-3ddc84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/tiann/KernelSU)
+[![License](https://img.shields.io/github/license/unknownpeace/netbypass-ksu?style=for-the-badge&color=64748b&label=Лицензия)](LICENSE)
 
-Объединяет открытые сетевые компоненты — [`Mihomo`](https://github.com/MetaCubeX/mihomo) (TUN-маршрутизатор), [`nfqws2`](https://github.com/bol-van/zapret2) (обработчик пакетов `NFQUEUE`) и [`Zashboard`](https://github.com/Zephyruso/zashboard) (веб-панель) — в едином лёгком WebUI с мгновенным применением настроек без фоновых приложений.
+<br>
 
-> **Отказ от ответственности:** проект предназначен исключительно для технических сетевых задач, исследований, диагностики и управления собственным трафиком на принадлежащих вам устройствах. Модуль не содержит учётных данных, подписок или встроенных региональных списков. Пользователь самостоятельно отвечает за соблюдение применимого законодательства и правил сети.
+[Архитектура](#архитектура) · [Возможности](#возможности) · [vs Zashboard](#своя-панель-против-zashboard) · [Установка](#установка) · [Мост](#локальный-socks5-мост) · [Планы](#планы)
+
+</div>
 
 ---
 
-## Основные возможности
+**NetBypass KSU** объединяет [`Mihomo`](https://github.com/MetaCubeX/mihomo) (`TUN`-маршрутизатор), [`nfqws2`](https://github.com/bol-van/zapret2) (обработчик пакетов `NFQUEUE`) и **собственную встроенную панель (`443 КБ`)** в одном автономном модуле KernelSU / APatch — с мгновенным `hot-reload`, живым трекером AdBlock, 4-слойным детектором белых списков и **0% нагрузки в фоне**.
 
-### Маршрутизация и DNS
-- **Гибридная маршрутизация (`Mihomo TUN` + `nfqws2`)** — раздельное направление трафика по доменам, IP/CIDR, гео-базам (`.mrs`) и пакетам приложений через `Mihomo` с опциональной обработкой `DIRECT`-соединений через `nfqws2` (`NFQUEUE 200`). Работает на уровне ядра без иконки системного VPN в шторке.
-- **Кастомный DoH/DNS для прокси и напрямую** — раздельные настройки шифрованного DNS (`DoH` / `DoT`) для проксируемого и прямого трафика (`127.0.0.1:10553`), актуальные пресеты 2026 года, строгая валидация и автоматический откат при ошибке.
-- **Минимальный набор правил по умолчанию** — из коробки только базовые правила (`geoip-private`, `geosite-private`, фильтр рекламы `hagezi-pro` и `MATCH`). Встроенных региональных списков нет — вся пользовательская маршрутизация настраивается вручную.
-- **Локальный SOCKS5-мост (`dialer-proxy`)** — направление исходящего трафика через внешний локальный SOCKS5 (например, `127.0.0.1:1080`) с проверкой доступности, автоматическим исключением приложения-донора (`exclude-package`) и предупреждением для UDP-протоколов (`hysteria2`, `tuic`, `wireguard`).
-- **Раздача интернета (Wi-Fi / USB)** — автоматическое определение активных интерфейсов (`ap0`, `rndis0`) по IPv4-адресу, настройка правил `ip rule` / `iptables` и перенаправления DNS, сохранение реальных `sourceIP` клиентов для `Zashboard → Connections` (без `MASQUERADE -o MetaTun`), отображение подключённых клиентов в реальном времени с кнопкой **Zashboard** (копирует IP и открывает панель) и корректная очистка при отключении.
-- **Защита от утечек IPv6 и DNS** — цепочки `MH_BLOCK6`, `MH_LOCAL_DNS`, `MH_DNS_GUARD` и права `0700`/`0600` на каталоги и конфиги.
+> [!IMPORTANT]
+> Проект предназначен исключительно для сетевых исследований, диагностики и управления собственным трафиком на принадлежащих вам устройствах. Модуль не содержит учётных данных, подписок и встроенных региональных списков. Пользователь самостоятельно отвечает за соблюдение применимого законодательства и правил сети.
 
-### WebUI (Tactical Aurora OLED)
-- **Обзор** — центральный индикатор состояния с живыми метриками `Mihomo`, `nfqws2`, `TUN` и ОЗУ; переключатели `Watchdog`, `Auto-Net` и автозапуска; кнопка обновления статуса.
-- **Сеть**
-  - **Узлы** — URL подписки с выбором `User-Agent` (`Mihomo`, `v2rayNG`, `Happ`, `ClashMeta`, `FlClash`), пользовательские узлы и импорт Xray JSON.
-  - **Правила** — единый конструктор с пользовательскими группами (`select` / `url-test` / `fallback` + regex-фильтр), кнопкой **редактирования группы** и **единой кнопкой сохранения** для трёх вкладок:
-    - **Теги `.mrs`** — каталог MetaCubeX с поиском и мульти-выбором.
-    - **Приложения** — мульти-выбор приложений (авто-переключение `find-process-mode: off ↔ strict`).
-    - **Домены / IP** — пакетный ввод `DOMAIN-SUFFIX` и `IP-CIDR`.
-  - **Профили пакетов** — раздельные профили `nfqws2` для `Wi-Fi` и мобильной сети, голосовые UDP-порты, опциональная блокировка QUIC, редактор своих стратегий, отдельный список **Избранное (`★`)** с применением в 1 тап, **своими названиями (`✎`)** и **изолированным бенчмарком (`BYPASS`)**.
-  - **Мост** — адрес локального SOCKS5, логин/пароль, выбор приложения-донора и кнопка **Проверить**.
-  - **Приложения** — фильтр `MetaTun` (`Все` / `В обход` / `Только эти`), включая рабочий профиль (`User 10`).
-- **Система** — телеметрия процессов, карточка клиентов раздачи, полная диагностика, просмотр логов (отдельный `mihomo_check.log`, логи обновлений и тестов, кнопка очистки), обновление компонентов и **резервная копия v2**.
+---
 
-### Надёжность и производительность
-- **Мгновенный `hot-reload`** — применение изменений групп, правил, приложений, DNS, подписки и фильтра через API Mihomo (`PUT /configs?force=true` с `--skip-render`) за ~1.5–2.5 с без перезапуска `mihomo` и `nfqws2`.
-- **Изолированный бенчмарк (`scripts/test_strategies.sh`)** — запускает временный `nfqws2` на `NFQUEUE 201` и направляет тестовые запросы от `uid 9998:3003` (`ip rule pref 8989`, пропуск `ZAPRET2_POST` queue `200`) в обход `MetaTun`, не прерывая основной туннель. Показывает точную причину и задержку по каждой цели (`OK/FAIL(code:ms)`), живую сегментированную полосу прогресса, раскрывающиеся карточки без сброса при обновлении и явную кнопку **Применить** на каждой карточке.
-- **Изолированный зонд белых списков (`MODE=ISP_RAW`)** — диагностика проверяет голую линию провайдера через отдельный `uid 9996:3003` (`ip rule pref 8988`, в обход `MetaTun` и `nfqws2`), отличая полный доступ, обрыв 16 КБ (ТСПУ) и режим белых списков независимо от туннеля.
-- **Авто-переключение `Wi-Fi ↔ LTE` (`scripts/watchdog.sh`)** — событийный мониторинг через `ip monitor` со сменой профилей и синхронизацией `ip rule` (`pref 5000`).
-- **Низкое потребление ресурсов** — лимиты Go-рантайма (`GOGC`, `GOMEMLIMIT`), ограничение `NFQUEUE` через `xt_connbytes`, изоляция `escape_cgroup` и параметр `proxy` у HTTP `rule-providers`.
-- **Полная резервная копия v2** — экспорт и импорт `/sdcard/Download/netbypass_backup.json` (подписка, узлы, группы, `.mrs`-правила, правила приложений, домены/IP, **DoH/DNS для прокси и напрямую**, **избранные профили**, **псевдонимы профилей**, пользовательские стратегии, настройки моста и фильтр приложений).
-- **Двухуровневые обновления** — обновление компонентов и пресетов из WebUI (`update.sh`, сначала загрузка пресетов, потом остановка сервиса) и OTA-обновление модуля через KernelSU Manager (`updateJson`).
+## Архитектура
+
+```mermaid
+flowchart LR
+    A["Приложения Android\n(198.18.0.1)"] --> TUN["Mihomo TUN\n(MetaTun)"]
+    B["Hotspot / USB\n(ap0 · rndis0)"] --> TUN
+    TUN --> F{"Конвейер правил"}
+    F -->|"Private / Direct"| D["DIRECT"]
+    F -->|"hagezi-pro"| R["AdBlock\n(REJECT / PASS)"]
+    F -->|"Домены · Приложения · .mrs"| P["Группы прокси\n(url-test / select)"]
+    D --> Z["nfqws2\n(NFQUEUE 200)"]
+    P --> S["Апстрим / локальный\nSOCKS5-мост"]
+    PROBE["Зонд ISP_RAW\n(uid 9996 · pref 8988)"] -.->|"мимо TUN и nfqws2"| NET(("Чистый канал"))
+    BENCH["Бенчмарк стратегий\n(uid 9998 · NFQUEUE 201)"] -.->|"изолированный тест"| NET
+    Z --> NET
+    S --> NET
+```
+
+---
+
+## Своя панель против Zashboard
+
+Встроенная панель **Tactical Aurora OLED** находится в `webroot/dashboard/` — чистый HTML/CSS/JS без сборщиков и внешних CDN, с компактными SVG-иконками.
+
+| Показатель | Раньше (с Zashboard) | Своя Панель (`feat/native-dashboard`) | Разница |
+| :--- | :---: | :---: | :---: |
+| **Размер WebUI** | `9.14 МБ` (`dist.zip`) | **`443 КБ`** | **−95%** |
+| **Релизный ZIP** | `38.10 МБ` (`v2.59`) | **`28.77 МБ`** | **−9.33 МБ (−24.5%)** |
+| **Сборка релиза в CI** | `~29 с` | **`~15 с`** | **−48%** |
+| **Фоновая нагрузка / WS** | Постоянный опрос вкладки | **`0%`** (пауза при скрытии) | Авто-пауза |
+| **AdBlock / DPI / Мост** | Разнесены по разным UI | **Единая 3-вкладочная Панель** | Из коробки |
+
+---
+
+## Возможности
+
+### Маршрутизация, DNS и раздача
+- **Гибридная маршрутизация (`Mihomo TUN` + `nfqws2`)** — раздельное направление по доменам, IP/CIDR, гео-базам `.mrs` и пакетам приложений через `Mihomo` с обработкой `DIRECT`-трафика через `nfqws2` (`NFQUEUE 200`). Без системной иконки VPN в шторке.
+- **Раздельный DoH/DoT для прокси и напрямую** — собственные шифрованные резолверы (`127.0.0.1:10553`), строгая валидация и авто-откат при ошибке.
+- **Чистые настройки по умолчанию** — только `geoip-private`, `geosite-private`, фильтр рекламы `hagezi-pro` и `MATCH`.
+- **Локальный SOCKS5-мост (`dialer-proxy`)** — вывод трафика через локальный SOCKS5-порт (например `127.0.0.1:1080`) с проверкой доступности, авто-исключением приложения-донора (`exclude-package`) и предупреждением для UDP-протоколов (`hysteria2`, `tuic`, `wireguard`).
+- **4-слойный детектор белых списков (`MODE=ISP_RAW`)** — изолированный зонд (`uid 9996:3003`, `ip rule pref 8988`) проверяет чистую линию провайдера даже при поднятом туннеле: доступность РФ, сырой IP (L3), тест 40 КБ и анализ RST/TLS → `OK`, `TSPU_16KB`, `TSPU_RST`, `WHITELIST`, `OFFLINE` или `PARTIAL`.
+- **Раздача интернета (Wi-Fi / USB)** — отслеживает `ap0` / `rndis0` по активному IPv4, сохраняет реальные `sourceIP` клиентов (без `MASQUERADE -o MetaTun`), показывает живой счётчик сессий и сам убирает правила при отключении.
+- **Защита от утечек IPv6 и DNS** — `MH_BLOCK6`, `MH_LOCAL_DNS`, `MH_DNS_GUARD` и строгие права `0700`/`0600`.
+
+### Встроенная Панель (`Обзор · Панель · Система`)
+- **Обзор** — живой индикатор `Mihomo`, `nfqws2`, `TUN` и ОЗУ; оптимистичные тумблеры `Watchdog`, `Auto-Net` и автозапуска; быстрые переходы.
+- **Панель** — 8 модульных подвкладок:
+  - **Группы** — карточки `select` / `url-test` / `fallback`, поиск, предупреждение о недоступных нодах, переключение в 1 тап, проверка задержек провайдера.
+  - **Анализатор** — включаемый `WS /connections` + живой трекер AdBlock (`WS /logs`, вид `Блок`), 3-цветная полоса `РФ / Зарубеж / Блок`, режимы «Список» и «Схема», показ `process` и правила, SVG-иконки ИИ, зарубежных/РФ-сервисов и банков, кнопки `+ В правило` и `Закрыть`.
+  - **Клиенты** — смартфон (`198.18.0.1`) и клиенты раздачи с офлайн SVG-детектором платформ (смартфон, ПК, консоль, ТВ, одноплатник), чипы активных сервисов, раскрывающийся список хостов и сброс сессий.
+  - **Правила** — визуальный пайплайн приоритетов, SVG-чипы быстрого поиска, живой просмотр `GET /rules`, конструктор групп, каталог `.mrs`, правила по приложениям (`find-process-mode: off ↔ strict`) и пакетный редактор доменов/IP.
+  - **Узлы** — KPI-шапка провайдеров, бейджи протоколов, подписка с выбором `User-Agent`, свои URI и импорт Xray JSON.
+  - **DPI** — обновлённая вкладка `nfqws2` (glassmorphism): раздельные профили `Wi-Fi` и `LTE`, SVG-схема прохождения пакета, SVG-статусы (`Прошёл` / `ТСПУ` / `Разрыв` / `DNS`), избранное (`★`), свои названия (`✎`) и **изолированный бенчмарк `BYPASS` (`NFQUEUE 201`)**.
+  - **Мост** — настройки локального SOCKS5 и карточка 4-слойного **детектора белых списков**.
+  - **Приложения** — фильтр `MetaTun` (`Все` / `В обход` / `Только эти`), рабочий профиль, SVG-схема режимов и кнопка **«Банки РФ в обход»**.
+- **Система** — 3 подвкладки (`Статус` / `Настройки` / `Логи`): телеметрия, диагностика, логи, безопасное восстановление бэкапа с подтверждением (`Экспорт` / `Импорт` / `Из SD`) и автономное обновление.
+
+### Надёжность и автономные обновления
+- **Мгновенный `hot-reload`** (`PUT /configs?force=true`) — применяет правила, группы, приложения, DNS и фильтры за ~1.5–2.5 с без перезапуска `mihomo` и `nfqws2`.
+- **Живое описание в KernelSU** — обновляет карточку модуля через `ksud module config set override.description`.
+- **Событийный `watchdog.sh`** — на базе `ip monitor` автоматически переключает `Wi-Fi ↔ LTE`, поднимает ядро и бережно держит раздачу во время бенчмарка (`test.bypass`).
+- **Усиленный автономный `update.sh`** — проверяет `scriptsSha256`, скачивает пресеты *до* остановки сервисов и делает атомарную подмену `webroot/` (`webroot.new` → `webroot.bak` → `webroot`). Без зависимости от внешнего `updateJson=` в KernelSU.
 
 ---
 
 ## Требования
 
-- Устройство Android с **KernelSU** (или **APatch** / совместимым менеджером).
+- Android с **KernelSU** (или **APatch** / совместимым менеджером).
 - Поддержка `xt_NFQUEUE` в ядре (для профилей `nfqws2`).
-- В системных настройках Android **Частный DNS** должен быть отключён (`Выкл`), чтобы DNS-запросы обрабатывались на `127.0.0.1:10553`.
-
----
+- Отключённый системный **Частный DNS** в Android (`Выкл`), чтобы DNS шёл через `127.0.0.1:10553`.
 
 ## Установка
 
-1. Скачайте `netbypass_ksu.zip` (и при желании `netbypass_ksu.zip.sha256` для проверки целостности) из [последнего релиза](https://github.com/unknownpeace/netbypass-ksu/releases/latest).
-2. Установите архив через **KernelSU Manager** (или **APatch**): **Модули → Установить**.
+1. Скачайте `netbypass_ksu.zip` (и при желании `netbypass_ksu.zip.sha256`) из [Releases](https://github.com/unknownpeace/netbypass-ksu/releases/latest).
+2. Установите через **KernelSU Manager** (или **APatch**) → **Модули → Установить**.
 3. Перезагрузите устройство.
-4. Отключите системный **Частный DNS** (**Настройки → Сеть и интернет → Частный DNS → Выкл**).
-5. Откройте WebUI **NetBypass KSU** из менеджера и настройте узлы, правила или профили пакетов.
+4. Выключите системный **Частный DNS** (**Настройки → Сеть и интернет → Частный DNS → Выкл**).
+5. Откройте WebUI **NetBypass KSU** и настройте узлы, правила или DPI-профили.
 
-> **Совет:** каждый понедельник автоматически обновляется пререлиз [`weekly`](https://github.com/unknownpeace/netbypass-ksu/releases/tag/weekly) со свежими версиями ядер и пресетов.
+> [!TIP]
+> Еженедельные сборки со свежими версиями ядер и пресетов публикуются каждый понедельник в пререлизе [`weekly`](https://github.com/unknownpeace/netbypass-ksu/releases/tag/weekly).
+
+<details>
+<summary><b>Настройка локального SOCKS5-моста</b></summary>
+
+<br>
+
+1. Запустите внешнее прокси-приложение в режиме локального SOCKS5 (без собственного VPN-интерфейса, например `127.0.0.1:1080`).
+2. Откройте **Панель → Мост**, введите адрес (и логин/пароль при необходимости) и выберите приложение-донор.
+3. Нажмите **Проверить**, затем **Применить**.
+
+</details>
+
+<details>
+<summary><b>Структура репозитория</b></summary>
+
+<br>
+
+```text
+netbypass-ksu/
+├── action.sh                  # Главный CLI/WebUI диспетчер
+├── service.sh                 # Автозапуск при загрузке
+├── update.sh                  # Автономное обновление (scriptsSha256 + атомарный swap)
+├── scripts/
+│   ├── common.sh              # Общие хелперы и ksud override.description
+│   ├── diag.sh                # 4-слойный зонд ISP_RAW, diag, логи, tether-info
+│   ├── mihomo.sh              # Рендер конфига, hot-reload, CRUD групп и правил
+│   ├── firewall.sh            # ZAPRET2_POST, DNS guard, блок IPv6, раздача
+│   ├── watchdog.sh            # Событийное переключение Wi-Fi/LTE и восстановление
+│   ├── test_strategies.sh     # Изолированный бенчмарк BYPASS (NFQUEUE 201)
+│   └── zapret2.sh             # Жизненный цикл и профили nfqws2
+├── config/                    # config.template.yaml, zapret2.conf, test_domains.conf
+├── webroot/                   # WebUI Tactical Aurora OLED без сборщиков
+│   ├── index.html, styles.css, app.js, mihomo-api.js, xray.js, dpi.js, apps.js, rules.js, tether.js
+│   └── dashboard/             # Встроенная панель (icons, device-detect, groups, clients, analyzer, *-fx.js)
+├── .github/workflows/         # ci.yml и release.yml
+└── AGENTS.md                  # Архитектура и нюансы для контрибьюторов и ИИ-агентов
+```
+
+</details>
+
+<details>
+<summary><b>CI и сборка релизов</b></summary>
+
+<br>
+
+- **`.github/workflows/ci.yml`** — проверяет LF-окончания, `sh -n`, `module.prop`, неблокирующий `shellcheck`, рекурсивный `node --check` по `webroot/` и `mihomo -t` для `config/config.template.yaml`.
+- **`.github/workflows/release.yml`** — запускается по тегам `v*`, по понедельникам (`03:00 UTC`) или вручную (`workflow_dispatch`). Собирает актуальные `mihomo`, `nfqws2`, `static-curl` и пресеты; записывает версии в `config/versions.env`; публикует `netbypass_ksu.zip`, `.sha256`, `netbypass_scripts.tar.gz` и `update.json` (с `scriptsSha256`).
+
+</details>
 
 ---
 
-## Локальный SOCKS5-мост
+## Планы
 
-1. Запустите внешнее прокси-приложение в режиме локального SOCKS5 (без собственного VPN-интерфейса, например на `127.0.0.1:1080`).
-2. Откройте **Сеть → Мост** в WebUI, укажите адрес (и логин/пароль при необходимости) и выберите приложение-донор.
-3. Нажмите **Проверить**, чтобы убедиться, что порт отвечает, затем **Применить**.
-
----
-
-## Структура репозитория
-
-- `action.sh` — основной CLI-контроллер для WebUI, `service.sh` и `watchdog.sh`.
-- `scripts/` — модули (`mihomo.sh`, `firewall.sh`, `watchdog.sh`, `test_strategies.sh`, `common.sh` и др.).
-- `config/` — `config.template.yaml`, `zapret2.conf` и `test_domains.conf`.
-- `webroot/` — автономный WebUI (`index.html`, `app.js`, `styles.css`).
-- `update.sh` — скрипт обновления компонентов и пресетов.
-- [AGENTS.md](AGENTS.md) — архитектура, инварианты и особенности Android 16 для контрибьюторов и ИИ-агентов.
-
----
-
-## CI и релизы
-
-- `.github/workflows/ci.yml` — проверка LF-окончаний (скрипты, конфиги, `module.prop`), синтаксиса shell (`sh -n`) и `module.prop`, неблокирующий `shellcheck`, проверка JS в WebUI (`node --check`) и валидация `config/config.template.yaml` через `mihomo -t`.
-- `.github/workflows/release.yml` — сборка по тегам `v*`, по расписанию каждый понедельник (`03:00 UTC`, обновление пререлиза `weekly`) или вручную (`workflow_dispatch`). Тянет актуальные релизы `mihomo`, `zashboard`, `nfqws2`, `static-curl` и пресетов с повторными попытками и проверкой бинарников; записывает версии в `config/versions.env` и в `Summary` сборки; публикует `netbypass_ksu.zip`, `netbypass_ksu.zip.sha256`, а для тегов `v*` — также `netbypass_scripts.tar.gz` и `update.json`.
+Зафиксировано в GitHub Issues:
+- [#15](https://github.com/unknownpeace/netbypass-ksu/issues/15) — порт концепции на **OpenWrt 25.12+** (`apk` + `nftables/fw4`).
+- [#16](https://github.com/unknownpeace/netbypass-ksu/issues/16) — встроенный офлайн `action.sh selftest` и расширение автотестов в CI.
 
 ---
 
 ## Благодарности и лицензия
 
-В проекте используются следующие открытые компоненты:
-
+В проекте используются открытые компоненты:
 - [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo) — MIT License
-- [bol-van/zapret2](https://github.com/bol-van/zapret2) — MIT License (`docs/LICENSE.txt`)
-- [Zephyruso/zashboard](https://github.com/Zephyruso/zashboard) — MIT License
+- [bol-van/zapret2](https://github.com/bol-van/zapret2) — MIT License
 - [stunnel/static-curl](https://github.com/stunnel/static-curl) — MIT License
 - [zapret2-youtube-discord](https://git.zapret.moe/zapretdiscordyoutube/zapret2-youtube-discord) — пресеты и списки сообщества
 
-Распространяется под лицензией [MIT License](LICENSE).
+Лицензия: [MIT License](LICENSE).
