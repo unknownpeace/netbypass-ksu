@@ -10,7 +10,7 @@
   let providerOf = new Map();
   let nodeInfoMap = new Map();
   let loading = false;
-  const openGroups = new Set(["🌍 Мир", "Игры"]);
+  const openGroups = new Set();
   const groupSearch = new Map();
 
   function lastDelay(name) {
@@ -97,11 +97,72 @@
       pingBtn.textContent = "Пинг";
       pingBtn.onclick = async () => {
         vib();
+        if (g.now === "REJECT") {
+          showToast("Ты что, поехавший? Какой смысл мерить REJECT?", "warn");
+          return;
+        }
         pingBtn.disabled = true;
         pingBtn.textContent = "...";
-        await pingNodes(g.all || []);
-        pingBtn.disabled = false;
-        pingBtn.textContent = "Пинг";
+        try {
+          const gr = await window.MihomoAPI.testProxyDelay(g.name);
+          const gd = gr.ok && gr.data && typeof gr.data.delay === "number" ? gr.data.delay : 0;
+          if (proxiesMap[g.name]) {
+            proxiesMap[g.name].history = [{ delay: gd, time: new Date().toISOString() }];
+          }
+          if (g.now && !["DIRECT", "REJECT", "PASS"].includes(g.now)) {
+            const cur = nodeInfoMap.get(g.now) || { history: [] };
+            cur.history = [{ delay: gd, time: new Date().toISOString() }];
+            nodeInfoMap.set(g.now, cur);
+          }
+          showToast(`${g.name} (${g.now || "—"}): ${gd > 0 ? gd + " мс" : "не отвечает"}`, gd > 0 ? "ok" : "err");
+          if (isOpen) await pingNodes(g.all || []);
+          else render();
+        } catch (_) {
+          showToast(`Ошибка пинга ${g.name}`, "err");
+        } finally {
+          pingBtn.disabled = false;
+          pingBtn.textContent = "Пинг";
+        }
+      };
+
+      const spdBtn = document.createElement("button");
+      spdBtn.type = "button";
+      spdBtn.className = "btn btn-xs btn-ghost";
+      spdBtn.textContent = "Скорость";
+      spdBtn.title = `Замерить скорость через ${g.name}`;
+      spdBtn.onclick = async () => {
+        vib();
+        if (g.now === "REJECT") {
+          showToast("Ты что, поехавший? Какой смысл мерить REJECT?", "warn");
+          return;
+        }
+        spdBtn.disabled = true;
+        spdBtn.textContent = "...";
+        const outEl = $("speedTestResult");
+        if (outEl) outEl.textContent = `Замеряю «${g.name}» (2 MB)...`;
+        try {
+          const req = JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: { name: "nb_speed_test", arguments: { group: g.name, bytes: 2000000, timeoutSec: 25 } }
+          }).replace(/'/g, "'\\''");
+          const res = await ksuExec(`printf '%s\\n' '${req}' | /data/adb/modules/netbypass_ksu/bin/netbypass-mcp`, 45000);
+          const line = String(res.stdout || "").split(/\r?\n/).find((l) => l.trim().startsWith("{"));
+          if (!line) throw new Error("netbypass-mcp не вернул ответ");
+          const rpc = JSON.parse(line);
+          const data = JSON.parse(rpc?.result?.content?.[0]?.text || "{}");
+          if (!data.ok) throw new Error(data.error || `HTTP ${data.httpStatus || "ERR"}`);
+          const msg = `${g.name} (${data.activeRoute || "—"}): ${data.mbps} Мбит/с (${data.mBytesPerSec} МБ/с) · TTFB ${data.ttfbMs} мс · ${data.source}`;
+          if (outEl) outEl.textContent = msg;
+          showToast(`${g.name}: ${data.mbps} Мбит/с`, "ok");
+        } catch (err) {
+          if (outEl) outEl.textContent = `Ошибка замера «${g.name}»: ${err?.message || err}`;
+          showToast(`Ошибка замера ${g.name}`, "err");
+        } finally {
+          spdBtn.disabled = false;
+          spdBtn.textContent = "Скорость";
+        }
       };
 
       const rulesBtn = document.createElement("button");
@@ -118,6 +179,7 @@
       };
 
       actions.appendChild(pingBtn);
+      actions.appendChild(spdBtn);
       actions.appendChild(rulesBtn);
       head.appendChild(titleWrap);
       head.appendChild(actions);

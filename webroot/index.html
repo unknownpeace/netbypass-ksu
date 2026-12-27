@@ -258,9 +258,11 @@
           <div class="row-gap">
             <span id="dashGroupsCount" class="badge badge-muted mono">0</span>
             <button id="dashGroupsPingBtn" type="button" class="btn btn-xs btn-accent">Пинг всех</button>
+            <button id="runSpeedTestBtn" type="button" class="btn btn-xs">Скорость</button>
             <button id="dashGroupsReloadBtn" type="button" class="btn btn-xs btn-ghost">↻</button>
           </div>
         </div>
+        <div id="speedTestResult" class="hint" style="margin:0 0 8px 0"></div>
         <div id="dashGroupsList">
           <div class="hint">Откройте вкладку при запущенном Mihomo для загрузки групп</div>
         </div>
@@ -318,11 +320,15 @@
 
         <div class="row mt-10">
           <input id="dashAnSearch" type="search" class="input" placeholder="Фильтр по домену, IP или группе..." autocomplete="off" spellcheck="false">
-          <select id="dashAnProto" class="select" style="width:92px;flex-shrink:0">
+          <select id="dashAnProto" class="select" style="width:86px;flex-shrink:0">
             <option value="">Все</option>
             <option value="tcp">TCP</option>
             <option value="udp">UDP</option>
           </select>
+        </div>
+        <div class="row-gap mt-8" style="flex-wrap:wrap">
+          <button id="dashAnFreezeBtn" type="button" class="btn btn-xs btn-ghost">Пауза</button>
+          <button id="dashAnGroupBtn" type="button" class="btn btn-xs btn-ghost">Группировать</button>
         </div>
         <div id="dashAnClientChips" class="dash-filter-chips"></div>
         <div id="dashAnList" class="mt-10">

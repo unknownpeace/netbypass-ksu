@@ -13,14 +13,22 @@ import (
 
 const (
 	serverName             = "netbypass-mcp"
-	serverVersion          = "0.4.0"
+	serverVersion          = "0.5.0"
 	defaultProtocolVersion = "2024-11-05"
 )
 
+type toolAnnotations struct {
+	ReadOnlyHint    bool `json:"readOnlyHint"`
+	DestructiveHint bool `json:"destructiveHint"`
+	IdempotentHint  bool `json:"idempotentHint"`
+	OpenWorldHint   bool `json:"openWorldHint"`
+}
+
 type toolDef struct {
-	Name        string         `json:"name"`
-	Description string         `json:"description"`
-	InputSchema map[string]any `json:"inputSchema"`
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	InputSchema map[string]any  `json:"inputSchema"`
+	Annotations toolAnnotations `json:"annotations"`
 	Handler     func(args map[string]any) (any, bool) `json:"-"`
 }
 
@@ -114,6 +122,15 @@ var (
 		{Name: "nb_whitelist_check", Description: "Check whether the ISP whitelist is still active (ISP_RAW) and advise whether the local SOCKS5 bridge can be disabled.", InputSchema: objSchema(nil, nil), Handler: toolWhitelistCheck},
 		{Name: "nb_health_timeline", Description: "Summarize watchdog/service/mihomo logs into net switches, restarts, error counts, recent events, and RSS memory.", InputSchema: objSchema(map[string]any{"limit": intProp("Max timeline events (default 40, max 120).")}, nil), Handler: toolHealthTimeline},
 		{Name: "nb_dpi_auto_tune", Description: "One-call DPI tuning orchestrator: checks ISP_RAW (skips on WHITELIST/OFFLINE), verifies BYPASS readiness, shows bench history, and launches test-bg. Defaults to dryRun=true.", InputSchema: objSchema(map[string]any{"mode": strProp("quick or all (default quick)."), "targets": strProp("Optional --targets= categories."), "timeoutSec": intProp("Per-target timeout 2-8s (default 3)."), "dryRun": boolProp("Preview/pre-flight only (default true).")}, nil), Handler: toolDpiAutoTune},
+
+		// v0.5.0: Evidence Bundle, Drift Check, Dual-stack Divergence, Rule Shadow Linter, Strategy Regression, PMTU Probe
+		{Name: "nb_evidence_bundle", Description: "Collect one unified, timestamped, evidence-backed diagnostic bundle with transparent Health Score (0-100) and deductions.", InputSchema: objSchema(map[string]any{"detail": strProp("compact or full (default compact)."), "includeProbe": boolProp("Include ISP_RAW probe (~5-15s).")}, nil), Handler: toolEvidenceBundle},
+		{Name: "nb_drift_check", Description: "Verify declared config (zapret2.conf, rule files, mcp_tx.json) against live kernel state (PIDs, iptables chains, ip rules, Mihomo /rules).", InputSchema: objSchema(nil, nil), Handler: toolDriftCheck},
+		{Name: "nb_dualstack_divergence", Description: "Compare IPv4 vs IPv6 default routes, MetaTun addresses, and MH_BLOCK6 anti-leak posture.", InputSchema: objSchema(nil, nil), Handler: toolDualstackDivergence},
+		{Name: "nb_rule_shadow_linter", Description: "Static first-match-wins linter detecting duplicate and shadowed domain/app rules.", InputSchema: objSchema(nil, nil), Handler: toolRuleShadowLinter},
+		{Name: "nb_strategy_regression", Description: "Detect DPI strategy pass-rate regressions (>= 15% drop vs best historical score) from mcp_bench_history.jsonl.", InputSchema: objSchema(nil, nil), Handler: toolStrategyRegression},
+		{Name: "nb_mtu_path_probe", Description: "Read-only ICMP DF-bit probe up to MetaTun MTU to diagnose PMTU blackholes.", InputSchema: objSchema(map[string]any{"target": strProp("Target IP or host (default 1.1.1.1).")}, nil), Handler: toolMtuPathProbe},
+		{Name: "nb_speed_test", Description: "On-demand download throughput test via proof.ovh.net/cloudflare/hetzner (32KB stream, default 5MB, max 25MB). Optional group routes test cleanly via temp rule and auto-removes it.", InputSchema: objSchema(map[string]any{"bytes": intProp("Bytes to download (500000..25000000, default 5000000)."), "timeoutSec": intProp("Timeout seconds (5..45, default 20)."), "group": strProp("Optional group name to measure (never switches group).")}, nil), Handler: toolSpeedTest},
 	}
 
 	resources = []resourceDef{
@@ -171,14 +188,43 @@ var (
 		},
 	}
 
-	toolMap     = map[string]toolDef{}
-	resourceMap = map[string]resourceDef{}
-	promptMap   = map[string]promptDef{}
+	toolMap      = map[string]toolDef{}
+	resourceMap  = map[string]resourceDef{}
+	promptMap    = map[string]promptDef{}
+	readOnlyMode = false
 )
 
 func init() {
-	for _, t := range tools {
-		toolMap[t.Name] = t
+	mutating := map[string]bool{
+		"nb_domain_rule_set": true, "nb_app_rule_set": true, "nb_geo_rule_set": true,
+		"nb_group_manage": true, "nb_proxy_select": true, "nb_connection_close": true,
+		"nb_connections_close_all": true, "nb_client_reset": true, "nb_dpi_set_preset": true,
+		"nb_dpi_save_preset": true, "nb_dpi_toggle": true, "nb_daemon_toggle": true,
+		"nb_dns_set": true, "nb_app_filter_set": true, "nb_app_filter_patch": true,
+		"nb_service_control": true, "nb_dpi_benchmark": true, "nb_dpi_auto_tune": true,
+		"nb_logs_clear": true, "nb_rollback": true, "nb_sub_ua_set": true,
+		"nb_bridge_set": true, "nb_ui_prefs_set": true, "nb_backup_restore_safe": true,
+	}
+	destructive := map[string]bool{
+		"nb_logs_clear": true, "nb_connections_close_all": true, "nb_client_reset": true,
+		"nb_connection_close": true, "nb_rollback": true, "nb_backup_restore_safe": true,
+	}
+	openWorld := map[string]bool{
+		"nb_net_probe": true, "nb_whitelist_check": true, "nb_mtu_path_probe": true,
+		"nb_speed_test": true, "nb_proxy_ping": true, "nb_group_benchmark": true,
+		"nb_update_check": true, "nb_dpi_benchmark": true, "nb_dpi_auto_tune": true,
+		"nb_evidence_bundle": true, "nb_explain_host": true,
+	}
+	for i := range tools {
+		n := tools[i].Name
+		isMut := mutating[n]
+		tools[i].Annotations = toolAnnotations{
+			ReadOnlyHint:    !isMut,
+			DestructiveHint: destructive[n],
+			IdempotentHint:  !isMut || n == "nb_proxy_select" || n == "nb_dpi_toggle" || n == "nb_daemon_toggle" || n == "nb_dns_set",
+			OpenWorldHint:   openWorld[n],
+		}
+		toolMap[n] = tools[i]
 	}
 	for _, r := range resources {
 		resourceMap[r.URI] = r
@@ -243,7 +289,14 @@ func handleRPC(req rpcReq) map[string]any {
 	case "ping":
 		return rpcResult(req.ID, map[string]any{})
 	case "tools/list":
-		return rpcResult(req.ID, map[string]any{"tools": tools})
+		out := make([]toolDef, 0, len(tools))
+		for _, t := range tools {
+			if readOnlyMode && !t.Annotations.ReadOnlyHint {
+				continue
+			}
+			out = append(out, t)
+		}
+		return rpcResult(req.ID, map[string]any{"tools": out})
 	case "tools/call":
 		name := strArg(req.Params, "name")
 		args := asMap(req.Params["arguments"])
@@ -253,6 +306,9 @@ func handleRPC(req rpcReq) map[string]any {
 		t, ok := toolMap[name]
 		if !ok {
 			return rpcError(req.ID, -32602, "Unknown tool: "+name)
+		}
+		if readOnlyMode && !t.Annotations.ReadOnlyHint {
+			return rpcError(req.ID, -32603, "Tool disabled in --read-only mode: "+name)
 		}
 		data, isErr := t.Handler(args)
 		b, _ := json.MarshalIndent(data, "", "  ")
@@ -335,6 +391,15 @@ func runHTTP(addr, tokenFile string) error {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		// DNS-rebinding & browser cross-origin protection (2026 MCP security baseline).
+		if r.Host != addr {
+			http.Error(w, "forbidden host", http.StatusForbidden)
+			return
+		}
+		if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
+			http.Error(w, "forbidden origin", http.StatusForbidden)
+			return
+		}
 		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -361,7 +426,9 @@ func runHTTP(addr, tokenFile string) error {
 func main() {
 	httpAddr := flag.String("http", "", "Optional loopback-only HTTP bind address (e.g. 127.0.0.1:8791)")
 	tokenFile := flag.String("token-file", "", "Path to bearer token file (required with --http)")
+	roFlag := flag.Bool("read-only", false, "Expose only read-only tools (Zero-Trust mode)")
 	flag.Parse()
+	readOnlyMode = *roFlag
 
 	if *httpAddr != "" {
 		if *tokenFile == "" {

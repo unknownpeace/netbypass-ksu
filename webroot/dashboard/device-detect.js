@@ -83,27 +83,27 @@
     const hosts = (conns || []).map((c) => `${c?.metadata?.host || ""} ${c?.rulePayload || ""}`).join(" ").toLowerCase();
 
     if (client?.ip === "198.18.0.1") {
-      return { kind: "phone", label: "Этот смартфон", color: "#a78bfa", svg: SVGS.phone };
+      return { kind: "phone", label: "Этот смартфон", color: "#a78bfa", svg: SVGS.phone, confidence: "high" };
     }
 
     // 1. Live traffic fingerprint (strongest platform clue)
     if (/playstation|sonyentertainmentnetwork|psn\.com/i.test(hosts)) {
-      return { kind: "console", label: "PlayStation", color: "#60a5fa", svg: SVGS.console };
+      return { kind: "console", label: "PlayStation", color: "#60a5fa", svg: SVGS.console, confidence: "high" };
     }
     if (/xboxlive|xbox\.com|xboxservices/i.test(hosts)) {
-      return { kind: "console", label: "Xbox", color: "#22c55e", svg: SVGS.console };
+      return { kind: "console", label: "Xbox", color: "#22c55e", svg: SVGS.console, confidence: "high" };
     }
     if (/nintendo\.net|nintendoswitch/i.test(hosts)) {
-      return { kind: "console", label: "Nintendo", color: "#f87171", svg: SVGS.console };
+      return { kind: "console", label: "Nintendo", color: "#f87171", svg: SVGS.console, confidence: "high" };
     }
     if (/tizen|samsungcloudsolution|webos|lgtvsdp|roku\.com|androidtv|smartshare/i.test(hosts)) {
-      return { kind: "tv", label: "Smart TV", color: "#fbbf24", svg: SVGS.tv };
+      return { kind: "tv", label: "Smart TV", color: "#fbbf24", svg: SVGS.tv, confidence: "high" };
     }
     if (/msftconnecttest|windowsupdate|delivery\.mp\.microsoft|msftncsi/i.test(hosts)) {
-      return { kind: "pc", label: "Windows ПК", color: "#38bdf8", svg: SVGS.pc };
+      return { kind: "pc", label: "Windows ПК", color: "#38bdf8", svg: SVGS.pc, confidence: "high" };
     }
     if (/raspberrypi|raspbian|debian\.org|ubuntu\.com|archlinux/i.test(hosts) && !/windows/i.test(hosts)) {
-      return { kind: "sbc", label: "Одноплатник / Linux", color: "#fb7185", svg: SVGS.sbc };
+      return { kind: "sbc", label: "Одноплатник / Linux", color: "#fb7185", svg: SVGS.sbc, confidence: "probable" };
     }
 
     // 2. Curated OUI lookup
@@ -111,21 +111,21 @@
     if (OUI[prefix]) {
       const m = OUI[prefix];
       const colors = { phone: "#a78bfa", pc: "#38bdf8", console: "#60a5fa", tv: "#fbbf24", sbc: "#fb7185" };
-      return { kind: m.kind, label: m.label, color: colors[m.kind] || "#94a3b8", svg: SVGS[m.kind] || SVGS.device };
+      return { kind: m.kind, label: m.label, color: colors[m.kind] || "#94a3b8", svg: SVGS[m.kind] || SVGS.device, confidence: "high" };
     }
 
     // 3. Interface / randomized MAC heuristics
     if (/^(rndis|ncm|usb|eth)/.test(iface)) {
-      return { kind: "pc", label: "ПК / USB-клиент", color: "#38bdf8", svg: SVGS.pc };
+      return { kind: "pc", label: "ПК / USB-клиент", color: "#38bdf8", svg: SVGS.pc, confidence: "probable" };
     }
     if (isRandomizedMac(mac)) {
       if (/icloud\.com|apple\.com|mzstatic\.com/i.test(hosts)) {
-        return { kind: "phone", label: "iPhone / iPad", color: "#cbd5e1", svg: SVGS.phone };
+        return { kind: "phone", label: "iPhone / iPad (вероятно)", color: "#cbd5e1", svg: SVGS.phone, confidence: "probable" };
       }
-      return { kind: "phone", label: "Смартфон / планшет", color: "#a78bfa", svg: SVGS.phone };
+      return { kind: "phone", label: "Смартфон / планшет (вероятно)", color: "#a78bfa", svg: SVGS.phone, confidence: "probable" };
     }
 
-    return { kind: "device", label: "Устройство", color: "#94a3b8", svg: SVGS.device };
+    return { kind: "device", label: "Устройство", color: "#94a3b8", svg: SVGS.device, confidence: "unknown" };
   }
 
   function makeDeviceBadge(info) {
@@ -134,7 +134,8 @@
     wrap.style.color = info.color;
     wrap.style.background = `${info.color}1a`;
     wrap.style.borderColor = `${info.color}40`;
-    wrap.title = info.label;
+    const confText = info.confidence === "high" ? "точно" : (info.confidence === "probable" ? "вероятно" : "неизвестно");
+    wrap.title = `${info.label} (${confText})`;
     wrap.innerHTML = info.svg;
     return wrap;
   }

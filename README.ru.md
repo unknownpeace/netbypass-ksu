@@ -95,8 +95,8 @@ flowchart LR
 
 ### Опциональный AI / MCP-сервер (`netbypass-mcp`)
 - **Автономный статический Go-бинарник (`bin/netbypass-mcp`)** — работает без Python и Node.js: по `stdio` (0% фонового оверхеда, 0 открытых портов) или в **выключенном по умолчанию** режиме loopback HTTP (`127.0.0.1:8791`, Bearer-токен `0600`) через `action.sh mcp-enabled {0|1}` / `mcp-status` / `mcp-token-rotate` / `mcp-port`.
-- **`60` инструментов · `3` ресурса · `3` промпта** по всем вкладкам: диагностика (`ISP_RAW`, `nb_leak_audit`, `nb_whitelist_check`), живой Анализатор и профилировщик игр (`nb_analyzer_sample`, `nb_app_profile`), правила/группы/приложения/мост/клиенты/узлы, не-секретные бэкапы, живая дока `bol-van/zapret2` (`nb_dpi_docs`) и изолированный `BYPASS`-подбор DPI.
-- **Безопасность из коробки** — строгая фильтрация секретов (`sub.url`, URI, пароли моста не покидают телефон), `dryRun: true` по умолчанию, не-секретные снимки (кольцо на 10), `mcp_audit.log` (`0600`) и **Dead-Man's Switch** (авто-откат снимка при отказе Mihomo API). Подробнее: [`mcp/README.md`](mcp/README.md) и [`mcp/SKILL.md`](mcp/SKILL.md).
+- **`67` инструментов (`43` read-only) · `3` ресурса · `3` промпта** по всем вкладкам: `nb_evidence_bundle` (Health Score 0–100), `nb_drift_check`, `nb_dualstack_divergence`, `nb_rule_shadow_linter`, `nb_mtu_path_probe`, `nb_speed_test`, `ISP_RAW`, живой Анализатор и профилировщик игр, правила/группы/приложения/мост/клиенты/узлы, не-секретные бэкапы, живая дока `bol-van/zapret2` (`nb_dpi_docs`) и изолированный `BYPASS`-подбор DPI.
+- **Безопасность из коробки** — стандартные `ToolAnnotations`, режим `--read-only`, защита `Origin`/`Host` от DNS-rebinding, строгая фильтрация секретов, `dryRun: true` по умолчанию, снимки с `manifest.sha256` (кольцо на 10), журнал транзакций `mcp_tx.json` с восстановлением в `service.sh`, `mcp_audit.log` (`0600`) и **Dead-Man's Switch**. Подробнее: [`mcp/README.md`](mcp/README.md) и [`mcp/SKILL.md`](mcp/SKILL.md).
 
 ---
 
@@ -150,8 +150,8 @@ netbypass-ksu/
 ├── webroot/                   # WebUI Tactical Aurora OLED без сборщиков
 │   ├── index.html, styles.css, app.js, mihomo-api.js, xray.js, dpi.js, apps.js, rules.js, tether.js
 │   └── dashboard/             # Встроенная панель (icons, device-detect, groups, clients, analyzer, *-fx.js)
-├── mcp/                       # Опциональный Go MCP-сервер (v0.4.0, 0 зависимостей) + SKILL.md
-│   ├── main.go, safety.go, tools_read.go, tools_write.go, tools_v03.go, tools_v04.go
+├── mcp/                       # Опциональный Go MCP-сервер (v0.5.0, 0 зависимостей) + SKILL.md
+│   ├── main.go, safety.go, tools_read.go, tools_write.go, tools_v03.go, tools_v04.go, tools_v05.go
 │   └── zapret2_docs.md, README.md, SKILL.md
 ├── .github/workflows/         # ci.yml и release.yml
 └── AGENTS.md                  # Архитектура и нюансы для контрибьюторов и ИИ-агентов

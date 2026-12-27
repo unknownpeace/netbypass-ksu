@@ -30,6 +30,7 @@ var (
 	mhAPI    = strings.TrimRight(envOr("NETBYPASS_MH_API", "http://127.0.0.1:9090"), "/")
 	snapDir  = filepath.Join(runDir, "mcp_snapshots")
 	auditLog = filepath.Join(runDir, "mcp_audit.log")
+	txFile   = filepath.Join(runDir, "mcp_tx.json")
 
 	secretMu     sync.Mutex
 	cachedSecret string
@@ -317,10 +318,87 @@ func appendAudit(tool string, args any, dryRun bool, ok bool, note string) {
 	_ = runRoot(cmd, 5*time.Second)
 }
 
+func computeConfigHash() string {
+	cmd := fmt.Sprintf(`
+for f in custom_groups.conf custom_rules.conf app_rules.conf domain_rules.conf ui_prefs.json; do
+  [ -f %s/"$f" ] && { echo "F:$f"; cat %s/"$f"; } || true
+done | sha256sum 2>/dev/null | awk '{print $1}'
+`, shellQuote(runDir), shellQuote(runDir))
+	res := runRoot(cmd, 5*time.Second)
+	return strings.TrimSpace(res.Stdout)
+}
+
+type txRecord struct {
+	TxID         string `json:"txId"`
+	Tool         string `json:"tool"`
+	State        string `json:"state"`
+	SnapID       string `json:"snapId"`
+	PreHash      string `json:"preHash"`
+	Attempts     int    `json:"attempts"`
+	CreatedAt    int64  `json:"createdAt"`
+	DeadlineUnix int64  `json:"deadlineUnix"`
+	UpdatedAt    int64  `json:"updatedAt"`
+	LastError    string `json:"lastError,omitempty"`
+}
+
+func writeTxJournal(rec txRecord) {
+	rec.UpdatedAt = time.Now().UTC().Unix()
+	b, err := json.Marshal(rec)
+	if err != nil {
+		return
+	}
+	b64 := base64.StdEncoding.EncodeToString(b)
+	cmd := fmt.Sprintf(
+		`umask 077; _t=%s.tmp.$$; printf '%%s' %s | base64 -d > "$_t" && chmod 600 "$_t" && mv "$_t" %s`,
+		shellQuote(txFile), shellQuote(b64), shellQuote(txFile),
+	)
+	_ = runRoot(cmd, 5*time.Second)
+}
+
+func readTxJournal() *txRecord {
+	res := runRoot(fmt.Sprintf(`cat %s 2>/dev/null`, shellQuote(txFile)), 4*time.Second)
+	s := strings.TrimSpace(res.Stdout)
+	if !strings.HasPrefix(s, "{") {
+		return nil
+	}
+	var rec txRecord
+	if json.Unmarshal([]byte(s), &rec) != nil {
+		return nil
+	}
+	return &rec
+}
+
+// verifyHealthL1L2 checks Control Plane (Mihomo /version + /connections)
+// and Data Plane (nfqws2 process when Z2_ENABLED=1).
+func verifyHealthL1L2() (bool, string) {
+	v := mhRequest(http.MethodGet, "/version", nil, 3*time.Second)
+	if !v.OK {
+		return false, "mihomo /version unreachable: " + v.Error
+	}
+	c := mhRequest(http.MethodGet, "/connections", nil, 3*time.Second)
+	if !c.OK {
+		return false, "mihomo /connections unreachable: " + c.Error
+	}
+	// Check if Z2 is expected to be running
+	z2Res := runRoot(fmt.Sprintf(`
+_z2e=$(sed -n 's/^Z2_ENABLED=//p' %s 2>/dev/null | head -n 1)
+if [ "${_z2e:-1}" = "1" ]; then
+  pidof nfqws2 >/dev/null 2>&1 && echo "OK" || echo "Z2_DOWN"
+else
+  echo "OK"
+fi
+`, shellQuote(filepath.Join(modDir, "config", "zapret2.conf"))), 4*time.Second)
+	if strings.Contains(z2Res.Stdout, "Z2_DOWN") {
+		return false, "nfqws2 expected running but PID missing"
+	}
+	return true, "ok"
+}
+
 func createSnapshot(reason string) (string, error) {
 	var rnd [2]byte
 	_, _ = rand.Read(rnd[:])
 	id := time.Now().UTC().Format("20060102-150405") + "-" + hex.EncodeToString(rnd[:])
+	tmpDest := filepath.Join(snapDir, ".tmp-"+id)
 	dest := filepath.Join(snapDir, id)
 	metaObj := map[string]string{
 		"id":     id,
@@ -330,12 +408,14 @@ func createSnapshot(reason string) (string, error) {
 	metaBytes, _ := json.Marshal(metaObj)
 	metaB64 := base64.StdEncoding.EncodeToString(metaBytes)
 
-	// Copies ONLY non-secret routing/preset/ui files (never sub.url, nodes.txt, config.yaml, or LOCAL_PROXY_PASS).
+	// Copies ONLY non-secret files atomically into .tmp-<id>, writes manifest.sha256, then renames to <id>.
 	confPath := filepath.Join(modDir, "config", "zapret2.conf")
 	cmd := fmt.Sprintf(`
 umask 077
 mkdir -p %s
 chmod 700 %s
+rm -rf %s
+mkdir -p %s
 for f in custom_groups.conf custom_rules.conf app_rules.conf domain_rules.conf ui_prefs.json; do
   [ -f %s/"$f" ] && cp %s/"$f" %s/"$f" || true
 done
@@ -343,16 +423,21 @@ if [ -f %s ]; then
   grep -E '^(WIFI_PRESET|MOBILE_PRESET|ACTIVE_PRESET|Z2_ENABLED|Z2_VOICE_UDP|Z2_QUIC_BLOCK|WATCHDOG|AUTO_NET|BOOT_MODE|PROXY_DOH|DIRECT_DOH|APP_FILTER_MODE|APP_FILTER_LIST)=' %s > %s/zapret2_safe.conf 2>/dev/null || true
 fi
 printf '%%s' %s | base64 -d > %s/meta.json
-# Keep latest 10 snapshots
-ls -1 %s 2>/dev/null | sort | head -n -10 | while read old; do
+(cd %s && sha256sum *.conf *.json 2>/dev/null > manifest.sha256)
+mv %s %s
+# Keep latest 10 completed snapshots (skip dot dirs)
+ls -1 %s 2>/dev/null | grep -v '^\.' | sort | head -n -10 | while read old; do
   [ -n "$old" ] && rm -rf %s/"$old"
 done
 echo "SNAP_OK"
 `,
-		shellQuote(dest), shellQuote(snapDir),
-		shellQuote(runDir), shellQuote(runDir), shellQuote(dest),
-		shellQuote(confPath), shellQuote(confPath), shellQuote(dest),
-		shellQuote(metaB64), shellQuote(dest),
+		shellQuote(snapDir), shellQuote(snapDir),
+		shellQuote(tmpDest), shellQuote(tmpDest),
+		shellQuote(runDir), shellQuote(runDir), shellQuote(tmpDest),
+		shellQuote(confPath), shellQuote(confPath), shellQuote(tmpDest),
+		shellQuote(metaB64), shellQuote(tmpDest),
+		shellQuote(tmpDest),
+		shellQuote(tmpDest), shellQuote(dest),
 		shellQuote(snapDir), shellQuote(snapDir),
 	)
 	res := runRoot(cmd, 8*time.Second)
@@ -391,16 +476,31 @@ func restoreSnapshot(id string) error {
 		return fmt.Errorf("invalid snapshot id")
 	}
 	src := filepath.Join(snapDir, id)
-	cmd := fmt.Sprintf(`
+	// Step 1: Verify manifest.sha256 integrity BEFORE touching any live file!
+	verifyCmd := fmt.Sprintf(`
 [ -d %s ] || { echo "MISSING"; exit 1; }
+if [ -s %s/manifest.sha256 ]; then
+  (cd %s && sha256sum -c manifest.sha256 >/dev/null 2>&1) || { echo "CORRUPT"; exit 2; }
+fi
+echo "VERIFIED"
+`, shellQuote(src), shellQuote(src), shellQuote(src))
+	vRes := runRoot(verifyCmd, 6*time.Second)
+	if strings.Contains(vRes.Stdout, "CORRUPT") {
+		return fmt.Errorf("snapshot integrity check failed (manifest.sha256 mismatch)")
+	}
+	if !vRes.OK || !strings.Contains(vRes.Stdout, "VERIFIED") {
+		return fmt.Errorf("snapshot missing or unreadable: %s", redactText(vRes.Stderr+vRes.Stdout))
+	}
+
+	// Step 2: Atomic idempotent file-by-file restore (cp -> chmod 600 -> mv).
+	cmd := fmt.Sprintf(`
 for f in custom_groups.conf custom_rules.conf app_rules.conf domain_rules.conf ui_prefs.json; do
   if [ -f %s/"$f" ]; then
-    cp %s/"$f" %s/"$f"
-    chmod 600 %s/"$f"
+    cp %s/"$f" %s/"$f".tmp.$$ && chmod 600 %s/"$f".tmp.$$ && mv %s/"$f".tmp.$$ %s/"$f"
   fi
 done
 echo "RESTORED"
-`, shellQuote(src), shellQuote(src), shellQuote(src), shellQuote(runDir), shellQuote(runDir))
+`, shellQuote(src), shellQuote(src), shellQuote(runDir), shellQuote(runDir), shellQuote(runDir), shellQuote(runDir))
 	res := runRoot(cmd, 8*time.Second)
 	if !res.OK || !strings.Contains(res.Stdout, "RESTORED") {
 		return fmt.Errorf("restore failed: %s", redactText(res.Stderr+res.Stdout))

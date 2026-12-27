@@ -95,8 +95,8 @@ The native **Tactical Aurora OLED** dashboard lives directly in `webroot/dashboa
 
 ### Optional AI / MCP Control Plane (`netbypass-mcp`)
 - **Zero-Dependency Static Go Binary (`bin/netbypass-mcp`)** — Runs via `stdio` (0% background overhead, 0 open ports) or optional **off-by-default** loopback HTTP (`127.0.0.1:8791`, Bearer token `0600`) managed via `action.sh mcp-enabled {0|1}` / `mcp-status` / `mcp-token-rotate` / `mcp-port`.
-- **`60` tools · `3` resources · `3` prompts** covering every tab: diagnostics (`ISP_RAW`, `nb_leak_audit`), live Analyzer & app profiler (`nb_analyzer_sample`, `nb_app_profile`), rules/groups/apps/bridge/clients/nodes, non-secret backups, live `bol-van/zapret2` docs (`nb_dpi_docs`), and closed-loop `BYPASS`-isolated DPI tuning.
-- **Safety Built In** — Strict secret redaction (`sub.url`, URIs, bridge password never leave the device), `dryRun: true` defaults, non-secret snapshots (ring buffer of 10), `mcp_audit.log` (`0600`), and **Dead-Man's Switch** auto-rollback if Mihomo API stops responding after a mutation. See [`mcp/README.md`](mcp/README.md) and [`mcp/SKILL.md`](mcp/SKILL.md).
+- **`67` tools (`43` read-only) · `3` resources · `3` prompts** covering every tab: `nb_evidence_bundle` (0–100 Health Score), `nb_drift_check`, `nb_dualstack_divergence`, `nb_rule_shadow_linter`, `nb_mtu_path_probe`, `nb_speed_test`, `ISP_RAW`, live Analyzer & app profiler, rules/groups/apps/bridge/clients/nodes, non-secret backups, live `bol-van/zapret2` docs (`nb_dpi_docs`), and closed-loop `BYPASS`-isolated DPI tuning.
+- **Safety Built In** — Standard MCP `ToolAnnotations`, `--read-only` Zero-Trust mode, loopback `Origin`/`Host` DNS-rebinding guard, strict secret redaction, `dryRun: true` defaults, `manifest.sha256` snapshots (ring buffer of 10), `mcp_tx.json` 2-phase commit journal with boot recovery, `mcp_audit.log` (`0600`), and **Dead-Man's Switch** auto-rollback. See [`mcp/README.md`](mcp/README.md) and [`mcp/SKILL.md`](mcp/SKILL.md).
 
 ---
 
@@ -150,8 +150,8 @@ netbypass-ksu/
 ├── webroot/                   # Buildless Tactical Aurora OLED WebUI
 │   ├── index.html, styles.css, app.js, mihomo-api.js, xray.js, dpi.js, apps.js, rules.js, tether.js
 │   └── dashboard/             # Native panel (icons, device-detect, groups, clients, analyzer, *-fx.js)
-├── mcp/                       # Optional zero-dependency Go MCP server (v0.4.0) + SKILL.md
-│   ├── main.go, safety.go, tools_read.go, tools_write.go, tools_v03.go, tools_v04.go
+├── mcp/                       # Optional zero-dependency Go MCP server (v0.5.0) + SKILL.md
+│   ├── main.go, safety.go, tools_read.go, tools_write.go, tools_v03.go, tools_v04.go, tools_v05.go
 │   └── zapret2_docs.md, README.md, SKILL.md
 ├── .github/workflows/         # ci.yml & release.yml
 └── AGENTS.md                  # Architecture & gotchas for contributors and AI agents

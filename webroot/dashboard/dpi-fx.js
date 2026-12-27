@@ -65,4 +65,124 @@
   document.querySelectorAll('#tab-network .subtab[data-subtab="dpi"]').forEach((b) => {
     b.addEventListener("click", () => setTimeout(syncHero, 50));
   });
+
+  // Replace clunky native Android <select> popups for #wifiPreset & #mobPreset with a searchable OLED modal.
+  function openPresetPicker(sel, titleText) {
+    const old = document.getElementById("dfxPresetModal");
+    if (old) old.remove();
+    const opts = Array.from(sel.options || []).map((o) => ({ value: o.value, label: o.textContent || o.value }));
+    if (!opts.length) return;
+
+    const backdrop = document.createElement("div");
+    backdrop.id = "dfxPresetModal";
+    backdrop.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(4,4,10,0.88);display:flex;align-items:flex-start;justify-content:center;padding:48px 14px 18px;overflow:hidden;";
+
+    const box = document.createElement("div");
+    box.className = "card";
+    box.style.cssText = "width:100%;max-width:380px;max-height:76vh;display:flex;flex-direction:column;margin:0;border-color:var(--border-hi);background:#12111d;";
+
+    const head = document.createElement("div");
+    head.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;";
+    const ttl = document.createElement("div");
+    ttl.style.cssText = "font-size:15px;font-weight:700;";
+    ttl.textContent = titleText;
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "btn btn-xs btn-ghost";
+    closeBtn.textContent = "✕";
+    head.appendChild(ttl);
+    head.appendChild(closeBtn);
+
+    const inp = document.createElement("input");
+    inp.type = "search";
+    inp.className = "input";
+    inp.placeholder = `Поиск стратегии (${opts.length})...`;
+    inp.autocomplete = "off";
+    inp.spellcheck = false;
+    inp.style.marginBottom = "10px";
+
+    const list = document.createElement("div");
+    list.style.cssText = "overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:6px;padding-right:2px;flex:1;min-height:120px;";
+
+    const close = () => {
+      document.removeEventListener("keydown", onKey);
+      backdrop.remove();
+    };
+    const onKey = (ev) => { if (ev.key === "Escape") close(); };
+    closeBtn.onclick = close;
+    backdrop.onclick = (ev) => { if (ev.target === backdrop) close(); };
+    document.addEventListener("keydown", onKey);
+
+    function renderItems(q) {
+      const needle = (q || "").trim().toLowerCase();
+      list.innerHTML = "";
+      const filtered = opts.filter((o) => !needle || o.label.toLowerCase().includes(needle) || o.value.toLowerCase().includes(needle));
+      if (!filtered.length) {
+        const empty = document.createElement("div");
+        empty.className = "hint";
+        empty.textContent = "Ничего не найдено";
+        list.appendChild(empty);
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      for (const o of filtered) {
+        const isSel = o.value === sel.value;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `btn btn-sm ${isSel ? "btn-primary" : "btn-ghost"}`;
+        btn.style.cssText = "justify-content:space-between;text-align:left;width:100%;padding:9px 11px;height:auto;line-height:1.25;white-space:normal;word-break:break-word;transition:none;";
+        const lbl = document.createElement("span");
+        lbl.textContent = o.label;
+        btn.appendChild(lbl);
+        if (isSel) {
+          const chk = document.createElement("span");
+          chk.textContent = "✓";
+          chk.style.cssText = "flex-shrink:0;margin-left:8px;font-weight:700;";
+          btn.appendChild(chk);
+        }
+        btn.onclick = () => {
+          sel.value = o.value;
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+          if (typeof vib === "function") vib();
+          close();
+        };
+        frag.appendChild(btn);
+      }
+      list.appendChild(frag);
+    }
+
+    inp.oninput = () => renderItems(inp.value);
+    renderItems("");
+
+    box.appendChild(head);
+    box.appendChild(inp);
+    box.appendChild(list);
+    backdrop.appendChild(box);
+    document.body.appendChild(backdrop);
+    setTimeout(() => {
+      const active = list.querySelector(".btn-primary");
+      if (active) active.scrollIntoView({ block: "center" });
+    }, 20);
+  }
+
+  function attachPresetPicker(id, titleText) {
+    const sel = $(id);
+    if (!sel || sel.dataset.dfxPicker) return;
+    sel.dataset.dfxPicker = "1";
+    const intercept = (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      sel.blur();
+      if (typeof vib === "function") vib();
+      openPresetPicker(sel, titleText);
+    };
+    sel.addEventListener("mousedown", intercept);
+    sel.addEventListener("click", intercept);
+    sel.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " " || ev.key === "ArrowDown") intercept(ev);
+    });
+  }
+
+  attachPresetPicker("wifiPreset", "Стратегия для Wi-Fi");
+  attachPresetPicker("mobPreset", "Стратегия для LTE / 5G");
 })();

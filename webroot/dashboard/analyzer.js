@@ -10,7 +10,18 @@
   if (!listEl || !toggleBtn) return;
 
   let enabled = false;
+  let frozen = false;
+  let groupByHost = (() => {
+    try { return localStorage.getItem("nb_an_group") !== "0"; }
+    catch (_) { return true; }
+  })();
   let viewMode = "list"; // "list" | "flow" | "blocked"
+  const freezeBtn = $("dashAnFreezeBtn");
+  const groupBtn = $("dashAnGroupBtn");
+  if (groupBtn) {
+    groupBtn.classList.toggle("btn-accent", groupByHost);
+    groupBtn.classList.toggle("btn-ghost", !groupByHost);
+  }
   let filterIp = "";
   let filterProto = "";
   let searchQuery = "";
@@ -47,6 +58,47 @@
     if (splitRuEl) splitRuEl.style.width = total ? `${(ru / total) * 100}%` : "0%";
     if (splitGlEl) splitGlEl.style.width = total ? `${(gl / total) * 100}%` : "0%";
     if (splitBkEl) splitBkEl.style.width = total ? `${(bk / total) * 100}%` : "0%";
+  }
+
+  const PROTO_SVGS = {
+    quic: `<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+    https: `<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`,
+    http: `<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/></svg>`,
+    dns: `<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><line x1="7" y1="7" x2="7.01" y2="7"/><line x1="7" y1="17" x2="7.01" y2="17"/></svg>`,
+    voice: `<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>`,
+    wg: `<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6l8-4z"/></svg>`,
+    ssh: `<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
+    ntp: `<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>`
+  };
+
+  function detectProtoBadge(net, port) {
+    const n = String(net || "").toUpperCase() || "TCP";
+    const p = Number(port) || 0;
+    if (n === "UDP" && p === 443) return { label: "QUIC", svg: PROTO_SVGS.quic, cls: "dash-proto-udp" };
+    if (n === "TCP" && p === 443) return { label: "HTTPS", svg: PROTO_SVGS.https, cls: "dash-proto-tcp" };
+    if (n === "TCP" && p === 80) return { label: "HTTP", svg: PROTO_SVGS.http, cls: "dash-proto-tcp" };
+    if (p === 53) return { label: "DNS", svg: PROTO_SVGS.dns, cls: n === "UDP" ? "dash-proto-udp" : "dash-proto-tcp" };
+    if (n === "TCP" && p === 853) return { label: "DoT", svg: PROTO_SVGS.dns, cls: "dash-proto-tcp" };
+    if (n === "UDP" && p === 853) return { label: "DoQ", svg: PROTO_SVGS.quic, cls: "dash-proto-udp" };
+    if (n === "UDP" && (p === 3478 || (p >= 19294 && p <= 19344) || (p >= 50000 && p <= 50100))) {
+      return { label: "Voice", svg: PROTO_SVGS.voice, cls: "dash-proto-udp" };
+    }
+    if (n === "UDP" && p === 51820) return { label: "WG", svg: PROTO_SVGS.wg, cls: "dash-proto-udp" };
+    if (n === "TCP" && p === 22) return { label: "SSH", svg: PROTO_SVGS.ssh, cls: "dash-proto-tcp" };
+    if (n === "UDP" && p === 123) return { label: "NTP", svg: PROTO_SVGS.ntp, cls: "dash-proto-udp" };
+    return { label: n, svg: "", cls: n === "UDP" ? "dash-proto-udp" : "dash-proto-tcp" };
+  }
+
+  function makeProtoPill(net, port) {
+    const info = detectProtoBadge(net, port);
+    const el = document.createElement("span");
+    el.className = `dash-proto ${info.cls}`;
+    el.style.display = "inline-flex";
+    el.style.alignItems = "center";
+    el.style.gap = "3px";
+    if (info.svg) el.innerHTML = info.svg;
+    el.appendChild(document.createTextNode(info.label));
+    return el;
   }
 
   function fmtBytes(n) {
@@ -100,7 +152,7 @@
           blockedItems.unshift(item);
           if (blockedItems.length > MAX_BLOCKED) blockedItems.length = MAX_BLOCKED;
           updateBlockedBadge();
-          if (viewMode === "blocked") render();
+          if (viewMode === "blocked" && !frozen) render();
         }
       });
     } catch (_) {}
@@ -115,13 +167,14 @@
   function startStream() {
     stopStream();
     startLogsStream();
-    setStatus("Подключение...", "badge-muted");
+    setStatus("Старт...", "badge-muted");
     let gotWs = false;
     try {
       ws = window.MihomoAPI.openConnectionsWS({
         interval: 1000,
         onMessage: (data) => {
           gotWs = true;
+          if (frozen) return;
           latestConns = Array.isArray(data?.connections) ? data.connections : [];
           setStatus(`Live · ${latestConns.length}`, "badge-ok");
           render();
@@ -207,6 +260,98 @@
   }
 
   function renderList(items) {
+    if (groupByHost) {
+      const byHost = new Map();
+      for (const c of items) {
+        const m = c?.metadata || {};
+        const key = (m.host || m.destinationIP || "—").toLowerCase();
+        if (!byHost.has(key)) {
+          byHost.set(key, { key, sample: c, count: 0, dl: 0, ul: 0, ids: [], procs: new Set(), protos: new Set() });
+        }
+        const g = byHost.get(key);
+        g.count++;
+        g.dl += c.download || 0;
+        g.ul += c.upload || 0;
+        g.ids.push(c.id);
+        const pn = m.process || (m.processPath ? m.processPath.split("/").pop() : "");
+        if (pn) g.procs.add(pn);
+        if (m.network) g.protos.add(String(m.network).toUpperCase());
+      }
+      const grouped = [...byHost.values()].sort((a, b) => (b.dl + b.ul) - (a.dl + a.ul)).slice(0, 60);
+      for (const g of grouped) {
+        const c = g.sample;
+        const m = c?.metadata || {};
+        const svc = window.DashIcons ? window.DashIcons.classify(c) : { label: "Сеть", color: "#94a3b8" };
+        const chains = (c.chains || []).slice().reverse().join(" → ");
+        const row = document.createElement("div");
+        row.className = "dash-conn-row";
+
+        const head = document.createElement("div");
+        head.className = "dash-conn-head";
+        const hostEl = document.createElement("div");
+        hostEl.className = "dash-conn-host mono";
+        hostEl.style.display = "flex";
+        hostEl.style.alignItems = "center";
+        hostEl.style.gap = "6px";
+        if (window.DashIcons?.makeIconSpan) hostEl.appendChild(window.DashIcons.makeIconSpan(svc));
+        const hostTxt = document.createElement("span");
+        hostTxt.style.overflow = "hidden";
+        hostTxt.style.textOverflow = "ellipsis";
+        hostTxt.textContent = `${g.key}${g.count > 1 ? ` · ×${g.count}` : ""}`;
+        hostEl.appendChild(hostTxt);
+        const sizeEl = document.createElement("span");
+        sizeEl.className = "badge badge-muted mono";
+        sizeEl.textContent = `↓${fmtBytes(g.dl)} ↑${fmtBytes(g.ul)}`;
+        head.appendChild(hostEl);
+        head.appendChild(sizeEl);
+
+        const meta = document.createElement("div");
+        meta.className = "dash-conn-meta mono";
+        for (const pr of g.protos) {
+          const pp = document.createElement("span");
+          pp.className = `dash-proto ${pr === "UDP" ? "dash-proto-udp" : "dash-proto-tcp"}`;
+          pp.textContent = pr;
+          meta.appendChild(pp);
+        }
+        if (g.procs.size) {
+          const pp = document.createElement("span");
+          pp.className = "dash-proto dash-proto-proc";
+          pp.textContent = [...g.procs].slice(0, 2).join(", ");
+          meta.appendChild(pp);
+        }
+        const mt = document.createElement("span");
+        mt.textContent = chains || "—";
+        meta.appendChild(mt);
+
+        const actions = document.createElement("div");
+        actions.className = "dash-conn-actions";
+        const ruleBtn = document.createElement("button");
+        ruleBtn.type = "button";
+        ruleBtn.className = "btn btn-xs btn-ghost";
+        ruleBtn.textContent = "+ В правило";
+        ruleBtn.onclick = () => { vib(); sendToRule(g.key); };
+        const closeBtn = document.createElement("button");
+        closeBtn.type = "button";
+        closeBtn.className = "btn btn-xs btn-danger";
+        closeBtn.textContent = g.count > 1 ? `Закрыть (${g.count})` : "Закрыть";
+        closeBtn.onclick = async () => {
+          vib();
+          const res = await Promise.allSettled(g.ids.map((id) => window.MihomoAPI.closeConnection(id)));
+          const closedSet = new Set();
+          res.forEach((r, i) => { if (r.status === "fulfilled" && r.value?.ok !== false) closedSet.add(g.ids[i]); });
+          latestConns = latestConns.filter((x) => !closedSet.has(x.id));
+          showToast(`Закрыто: ${closedSet.size}`, closedSet.size === g.ids.length ? "ok" : "warn");
+          render();
+        };
+        actions.appendChild(ruleBtn);
+        actions.appendChild(closeBtn);
+        row.appendChild(head);
+        row.appendChild(meta);
+        row.appendChild(actions);
+        listEl.appendChild(row);
+      }
+      return;
+    }
     const slice = items.slice(0, 60);
     for (const c of slice) {
       const m = c?.metadata || {};
@@ -238,11 +383,7 @@
 
       const meta = document.createElement("div");
       meta.className = "dash-conn-meta mono";
-      const net = String(m.network || "").toUpperCase();
-      const protoPill = document.createElement("span");
-      protoPill.className = `dash-proto ${net === "UDP" ? "dash-proto-udp" : "dash-proto-tcp"}`;
-      protoPill.textContent = net || "TCP";
-      meta.appendChild(protoPill);
+      meta.appendChild(makeProtoPill(m.network, m.destinationPort));
       const procName = m.process || (m.processPath ? m.processPath.split("/").pop() : "");
       if (procName) {
         const procPill = document.createElement("span");
@@ -447,11 +588,31 @@
 
       const actions = document.createElement("div");
       actions.className = "dash-conn-actions";
+      const unblockBtn = document.createElement("button");
+      unblockBtn.type = "button";
+      unblockBtn.className = "btn btn-xs btn-accent";
+      unblockBtn.textContent = "Разрешить";
+      unblockBtn.onclick = async () => {
+        vib();
+        unblockBtn.disabled = true;
+        try {
+          const safeHost = String(b.host || "").replace(/[^a-zA-Z0-9._-]/g, "");
+          if (!safeHost) return;
+          const r = await ksuExec(`${ACT} domain-rules-add-batch '${safeHost}' 'DIRECT'`, 20000);
+          if (r.errno === 0) showToast(`Разрешено (DIRECT): ${safeHost}`, "ok");
+          else showToast(`Ошибка: ${(r.stderr || r.stdout || "").slice(0, 80)}`, "err");
+        } catch (_) {
+          showToast("Не удалось добавить правило", "err");
+        } finally {
+          unblockBtn.disabled = false;
+        }
+      };
       const allowBtn = document.createElement("button");
       allowBtn.type = "button";
       allowBtn.className = "btn btn-xs btn-ghost";
       allowBtn.textContent = "+ В правило";
       allowBtn.onclick = () => { vib(); sendToRule(b.host); };
+      actions.appendChild(unblockBtn);
       actions.appendChild(allowBtn);
 
       row.appendChild(head);
@@ -497,10 +658,15 @@
     closeAllBtn.textContent = "Закрыть все";
     closeAllBtn.onclick = async () => {
       vib();
-      await Promise.all(items.map((c) => window.MihomoAPI.closeConnection(c.id).catch(() => {})));
-      const closedIds = new Set(items.map((c) => c.id));
+      const results = await Promise.allSettled(items.map((c) => window.MihomoAPI.closeConnection(c.id)));
+      const closedIds = new Set();
+      let failed = 0;
+      results.forEach((r, i) => {
+        if (r.status === "fulfilled" && r.value?.ok !== false) closedIds.add(items[i].id);
+        else failed++;
+      });
       latestConns = latestConns.filter((c) => !closedIds.has(c.id));
-      showToast(`Закрыто соединений: ${items.length}`, "ok");
+      showToast(failed ? `Закрыто: ${closedIds.size}, ошибок: ${failed}` : `Закрыто соединений: ${closedIds.size}`, failed ? "warn" : "ok");
       render();
     };
     sumBar.appendChild(sumTxt);
@@ -512,6 +678,8 @@
 
   function setEnabled(next) {
     enabled = Boolean(next);
+    if (!enabled) frozen = false;
+    if (freezeBtn) { freezeBtn.textContent = frozen ? "Продолжить" : "Пауза"; freezeBtn.classList.toggle("btn-accent", frozen); freezeBtn.classList.toggle("btn-ghost", !frozen); }
     toggleBtn.setAttribute("aria-checked", enabled ? "true" : "false");
     toggleBtn.classList.toggle("on", enabled);
     if (enabled) startStream();
@@ -526,6 +694,27 @@
   }
 
   toggleBtn.addEventListener("click", () => { vib(); setEnabled(!enabled); });
+  if (freezeBtn) {
+    freezeBtn.addEventListener("click", () => {
+      if (!enabled) return;
+      vib();
+      frozen = !frozen;
+      freezeBtn.textContent = frozen ? "Продолжить" : "Пауза";
+      freezeBtn.classList.toggle("btn-accent", frozen);
+      freezeBtn.classList.toggle("btn-ghost", !frozen);
+      setStatus(frozen ? `Пауза · ${latestConns.length}` : `Live · ${latestConns.length}`, frozen ? "badge-warn" : "badge-ok");
+    });
+  }
+  if (groupBtn) {
+    groupBtn.addEventListener("click", () => {
+      vib();
+      groupByHost = !groupByHost;
+      try { localStorage.setItem("nb_an_group", groupByHost ? "1" : "0"); } catch (_) {}
+      groupBtn.classList.toggle("btn-accent", groupByHost);
+      groupBtn.classList.toggle("btn-ghost", !groupByHost);
+      render();
+    });
+  }
   if (viewSeg) {
     viewSeg.querySelectorAll("button").forEach((b) => {
       b.addEventListener("click", () => {
@@ -546,6 +735,7 @@
     });
   }
 
+  window.DashProto = { detectProtoBadge, makeProtoPill, PROTO_SVGS };
   window.DashAnalyzer = {
     setFilterIp(ip) {
       filterIp = ip || "";

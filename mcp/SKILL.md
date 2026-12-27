@@ -1,9 +1,9 @@
 ---
 name: netbypass-mcp
-description: Operate, diagnose, and tune NetBypass KSU (Mihomo TUN + Zapret2 nfqws2) safely via the netbypass-mcp server (v0.3.0). Use for any networking, routing, AdBlock, DPI/TSPU, bridge, hotspot client, proxy group, DNS, backup, or log request on a rooted Android device running NetBypass KSU.
+description: Operate, diagnose, and tune NetBypass KSU (Mihomo TUN + Zapret2 nfqws2) safely via the netbypass-mcp server (v0.5.0). Use for any networking, routing, AdBlock, DPI/TSPU, bridge, hotspot client, proxy group, DNS, backup, or log request on a rooted Android device running NetBypass KSU.
 ---
 
-# NetBypass KSU — AI Agent Operating Guide (`netbypass-mcp v0.3.0`)
+# NetBypass KSU — AI Agent Operating Guide (`netbypass-mcp v0.5.0`)
 
 ## Non-Negotiable Safety Rules
 1. **Check raw ISP state first** (`nb_net_probe`) before diagnosing blocking or tuning DPI.
@@ -36,8 +36,16 @@ description: Operate, diagnose, and tune NetBypass KSU (Mihomo TUN + Zapret2 nfq
 | "Export / restore safe config" | `nb_backup_export_safe` / `nb_backup_restore_safe(dryRun=true)` |
 | "Check logs for component C" | `nb_logs_tail(logName="mihomo" | "zapret2" | "watchdog" | "service" | "update" | "test" | "dryrun")` |
 | "Undo last change" | `nb_snapshots_list` → `nb_rollback(snapshotId="...", dryRun=true)` → confirm → `dryRun=false` |
+| "Full health report / what's wrong?" | `nb_evidence_bundle(detail="full", includeProbe=true)` (returns 0–100 Health Score + exact deductions) |
+| "Did kernel rules drift from config?" | `nb_drift_check` |
+| "Check IPv4 vs IPv6 bypass/leak" | `nb_dualstack_divergence` |
+| "Are any rules conflicting/shadowed?" | `nb_rule_shadow_linter` |
+| "Big downloads/games freeze (MTU?)" | `nb_mtu_path_probe` |
+| "Did a DPI preset get worse?" | `nb_strategy_regression` |
+| "Measure real download speed (Mbps)" | `nb_speed_test(bytes=5000000)` (on-demand only, never switches groups) |
 
 ## Important Runtime Notes
+- **Zero-Trust read-only mode:** launch `netbypass-mcp --read-only` to expose only the `43` read-only tools (`annotations.readOnlyHint: true`) and hard-block all mutations.
 - **Android compatibility:** `netbypass-mcp` works on both `v2.58` and `v2.59` (`feat/native-dashboard`). Always check `nb_capabilities` if a subcommand appears missing.
 - **UI themes (`accentTheme`, `theme`):** persisted in `ui_prefs.json` via `nb_ui_prefs_set`; WebUI applies them once `webroot/app.js` syncs those keys from `ui_prefs.json`.
 - **Work Profile packages:** use `userId:package` format (e.g. `10:com.example.app`) when returned by `nb_apps_list`.

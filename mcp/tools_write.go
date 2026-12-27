@@ -16,64 +16,111 @@ func guardMutation(tool string, args map[string]any, dryRun bool, fn func() (any
 		return res, isErr
 	}
 	autoRollback := boolArg(args, "autoRollback", true)
-	// Skip auto-rollback for explicit stop/rollback/control calls so we don't fight intentional stops.
 	if tool == "nb_service_control" || tool == "nb_rollback" || tool == "nb_ui_prefs_set" {
 		autoRollback = false
 	}
+
+	preHash := computeConfigHash()
 	snapID, snapErr := createSnapshot("before " + tool)
+	now := time.Now().UTC().Unix()
+	tx := txRecord{
+		TxID:         snapID,
+		Tool:         tool,
+		State:        "pending",
+		SnapID:       snapID,
+		PreHash:      preHash,
+		Attempts:     0,
+		CreatedAt:    now,
+		DeadlineUnix: now + 30,
+	}
+	if snapID != "" {
+		writeTxJournal(tx)
+	}
+
 	res, isErr := fn()
-	healthyAfter := mhHealthy()
+	tx.State = "verifying"
+	if snapID != "" {
+		writeTxJournal(tx)
+	}
+
+	healthyAfter, healthReason := verifyHealthL1L2()
 	rolledBack := false
+	recoveryFailed := false
 
 	if autoRollback && snapID != "" && !healthyAfter {
-		// Dead-Man's Switch: give Mihomo up to 8s to settle after hot-reload before rolling back.
+		// Dead-Man's Switch: give Mihomo/nfqws2 up to 8s to settle after hot-reload before rolling back.
 		deadline := time.Now().Add(8 * time.Second)
 		for time.Now().Before(deadline) {
 			time.Sleep(1500 * time.Millisecond)
-			if mhHealthy() {
-				healthyAfter = true
+			if ok, r := verifyHealthL1L2(); ok {
+				healthyAfter, healthReason = true, r
 				break
+			} else {
+				healthReason = r
 			}
 		}
 		if !healthyAfter {
+			tx.State = "rolling_back"
+			tx.Attempts++
+			tx.LastError = healthReason
+			writeTxJournal(tx)
 			if rbErr := restoreSnapshot(snapID); rbErr == nil {
 				rolledBack = true
-				healthyAfter = mhHealthy()
-				recordDeadmanEvent(tool, snapID, true, "mihomo_unhealthy_after_mutation")
+				tx.State = "rolled_back"
+				healthyAfter, _ = verifyHealthL1L2()
+				recordDeadmanEvent(tool, snapID, true, healthReason)
 			} else {
-				recordDeadmanEvent(tool, snapID, false, "rollback_failed: "+rbErr.Error())
+				recoveryFailed = true
+				tx.State = "recovery_failed"
+				tx.LastError = rbErr.Error()
+				recordDeadmanEvent(tool, snapID, false, "recovery_failed: "+rbErr.Error())
 			}
+			writeTxJournal(tx)
 		}
 	} else {
-		recordDeadmanEvent(tool, snapID, false, "healthy")
+		tx.State = "committed"
+		if !healthyAfter {
+			tx.LastError = healthReason
+		}
+		if snapID != "" {
+			writeTxJournal(tx)
+		}
+		recordDeadmanEvent(tool, snapID, false, healthReason)
 	}
 
 	note := "applied"
 	if snapID != "" {
-		note += " snap=" + snapID
+		note += " tx=" + snapID + " state=" + tx.State
 	} else if snapErr != nil {
 		note += " snapErr=" + snapErr.Error()
 	}
 	if rolledBack {
 		note += " auto_rolled_back=true"
+	} else if recoveryFailed {
+		note += " recovery_failed=true"
 	} else if !healthyAfter {
-		note += " mihomo_unhealthy"
+		note += " unhealthy=" + healthReason
 	}
-	appendAudit(tool, args, false, !isErr && healthyAfter && !rolledBack, note)
+	appendAudit(tool, args, false, !isErr && healthyAfter && !rolledBack && !recoveryFailed, note)
 
 	if m, ok := res.(map[string]any); ok {
 		if snapID != "" {
 			m["snapshotId"] = snapID
+			m["txState"] = tx.State
 		}
 		m["mihomoHealthyAfter"] = healthyAfter
 		if rolledBack {
 			m["autoRolledBack"] = true
 			m["ok"] = false
-			m["error"] = "Dead-Man's Switch triggered: Mihomo became unhealthy after mutation and snapshot was auto-restored."
+			m["error"] = "Dead-Man's Switch triggered (" + healthReason + "): snapshot verified and auto-restored."
+		} else if recoveryFailed {
+			m["recoveryFailed"] = true
+			m["ok"] = false
+			m["error"] = "Transaction Guard recovery failed: " + tx.LastError
 		}
-		return m, isErr || rolledBack
+		return m, isErr || rolledBack || recoveryFailed
 	}
-	return res, isErr || rolledBack
+	return res, isErr || rolledBack || recoveryFailed
 }
 
 // nb_domain_rule_set: add or delete domain/IP/CIDR rules (e.g. whoer.net -> DIRECT).

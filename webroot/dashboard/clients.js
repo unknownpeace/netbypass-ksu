@@ -6,6 +6,25 @@
 
   let loading = false;
   const expandedIps = new Set(["198.18.0.1"]);
+  const ALIAS_KEY = "nb_client_aliases";
+
+  function loadAliases() {
+    try { return JSON.parse(localStorage.getItem(ALIAS_KEY) || "{}") || {}; }
+    catch (_) { return {}; }
+  }
+  function saveAliases(map) {
+    try { localStorage.setItem(ALIAS_KEY, JSON.stringify(map)); } catch (_) {}
+  }
+  function aliasKeyFor(cl) {
+    const mac = String(cl?.mac || "").toUpperCase();
+    if (mac && mac !== "TUN" && mac !== "-" && mac.includes(":")) return mac;
+    return cl?.ip || "";
+  }
+  function getAlias(cl, map) {
+    const mac = String(cl?.mac || "").toUpperCase();
+    if (mac && mac !== "TUN" && mac !== "-" && map[mac]) return map[mac];
+    return map[cl?.ip] || "";
+  }
 
   function ifaceLabel(name) {
     if (!name) return "Локально";
@@ -21,13 +40,102 @@
     return `${v} B`;
   }
 
+  function openAliasModal(cl, currentAlias, onSave) {
+    const old = document.getElementById("dashClientAliasModal");
+    if (old) old.remove();
+
+    const backdrop = document.createElement("div");
+    backdrop.id = "dashClientAliasModal";
+    backdrop.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(4,4,10,0.88);display:flex;align-items:flex-start;justify-content:center;padding:88px 18px 18px;overflow:hidden;";
+
+    const box = document.createElement("div");
+    box.className = "card";
+    box.style.cssText = "width:100%;max-width:340px;margin:0;border-color:var(--border-hi);background:#12111d;";
+
+    const head = document.createElement("div");
+    head.style.cssText = "font-size:15px;font-weight:700;margin-bottom:4px;";
+    head.textContent = "Название устройства";
+
+    const sub = document.createElement("div");
+    sub.className = "hint mono";
+    sub.style.cssText = "margin:0 0 12px 0;font-size:11.5px;";
+    sub.textContent = `${cl.ip} · ${cl.mac}`;
+
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.className = "input";
+    inp.maxLength = 32;
+    inp.placeholder = "Например: Ноут, PS5, ТВ...";
+    inp.value = currentAlias || "";
+    inp.autocomplete = "off";
+    inp.spellcheck = false;
+
+    const btnRow = document.createElement("div");
+    btnRow.style.cssText = "display:flex;gap:8px;justify-content:flex-end;margin-top:12px;";
+
+    const close = () => {
+      document.removeEventListener("keydown", onKey);
+      backdrop.remove();
+    };
+    const submit = () => {
+      const val = inp.value.trim().slice(0, 32);
+      close();
+      onSave(val);
+    };
+    const onKey = (ev) => {
+      if (ev.key === "Escape") close();
+      else if (ev.key === "Enter") submit();
+    };
+
+    const cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "btn btn-sm btn-ghost";
+    cancelBtn.textContent = "Отмена";
+    cancelBtn.onclick = close;
+
+    if (currentAlias) {
+      const clrBtn = document.createElement("button");
+      clrBtn.type = "button";
+      clrBtn.className = "btn btn-sm btn-danger";
+      clrBtn.style.marginRight = "auto";
+      clrBtn.textContent = "Сброс";
+      clrBtn.onclick = () => { close(); onSave(""); };
+      btnRow.appendChild(clrBtn);
+    }
+
+    const saveBtn = document.createElement("button");
+    saveBtn.type = "button";
+    saveBtn.className = "btn btn-sm btn-primary";
+    saveBtn.textContent = "Сохранить";
+    saveBtn.onclick = submit;
+
+    btnRow.appendChild(cancelBtn);
+    btnRow.appendChild(saveBtn);
+    box.appendChild(head);
+    box.appendChild(sub);
+    box.appendChild(inp);
+    box.appendChild(btnRow);
+    backdrop.appendChild(box);
+    backdrop.onclick = (ev) => { if (ev.target === backdrop) close(); };
+    document.addEventListener("keydown", onKey);
+    document.body.appendChild(backdrop);
+    setTimeout(() => { inp.focus(); inp.select(); }, 20);
+  }
+
   async function closeClientSessions(ip) {
     const res = await window.MihomoAPI.getConnections().catch(() => ({ ok: false }));
     if (!res.ok) { showToast("Mihomo API недоступен", "err"); return; }
     const targets = (res.data?.connections || []).filter((c) => c?.metadata?.sourceIP === ip);
     if (!targets.length) { showToast("Активных сессий нет", "ok"); return; }
-    await Promise.all(targets.map((c) => window.MihomoAPI.closeConnection(c.id).catch(() => {})));
-    showToast(`Сброшено сессий: ${targets.length}`, "ok");
+    const results = await Promise.allSettled(targets.map((c) => window.MihomoAPI.closeConnection(c.id)));
+    let closed = 0, failed = 0;
+    for (const r of results) {
+      if (r.status === "fulfilled" && r.value?.ok !== false) closed++;
+      else failed++;
+    }
+    if (failed > 0 && closed === 0) showToast(`Не удалось закрыть сессии (${failed})`, "err");
+    else if (failed > 0) showToast(`Сброшено: ${closed}, ошибок: ${failed}`, "warn");
+    else showToast(`Сброшено сессий: ${closed}`, "ok");
     load();
   }
 
@@ -88,16 +196,40 @@
         if (window.DashDevice) left.appendChild(window.DashDevice.makeDeviceBadge(devInfo));
         const textWrap = document.createElement("div");
         textWrap.style.minWidth = "0";
+        const aliases = loadAliases();
+        const customAlias = getAlias(cl, aliases);
         const title = document.createElement("div");
         title.className = "tether-client-ip mono";
-        title.textContent = `${isOpen ? "▾" : "▸"} ${cl.ip === "198.18.0.1" ? devInfo.label : cl.ip}`;
+        title.textContent = `${isOpen ? "▾" : "▸"} ${customAlias || (cl.ip === "198.18.0.1" ? devInfo.label : cl.ip)}`;
         const sub = document.createElement("div");
         sub.className = "tether-client-mac mono";
-        sub.textContent = `${cl.ip === "198.18.0.1" ? "198.18.0.1" : devInfo.label} · ${ifaceLabel(cl.iface)} · ${cl.mac}`;
+        sub.textContent = `${customAlias ? cl.ip : (cl.ip === "198.18.0.1" ? "198.18.0.1" : devInfo.label)} · ${ifaceLabel(cl.iface)} · ${cl.mac}`;
         textWrap.appendChild(title);
         textWrap.appendChild(sub);
         left.appendChild(textWrap);
 
+        const rightWrap = document.createElement("div");
+        rightWrap.className = "row-gap";
+        rightWrap.style.flexShrink = "0";
+        const aliasBtn = document.createElement("button");
+        aliasBtn.type = "button";
+        aliasBtn.className = "btn btn-xs btn-ghost";
+        aliasBtn.textContent = "✎";
+        aliasBtn.title = "Переименовать устройство (по MAC, с запасом по IP)";
+        aliasBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          vib();
+          const key = aliasKeyFor(cl);
+          if (!key) return;
+          openAliasModal(cl, customAlias, (trimmed) => {
+            const map = loadAliases();
+            if (trimmed) map[key] = trimmed;
+            else delete map[key];
+            saveAliases(map);
+            showToast(trimmed ? `Сохранено: ${trimmed}` : "Название сброшено", "ok");
+            load();
+          });
+        };
         const badge = document.createElement("span");
         if (clConns.length > 0) {
           badge.className = "badge badge-ok";
@@ -109,9 +241,11 @@
           badge.className = "badge badge-muted";
           badge.textContent = (cl.st || "idle").toLowerCase();
         }
+        rightWrap.appendChild(aliasBtn);
+        rightWrap.appendChild(badge);
 
         top.appendChild(left);
-        top.appendChild(badge);
+        top.appendChild(rightWrap);
         card.appendChild(top);
 
         // Compact service icon strip (always visible if active)
@@ -133,6 +267,33 @@
             svcRow.appendChild(window.DashIcons.makeChip(item.svc, item.count));
           }
           card.appendChild(svcRow);
+
+          // Compact L7 protocol summary strip (reuses DashProto from analyzer.js)
+          if (window.DashProto?.detectProtoBadge) {
+            const pMap = new Map();
+            for (const c of clConns) {
+              const info = window.DashProto.detectProtoBadge(c?.metadata?.network, c?.metadata?.destinationPort);
+              const cur = pMap.get(info.label) || { info, count: 0 };
+              cur.count++;
+              pMap.set(info.label, cur);
+            }
+            const pTop = [...pMap.values()].sort((a, b) => b.count - a.count).slice(0, 4);
+            if (pTop.length) {
+              const pRow = document.createElement("div");
+              pRow.className = "dash-svc-row";
+              for (const item of pTop) {
+                const pill = document.createElement("span");
+                pill.className = `dash-proto ${item.info.cls}`;
+                pill.style.display = "inline-flex";
+                pill.style.alignItems = "center";
+                pill.style.gap = "3px";
+                if (item.info.svg) pill.innerHTML = item.info.svg;
+                pill.appendChild(document.createTextNode(`${item.info.label} ×${item.count}`));
+                pRow.appendChild(pill);
+              }
+              card.appendChild(pRow);
+            }
+          }
 
           // Expanded per-service breakdown when client card is clicked
           if (isOpen) {

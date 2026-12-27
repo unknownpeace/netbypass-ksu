@@ -1611,6 +1611,31 @@ function bindEvents() {
   });
 
   $("runDiagBtn").addEventListener("click", (e) => runAct("diag", 45000, e.currentTarget));
+  if ($("runSpeedTestBtn")) {
+    $("runSpeedTestBtn").addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      const outEl = $("speedTestResult");
+      btn.disabled = true;
+      if (outEl) outEl.textContent = "Замеряю скорость (5 MB)...";
+      try {
+        const req = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"nb_speed_test","arguments":{"bytes":5000000,"timeoutSec":25}}}';
+        const res = await ksuExec(`printf '%s\\n' '${req}' | /data/adb/modules/netbypass_ksu/bin/netbypass-mcp`, 35000);
+        const line = String(res.stdout || "").split(/\r?\n/).find((l) => l.trim().startsWith("{"));
+        if (!line) throw new Error("netbypass-mcp не вернул ответ");
+        const rpc = JSON.parse(line);
+        const data = JSON.parse(rpc?.result?.content?.[0]?.text || "{}");
+        if (!data.ok) throw new Error(data.error || `HTTP ${data.httpStatus || "ERR"}`);
+        const msg = `${data.mbps} Мбит/с (${data.mBytesPerSec} МБ/с) · TTFB ${data.ttfbMs} мс · ${data.source}${data.activeRoute ? " · " + data.activeRoute : ""}`;
+        if (outEl) outEl.textContent = msg;
+        showToast(`${data.mbps} Мбит/с`, "ok");
+      } catch (err) {
+        if (outEl) outEl.textContent = `Ошибка замера: ${err?.message || err}`;
+        showToast("Ошибка замера скорости", "err");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
   async function applyBackupData(rawText) {
     let data;
     try {
