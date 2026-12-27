@@ -41,6 +41,7 @@
     wiki: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l4 12 3-9 3 9 4-12M19 6l2 0M1 6l4 0"/></svg>`,
     map: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2"/></svg>`,
     microsoft: `<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="8.5" height="8.5" rx="1"/><rect x="12.5" y="3" width="8.5" height="8.5" rx="1"/><rect x="3" y="12.5" width="8.5" height="8.5" rx="1"/><rect x="12.5" y="12.5" width="8.5" height="8.5" rx="1"/></svg>`,
+    clock: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>`,
     globe: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/></svg>`
   };
 
@@ -89,7 +90,8 @@
     { key: "avito", label: "Avito", svg: SVGS.cart, color: "#34d399", re: /avito\.ru|avito\.st/i },
     { key: "gov", label: "Госуслуги", svg: SVGS.gov, color: "#60a5fa", re: /gosuslugi\.ru|esia\.gosuslugi|nalog\.gov\.ru|mos\.ru/i },
     { key: "carrier", label: "Связь РФ", svg: SVGS.carrier, color: "#38bdf8", re: /yota\.ru|rt\.ru|rostelecom|rostel|mts\.ru|beeline\.ru|megafon\.ru|tele2\.ru|t2\.ru/i },
-    { key: "google", label: "Google", svg: SVGS.google, color: "#60a5fa", re: /google|googleapis|gstatic|gmail|android/i },
+    { key: "ntp", label: "NTP", svg: SVGS.clock, color: "#fbbf24", re: /pool\.ntp\.org|(^|[\s.])ntp\.org(\s|$)|time\.google\.com|time\.apple\.com|time\.windows\.com|time\.cloudflare\.com/i },
+    { key: "google", label: "Google", svg: SVGS.google, color: "#60a5fa", re: /google|googleapis|gstatic|gmail|android\.com|android\.clients\.google/i },
     { key: "ru", label: "РФ трафик", svg: SVGS.ru, color: "#60a5fa", re: /\.(ru|рф|su)(\s|$)|2gis\.(ru|com)|ivi\.ru|wink\.ru|kion\.ru/i }
   ];
 

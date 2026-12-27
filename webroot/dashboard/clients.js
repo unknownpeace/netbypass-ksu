@@ -272,7 +272,7 @@
           if (window.DashProto?.detectProtoBadge) {
             const pMap = new Map();
             for (const c of clConns) {
-              const info = window.DashProto.detectProtoBadge(c?.metadata?.network, c?.metadata?.destinationPort);
+              const info = window.DashProto.detectProtoBadge(c?.metadata?.network, c?.metadata?.destinationPort, c?.metadata);
               const cur = pMap.get(info.label) || { info, count: 0 };
               cur.count++;
               pMap.set(info.label, cur);

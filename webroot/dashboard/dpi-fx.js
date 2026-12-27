@@ -93,10 +93,11 @@
     head.appendChild(ttl);
     head.appendChild(closeBtn);
 
+    const showSearch = opts.length > 8;
     const inp = document.createElement("input");
     inp.type = "search";
     inp.className = "input";
-    inp.placeholder = `Поиск стратегии (${opts.length})...`;
+    inp.placeholder = `Поиск (${opts.length})...`;
     inp.autocomplete = "off";
     inp.spellcheck = false;
     inp.style.marginBottom = "10px";
@@ -155,7 +156,7 @@
     renderItems("");
 
     box.appendChild(head);
-    box.appendChild(inp);
+    if (showSearch) box.appendChild(inp);
     box.appendChild(list);
     backdrop.appendChild(box);
     document.body.appendChild(backdrop);
@@ -185,4 +186,9 @@
 
   attachPresetPicker("wifiPreset", "Стратегия для Wi-Fi");
   attachPresetPicker("mobPreset", "Стратегия для LTE / 5G");
+  attachPresetPicker("dashAnProto", "Протокол");
+  attachPresetPicker("subUa", "User-Agent подписки");
+  attachPresetPicker("proxyDohPreset", "DNS для зарубежного трафика");
+  attachPresetPicker("directDohPreset", "DNS для DIRECT");
+  attachPresetPicker("cgTypeSel", "Тип группы");
 })();

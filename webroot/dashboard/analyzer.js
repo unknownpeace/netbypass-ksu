@@ -47,6 +47,7 @@
     let gl = 0;
     const bk = blockedItems.length;
     for (const c of latestConns) {
+      if (String(c?.metadata?.type || "").toLowerCase() === "inner") continue;
       const s = window.DashIcons ? window.DashIcons.classify(c) : { key: "other" };
       if (RU_KEYS.has(s.key)) ru++;
       else gl++;
@@ -68,29 +69,30 @@
     voice: `<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>`,
     wg: `<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6l8-4z"/></svg>`,
     ssh: `<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
-    ntp: `<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>`
+    ntp: `<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>`,
+    tunnel: `<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`
   };
 
-  function detectProtoBadge(net, port) {
+  // Strict, no-guessing protocol detection using only reliable Mihomo metadata and dedicated RFC ports.
+  function detectProtoBadge(net, port, meta) {
     const n = String(net || "").toUpperCase() || "TCP";
     const p = Number(port) || 0;
-    if (n === "UDP" && p === 443) return { label: "QUIC", svg: PROTO_SVGS.quic, cls: "dash-proto-udp" };
-    if (n === "TCP" && p === 443) return { label: "HTTPS", svg: PROTO_SVGS.https, cls: "dash-proto-tcp" };
-    if (n === "TCP" && p === 80) return { label: "HTTP", svg: PROTO_SVGS.http, cls: "dash-proto-tcp" };
+    const type = String(meta?.type || "").toLowerCase();
+    // 1. Explicit QUIC reported directly by Mihomo core
+    if (n === "QUIC") return { label: "QUIC", svg: PROTO_SVGS.quic, cls: "dash-proto-udp" };
+    // 2. Mihomo internal upstream/proxy tunnel (explicit metadata.type === "Inner")
+    if (type === "inner") return { label: "Tunnel", svg: PROTO_SVGS.tunnel, cls: n === "UDP" ? "dash-proto-udp" : "dash-proto-tcp" };
+    // 3. Dedicated standard ports with near-100% accuracy (no guessing on 80/443/ephemeral ports)
     if (p === 53) return { label: "DNS", svg: PROTO_SVGS.dns, cls: n === "UDP" ? "dash-proto-udp" : "dash-proto-tcp" };
     if (n === "TCP" && p === 853) return { label: "DoT", svg: PROTO_SVGS.dns, cls: "dash-proto-tcp" };
-    if (n === "UDP" && p === 853) return { label: "DoQ", svg: PROTO_SVGS.quic, cls: "dash-proto-udp" };
-    if (n === "UDP" && (p === 3478 || (p >= 19294 && p <= 19344) || (p >= 50000 && p <= 50100))) {
-      return { label: "Voice", svg: PROTO_SVGS.voice, cls: "dash-proto-udp" };
-    }
-    if (n === "UDP" && p === 51820) return { label: "WG", svg: PROTO_SVGS.wg, cls: "dash-proto-udp" };
-    if (n === "TCP" && p === 22) return { label: "SSH", svg: PROTO_SVGS.ssh, cls: "dash-proto-tcp" };
     if (n === "UDP" && p === 123) return { label: "NTP", svg: PROTO_SVGS.ntp, cls: "dash-proto-udp" };
+    if (n === "TCP" && p === 22) return { label: "SSH", svg: PROTO_SVGS.ssh, cls: "dash-proto-tcp" };
+    // 4. Honest raw L4 transport fallback
     return { label: n, svg: "", cls: n === "UDP" ? "dash-proto-udp" : "dash-proto-tcp" };
   }
 
-  function makeProtoPill(net, port) {
-    const info = detectProtoBadge(net, port);
+  function makeProtoPill(net, port, meta) {
+    const info = detectProtoBadge(net, port, meta);
     const el = document.createElement("span");
     el.className = `dash-proto ${info.cls}`;
     el.style.display = "inline-flex";
@@ -234,9 +236,15 @@
     return latestConns.filter((c) => {
       const m = c?.metadata || {};
       if (filterIp && m.sourceIP !== filterIp) return false;
-      if (filterProto && String(m.network || "").toLowerCase() !== filterProto) return false;
+      if (filterProto) {
+        const netLow = String(m.network || "").toLowerCase();
+        const l7Low = detectProtoBadge(m.network, m.destinationPort, m).label.toLowerCase();
+        if (netLow !== filterProto && l7Low !== filterProto) return false;
+      }
       if (q) {
-        const hay = `${m.host || ""} ${m.destinationIP || ""} ${m.sourceIP || ""} ${m.process || ""} ${c.rule || ""} ${c.rulePayload || ""} ${(c.chains || []).join(" ")}`.toLowerCase();
+        const isInner = String(m.type || "").toLowerCase() === "inner";
+        const svcLbl = isInner ? "туннель tunnel mihomo" : (window.DashIcons ? window.DashIcons.classify(c).label : "");
+        const hay = `${m.host || ""} ${m.destinationIP || ""} ${m.sourceIP || ""} ${m.process || ""} ${c.rule || ""} ${c.rulePayload || ""} ${(c.chains || []).join(" ")} ${svcLbl}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -266,7 +274,7 @@
         const m = c?.metadata || {};
         const key = (m.host || m.destinationIP || "—").toLowerCase();
         if (!byHost.has(key)) {
-          byHost.set(key, { key, sample: c, count: 0, dl: 0, ul: 0, ids: [], procs: new Set(), protos: new Set() });
+          byHost.set(key, { key, sample: c, count: 0, dl: 0, ul: 0, ids: [], procs: new Set(), protos: new Map() });
         }
         const g = byHost.get(key);
         g.count++;
@@ -275,7 +283,10 @@
         g.ids.push(c.id);
         const pn = m.process || (m.processPath ? m.processPath.split("/").pop() : "");
         if (pn) g.procs.add(pn);
-        if (m.network) g.protos.add(String(m.network).toUpperCase());
+        if (m.network) {
+          const pInfo = detectProtoBadge(m.network, m.destinationPort, m);
+          g.protos.set(pInfo.label, { net: m.network, port: m.destinationPort, meta: m });
+        }
       }
       const grouped = [...byHost.values()].sort((a, b) => (b.dl + b.ul) - (a.dl + a.ul)).slice(0, 60);
       for (const g of grouped) {
@@ -307,11 +318,8 @@
 
         const meta = document.createElement("div");
         meta.className = "dash-conn-meta mono";
-        for (const pr of g.protos) {
-          const pp = document.createElement("span");
-          pp.className = `dash-proto ${pr === "UDP" ? "dash-proto-udp" : "dash-proto-tcp"}`;
-          pp.textContent = pr;
-          meta.appendChild(pp);
+        for (const pv of g.protos.values()) {
+          meta.appendChild(makeProtoPill(pv.net, pv.port, pv.meta));
         }
         if (g.procs.size) {
           const pp = document.createElement("span");
@@ -383,7 +391,7 @@
 
       const meta = document.createElement("div");
       meta.className = "dash-conn-meta mono";
-      meta.appendChild(makeProtoPill(m.network, m.destinationPort));
+      meta.appendChild(makeProtoPill(m.network, m.destinationPort, m));
       const procName = m.process || (m.processPath ? m.processPath.split("/").pop() : "");
       if (procName) {
         const procPill = document.createElement("span");
@@ -392,7 +400,8 @@
         meta.appendChild(procPill);
       }
       const metaTxt = document.createElement("span");
-      metaTxt.textContent = `${m.sourceIP || "—"} · ${chains || "—"}`;
+      const isInner = String(m.type || "").toLowerCase() === "inner";
+      metaTxt.textContent = `${isInner ? "Mihomo" : (m.sourceIP || "—")} · ${chains || "—"}`;
       meta.appendChild(metaTxt);
 
       const ruleTxt = c.rule ? `${c.rule}${c.rulePayload ? `: ${c.rulePayload}` : ""}` : "";
@@ -440,7 +449,8 @@
     const groups = new Map();
     for (const c of items) {
       const m = c?.metadata || {};
-      const src = m.sourceIP === "198.18.0.1" ? "Смартфон" : (m.sourceIP || "—");
+      const isInner = String(m.type || "").toLowerCase() === "inner";
+      const src = isInner ? "Mihomo" : (m.sourceIP === "198.18.0.1" ? "Смартфон" : (m.sourceIP || "—"));
       const chains = c.chains || [];
       const grp = chains.length > 1 ? chains[chains.length - 1] : (chains[0] || "—");
       const node = chains[0] || "—";
@@ -450,7 +460,9 @@
       g.count++;
       g.bytes += (c.download || 0) + (c.upload || 0);
       if (window.DashIcons) {
-        const s = window.DashIcons.classify(c);
+        const s = isInner
+          ? { key: "tunnel", label: "Туннель", svg: PROTO_SVGS.tunnel, color: "#94a3b8" }
+          : window.DashIcons.classify(c);
         const cur = g.svcs.get(s.key) || { svc: s, count: 0 };
         cur.count++;
         g.svcs.set(s.key, cur);
@@ -504,7 +516,11 @@
     const q = searchQuery.trim().toLowerCase();
     const items = blockedItems.filter((b) => {
       if (filterIp && b.src !== filterIp) return false;
-      if (filterProto && b.proto.toLowerCase() !== filterProto) return false;
+      if (filterProto) {
+        const netLow = b.proto.toLowerCase();
+        const l7Low = detectProtoBadge(b.proto, b.port).label.toLowerCase();
+        if (netLow !== filterProto && l7Low !== filterProto) return false;
+      }
       if (q && !`${b.host} ${b.src} ${b.rule}`.toLowerCase().includes(q)) return false;
       return true;
     });
