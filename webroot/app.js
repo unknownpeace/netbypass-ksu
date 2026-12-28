@@ -2090,6 +2090,70 @@ if (document.readyState === "loading") {
   else window.addEventListener("DOMContentLoaded", loadAdblock, { once: true });
 })();
 
+// ---- MCP Server ON/OFF Toggle (default OFF, loopback-only) ----
+(function initMcpSettings() {
+  const toggleBtn = $("mcpToggle");
+  const subEl = $("mcpStatusSub");
+  const icoBadge = $("mcpIconBadge");
+  if (!toggleBtn) return;
+  let mcpOn = false;
+
+  function applyMcpUi(running, port, pid) {
+    mcpOn = Boolean(running);
+    toggleBtn.setAttribute("aria-checked", mcpOn ? "true" : "false");
+    toggleBtn.classList.toggle("on", mcpOn);
+    if (icoBadge) {
+      icoBadge.style.color = mcpOn ? "#34d399" : "#a78bfa";
+      icoBadge.style.background = mcpOn ? "rgba(52,211,153,.14)" : "rgba(167,139,250,.12)";
+      icoBadge.style.borderColor = mcpOn ? "rgba(52,211,153,.38)" : "rgba(167,139,250,.3)";
+    }
+    if (subEl) {
+      subEl.textContent = mcpOn
+        ? `Работает · 127.0.0.1:${port || 8791}${pid ? ` · PID ${pid}` : ""}`
+        : "Выключен · 0% нагрузки в фоне";
+    }
+  }
+
+  async function loadMcp() {
+    const res = await ksuExec(`${ACT} mcp-status`, 6000);
+    let running = false;
+    let enabled = false;
+    let port = "8791";
+    let pid = "";
+    const txt = String(res.stdout || "").trim();
+    if (/^RUNNING\b/i.test(txt)) running = true;
+    const mPort = txt.match(/Port:\s*(\d+)/i);
+    if (mPort) port = mPort[1];
+    const mPid = txt.match(/PID:\s*(\d+)/i);
+    if (mPid) pid = mPid[1];
+    const mEn = txt.match(/Enabled:\s*([01])/i);
+    if (mEn) enabled = mEn[1] === "1";
+    txt.split(/\r?\n/).forEach((l) => {
+      if (l.startsWith("MCP_RUNNING=")) running = l.slice(12).trim() === "1";
+      else if (l.startsWith("MCP_ENABLED=")) enabled = l.slice(12).trim() === "1";
+      else if (l.startsWith("MCP_PORT=")) port = l.slice(9).trim() || "8791";
+      else if (l.startsWith("MCP_PID=")) pid = l.slice(8).trim();
+    });
+    applyMcpUi(running, port, pid);
+  }
+
+  toggleBtn.addEventListener("click", async () => {
+    vib();
+    const next = mcpOn ? 0 : 1;
+    toggleBtn.disabled = true;
+    try {
+      const ok = await runAct(`mcp-enabled ${next}`, 12000, toggleBtn);
+      await loadMcp();
+      if (ok) showToast(next ? "MCP-сервер запущен" : "MCP-сервер остановлен", "ok");
+    } finally {
+      toggleBtn.disabled = false;
+    }
+  });
+
+  if (document.readyState === "loading") window.addEventListener("DOMContentLoaded", loadMcp, { once: true });
+  else setTimeout(loadMcp, 0);
+})();
+
 // Obsidian 2026 — Live 5-accent color switcher
 (function initAccentTheme() {
   const LABELS = {

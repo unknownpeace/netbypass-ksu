@@ -586,6 +586,34 @@ func toolDnsSet(args map[string]any) (any, bool) {
 	})
 }
 
+func toolAdblockSet(args map[string]any) (any, bool) {
+	list := strings.TrimSpace(strArg(args, "list"))
+	force := boolArg(args, "force", false)
+	dryRun := boolArg(args, "dryRun", true)
+	valid := map[string]bool{
+		"off": true, "hagezi-pro": true, "hagezi-proplus": true, "hagezi-ultimate": true,
+		"adblock-full": true, "adblock-lite": true, "oisd-big": true, "adguard-dns": true, "1hosts-lite": true,
+	}
+	if !valid[list] {
+		return map[string]any{"ok": false, "error": "invalid AdBlock preset ID"}, true
+	}
+	cmdArgs := []string{"adblock-set", list}
+	if force {
+		cmdArgs = append(cmdArgs, "force")
+	}
+	if dryRun {
+		return map[string]any{"ok": true, "dryRun": true, "wouldExecute": append([]string{"action.sh"}, cmdArgs...)}, false
+	}
+	timeout := 40 * time.Second
+	if list == "oisd-big" || list == "adguard-dns" || list == "1hosts-lite" {
+		timeout = 120 * time.Second
+	}
+	return guardMutation("nb_adblock_set", args, false, func() (any, bool) {
+		r := runAction(cmdArgs, timeout)
+		return map[string]any{"ok": r.OK, "output": redactText(strings.TrimSpace(r.Stdout + "\n" + r.Stderr))}, !r.OK
+	})
+}
+
 func toolAppFilterSet(args map[string]any) (any, bool) {
 	mode := strArg(args, "mode")
 	pkgs := strSliceArg(args, "packages")

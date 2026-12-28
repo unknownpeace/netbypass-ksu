@@ -43,9 +43,10 @@ description: Operate, diagnose, and tune NetBypass KSU (Mihomo TUN + Zapret2 nfq
 | "Big downloads/games freeze (MTU?)" | `nb_mtu_path_probe` |
 | "Did a DPI preset get worse?" | `nb_strategy_regression` |
 | "Measure real download speed (Mbps)" | `nb_speed_test(bytes=5000000)` (on-demand only, never switches groups) |
+| "Check or switch AdBlock filter list" | `nb_adblock_get` → `nb_adblock_set(list="...", dryRun=true)` → confirm → `dryRun=false` |
 
 ## Important Runtime Notes
-- **Zero-Trust read-only mode:** launch `netbypass-mcp --read-only` to expose only the `43` read-only tools (`annotations.readOnlyHint: true`) and hard-block all mutations.
+- **Zero-Trust read-only mode:** launch `netbypass-mcp --read-only` to expose only the `44` read-only tools (`annotations.readOnlyHint: true`) and hard-block all mutations.
 - **Android compatibility:** `netbypass-mcp` works on both `v2.58` and `v2.59` (`feat/native-dashboard`). Always check `nb_capabilities` if a subcommand appears missing.
 - **UI themes (`accentTheme`, `theme`):** persisted in `ui_prefs.json` via `nb_ui_prefs_set`; WebUI applies them once `webroot/app.js` syncs those keys from `ui_prefs.json`.
 - **Work Profile packages:** use `userId:package` format (e.g. `10:com.example.app`) when returned by `nb_apps_list`.

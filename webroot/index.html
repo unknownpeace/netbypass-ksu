@@ -1140,6 +1140,21 @@
       </section>
 
       <section class="card dfx-card">
+        <div class="switch-row">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span id="mcpIconBadge" style="color:#a78bfa;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.3);flex-shrink:0" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v4M12 17.2v4M2.8 12h4M17.2 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/><circle cx="12" cy="2.8" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="21.2" r="1" fill="currentColor" stroke="none"/><circle cx="2.8" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="21.2" cy="12" r="1" fill="currentColor" stroke="none"/></svg>
+            </span>
+            <div style="min-width:0">
+              <div class="switch-title">MCP-сервер (для AI-агента)</div>
+              <div id="mcpStatusSub" class="switch-sub mono">Выключен · 0% нагрузки в фоне</div>
+            </div>
+          </div>
+          <button id="mcpToggle" type="button" class="switch" role="switch" aria-checked="false" aria-label="Включить MCP-сервер" data-mutating="1"><span class="switch-knob"></span></button>
+        </div>
+      </section>
+
+      <section class="card dfx-card">
         <div class="card-head">
           <h2 class="card-title">Обновления модуля</h2>
           <button id="updCheckBtn" type="button" class="btn btn-xs btn-ghost" data-mutating="1">Проверить</button>

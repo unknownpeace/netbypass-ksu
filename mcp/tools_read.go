@@ -691,6 +691,28 @@ func toolDnsGet(_ map[string]any) (any, bool) {
 	return map[string]any{"ok": true, "proxyDoh": kv["PROXY_DOH"], "directDoh": kv["DIRECT_DOH"]}, false
 }
 
+func toolAdblockGet(_ map[string]any) (any, bool) {
+	res := runAction([]string{"adblock-get"}, 6*time.Second)
+	if !res.OK {
+		return map[string]any{"ok": false, "error": fmt.Sprintf("adblock-get failed (code %d)", res.ExitCode)}, true
+	}
+	kv := parseKV(res.Stdout)
+	cached := []string{}
+	if kv["CACHED"] != "" {
+		for _, p := range strings.Split(kv["CACHED"], ",") {
+			p = strings.TrimSpace(p)
+			if p != "" {
+				cached = append(cached, p)
+			}
+		}
+	}
+	return map[string]any{
+		"ok":     true,
+		"active": kv["ADBLOCK_LIST"],
+		"cached": cached,
+	}, false
+}
+
 func toolBridgeCheck(args map[string]any) (any, bool) {
 	addr := strArg(args, "addr")
 	if addr != "" && !isSafeAddr(addr) {
