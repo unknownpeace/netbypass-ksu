@@ -219,7 +219,7 @@
         </div>
         <div class="snap-row">
           <span class="snap-lbl">Защита и DNS</span>
-          <span class="snap-val mono">hagezi-pro · DoH</span>
+          <span id="snapAdblock" class="snap-val mono">hagezi-pro · DoH</span>
         </div>
       </div>
     </section>
@@ -1053,6 +1053,37 @@
 
     <!-- System 2: DNS, Updates, Backup & Theme -->
     <div id="sys-sub-settings" class="subpanel">
+      <section class="card dfx-card">
+        <div class="card-head">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span id="adblockIconBadge" class="dash-svc-ico" style="color:#f43f5e;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(244,63,94,.12);border:1px solid rgba(244,63,94,.3);flex-shrink:0" aria-hidden="true"></span>
+            <div style="min-width:0">
+              <h2 class="card-title">Блокировка рекламы</h2>
+              <div class="switch-sub">Выбор списка фильтров (.mrs или автоконвертация)</div>
+            </div>
+          </div>
+          <span id="adblockActiveBadge" class="badge badge-muted mono">HaGeZi Pro</span>
+        </div>
+        <div class="dfx-select-wrap">
+          <select id="adblockListSel" class="select dfx-select">
+            <option value="hagezi-pro">HaGeZi Pro (баланс · 2.0 MB)</option>
+            <option value="hagezi-proplus">HaGeZi Pro++ (строгий · 2.3 MB)</option>
+            <option value="hagezi-ultimate">HaGeZi Ultimate (макс. · 2.4 MB)</option>
+            <option value="adblock-full">AdBlock Full · 217heidai (2.2 MB)</option>
+            <option value="adblock-lite">AdBlock Lite · 217heidai (76 KB)</option>
+            <option value="oisd-big">OISD Big (конвертация .mrs · мин. поломок)</option>
+            <option value="adguard-dns">AdGuard DNS (конвертация .mrs)</option>
+            <option value="1hosts-lite">1Hosts Lite (конвертация .mrs)</option>
+            <option value="off">Выключен</option>
+          </select>
+          <svg class="dfx-select-caret" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+        <button id="saveAdblockBtn" type="button" class="btn btn-primary btn-block dfx-btn-icon mt-10" data-mutating="1">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+          <span>Применить список</span>
+        </button>
+      </section>
+
       <section class="card dfx-card">
         <div class="card-head">
           <div>

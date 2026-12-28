@@ -70,7 +70,7 @@
   function openPresetPicker(sel, titleText) {
     const old = document.getElementById("dfxPresetModal");
     if (old) old.remove();
-    const opts = Array.from(sel.options || []).map((o) => ({ value: o.value, label: o.textContent || o.value }));
+    const opts = Array.from(sel.options || []).map((o) => ({ value: o.value, label: o.textContent || o.value, badge: o.dataset.badge || "" }));
     if (!opts.length) return;
 
     const backdrop = document.createElement("div");
@@ -134,12 +134,26 @@
         btn.style.cssText = "justify-content:space-between;text-align:left;width:100%;padding:9px 11px;height:auto;line-height:1.25;white-space:normal;word-break:break-word;transition:none;";
         const lbl = document.createElement("span");
         lbl.textContent = o.label;
+        lbl.style.cssText = "flex:1 1 auto;min-width:0;";
         btn.appendChild(lbl);
-        if (isSel) {
-          const chk = document.createElement("span");
-          chk.textContent = "✓";
-          chk.style.cssText = "flex-shrink:0;margin-left:8px;font-weight:700;";
-          btn.appendChild(chk);
+        if (o.badge || isSel) {
+          const right = document.createElement("span");
+          right.style.cssText = "display:inline-flex;align-items:center;gap:6px;flex-shrink:0;margin-left:8px;";
+          if (o.badge) {
+            const bdg = document.createElement("span");
+            bdg.textContent = o.badge;
+            bdg.style.cssText = isSel
+              ? "font-size:10px;font-weight:700;padding:2px 6px;border-radius:999px;background:rgba(255,255,255,0.18);color:#fff;border:1px solid rgba(255,255,255,0.32);white-space:nowrap;"
+              : "font-size:10px;font-weight:700;padding:2px 6px;border-radius:999px;background:rgba(34,197,94,0.16);color:#4ade80;border:1px solid rgba(34,197,94,0.38);white-space:nowrap;";
+            right.appendChild(bdg);
+          }
+          if (isSel) {
+            const chk = document.createElement("span");
+            chk.textContent = "✓";
+            chk.style.cssText = "font-weight:700;";
+            right.appendChild(chk);
+          }
+          btn.appendChild(right);
         }
         btn.onclick = () => {
           sel.value = o.value;
@@ -190,5 +204,6 @@
   attachPresetPicker("subUa", "User-Agent подписки");
   attachPresetPicker("proxyDohPreset", "DNS для зарубежного трафика");
   attachPresetPicker("directDohPreset", "DNS для DIRECT");
+  attachPresetPicker("adblockListSel", "Список блокировки рекламы");
   attachPresetPicker("cgTypeSel", "Тип группы");
 })();

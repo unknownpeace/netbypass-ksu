@@ -125,7 +125,7 @@
   function parseBlockedLog(msg) {
     const p = String(msg?.payload || "");
     if (!p) return null;
-    if (!/REJECT|Фильтр|hagezi/i.test(p)) return null;
+    if (!/REJECT|Фильтр|hagezi|oisd|adguard|1hosts|adblock/i.test(p)) return null;
     // Example Mihomo line: "[TCP] 198.18.0.1:51234 --> doubleclick.net:443 match RuleSet(hagezi-pro) using 🛡 Фильтр[REJECT]"
     const mHost = p.match(/-->\s*([^\s:]+)(?::(\d+))?/);
     const mSrc = p.match(/\[(TCP|UDP)\]\s+([^\s:]+)/i);
@@ -532,11 +532,12 @@
     left.style.display = "inline-flex";
     left.style.alignItems = "center";
     left.style.gap = "6px";
-    if (window.DashIcons?.SVGS?.adblock) {
+    const abProf = window.DashIcons?.getAdblockProfile ? window.DashIcons.getAdblockProfile() : null;
+    if (abProf?.svg || window.DashIcons?.SVGS?.adblock) {
       const ico = document.createElement("span");
       ico.className = "dash-svc-ico";
-      ico.style.color = "#f43f5e";
-      ico.innerHTML = window.DashIcons.SVGS.adblock;
+      ico.style.color = abProf?.color || "#f43f5e";
+      ico.innerHTML = abProf?.svg || window.DashIcons.SVGS.adblock;
       left.appendChild(ico);
     }
     left.appendChild(document.createTextNode(`Заблокировано: ${items.length}`));
@@ -573,11 +574,12 @@
       hostEl.style.display = "flex";
       hostEl.style.alignItems = "center";
       hostEl.style.gap = "6px";
-      if (window.DashIcons?.SVGS?.adblock) {
+      const abRowProf = window.DashIcons?.getAdblockProfile ? window.DashIcons.getAdblockProfile() : null;
+      if (abRowProf?.svg || window.DashIcons?.SVGS?.adblock) {
         const ico = document.createElement("span");
         ico.className = "dash-svc-ico";
-        ico.style.color = "#f43f5e";
-        ico.innerHTML = window.DashIcons.SVGS.adblock;
+        ico.style.color = abRowProf?.color || "#f43f5e";
+        ico.innerHTML = abRowProf?.svg || window.DashIcons.SVGS.adblock;
         hostEl.appendChild(ico);
       }
       const ht = document.createElement("span");

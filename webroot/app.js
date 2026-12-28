@@ -1705,6 +1705,10 @@ function bindEvents() {
       }
       if (typeof data.proxyDoh === "string") lines.push(`PROXY_DOH=${cleanLine(data.proxyDoh)}`);
       if (typeof data.directDoh === "string") lines.push(`DIRECT_DOH=${cleanLine(data.directDoh)}`);
+      if (typeof data.adblockList === "string" && data.adblockList.trim()) lines.push(`ADBLOCK_LIST=${cleanLine(data.adblockList)}`);
+      if (data.clientAliases && typeof data.clientAliases === "object" && !Array.isArray(data.clientAliases)) {
+        try { localStorage.setItem("nb_client_aliases", JSON.stringify(data.clientAliases)); } catch (_) {}
+      }
       if (Array.isArray(data.favPresets)) {
         favPresetsCache = new Set(data.favPresets.filter((x) => typeof x === "string" && x));
       }
@@ -1741,19 +1745,24 @@ function bindEvents() {
   $("exportBackupBtn").addEventListener("click", async () => {
     setBusy(true);
     try {
-      const [res, cgRes, crRes, arRes, drRes, dnsRes] = await Promise.all([
+      const [res, cgRes, crRes, arRes, drRes, dnsRes, abRes] = await Promise.all([
         ksuExec(`${ACT} nodes-read`, 15000),
         ksuExec(`${ACT} groups-list`, 8000),
         ksuExec(`${ACT} rules-list`, 8000),
         ksuExec(`${ACT} app-rules-list`, 8000),
         ksuExec(`${ACT} domain-rules-list`, 8000),
         ksuExec(`${ACT} dns-get`, 6000),
+        ksuExec(`${ACT} adblock-get`, 6000),
       ]);
       let expProxyDoh = "";
       let expDirectDoh = "";
       String(dnsRes.stdout || "").split(/\r?\n/).forEach((l) => {
         if (l.startsWith("PROXY_DOH=")) expProxyDoh = l.slice(10).trim();
         if (l.startsWith("DIRECT_DOH=")) expDirectDoh = l.slice(11).trim();
+      });
+      let expAdblockList = "hagezi-pro";
+      String(abRes.stdout || "").split(/\r?\n/).forEach((l) => {
+        if (l.startsWith("ADBLOCK_LIST=")) expAdblockList = l.slice(13).trim() || "hagezi-pro";
       });
       const customPresets = {};
       if (state.customPresets && state.customPresets.length) {
@@ -1806,6 +1815,8 @@ function bindEvents() {
         domainRules: (drRes.stdout || "").trim(),
         proxyDoh: expProxyDoh,
         directDoh: expDirectDoh,
+        adblockList: expAdblockList,
+        clientAliases: (function () { try { return JSON.parse(localStorage.getItem("nb_client_aliases") || "{}") || {}; } catch (_) { return {}; } })(),
         favPresets: Array.from(getFavPresets()),
         presetAliases: getPresetAliases(),
         accentTheme: (function () { try { return localStorage.getItem("nb_accent_theme") || "purple"; } catch (_) { return "purple"; } })(),
@@ -2007,6 +2018,76 @@ if (document.readyState === "loading") {
   });
 
   loadDns();
+})();
+
+// ---- Selectable AdBlock List (.mrs + on-device conversion) ----
+(function initAdblockSettings() {
+  const sel = $("adblockListSel");
+  const saveBtn = $("saveAdblockBtn");
+  const icoBadge = $("adblockIconBadge");
+  const activeBadge = $("adblockActiveBadge");
+  const snapEl = $("snapAdblock");
+  if (!sel || !saveBtn) return;
+
+  function applyVisual(id) {
+    const prof = window.DashIcons?.setActiveAdblock
+      ? window.DashIcons.setActiveAdblock(id)
+      : { id, label: id, short: id, color: "#f43f5e", svg: "" };
+    if (icoBadge) {
+      icoBadge.style.color = prof.color;
+      icoBadge.style.background = `${prof.color}1f`;
+      icoBadge.style.borderColor = `${prof.color}4d`;
+      if (prof.svg) icoBadge.innerHTML = prof.svg;
+    }
+    if (activeBadge) activeBadge.textContent = prof.short || prof.label;
+    if (snapEl) snapEl.textContent = `${prof.short || id} · DoH`;
+    const rfxStep = document.querySelector('#rfxChain .rfx-step:nth-child(2) .rfx-step-sub, [data-rfx-step="2"] .rfx-step-sub');
+    if (rfxStep) rfxStep.textContent = prof.short || id;
+  }
+
+  const baseLabels = new Map();
+  Array.from(sel.options).forEach((o) => baseLabels.set(o.value, o.textContent));
+
+  function applyCacheLabels(cachedSet) {
+    Array.from(sel.options).forEach((o) => {
+      const base = baseLabels.get(o.value) || o.textContent;
+      o.textContent = base;
+      o.dataset.badge = cachedSet.has(o.value) ? "в кэше" : "";
+    });
+  }
+
+  async function loadAdblock() {
+    const res = await ksuExec(`${ACT} adblock-get`, 6000);
+    let cur = "hagezi-pro";
+    const cached = new Set();
+    String(res.stdout || "").split(/\r?\n/).forEach((l) => {
+      if (l.startsWith("ADBLOCK_LIST=")) cur = l.slice(13).trim() || "hagezi-pro";
+      else if (l.startsWith("CACHED=")) {
+        l.slice(7).split(",").map((s) => s.trim()).filter(Boolean).forEach((id) => cached.add(id));
+      }
+    });
+    applyCacheLabels(cached);
+    if (Array.from(sel.options).some((o) => o.value === cur)) sel.value = cur;
+    applyVisual(sel.value);
+  }
+
+  sel.addEventListener("change", () => applyVisual(sel.value));
+  saveBtn.addEventListener("click", async () => {
+    const next = sel.value || "hagezi-pro";
+    const isConvert = ["oisd-big", "adguard-dns", "1hosts-lite"].includes(next);
+    const timeout = isConvert ? 120000 : 40000;
+    const ok = await runAct(`adblock-set '${escSh(next)}'`, timeout, saveBtn, "restarting");
+    if (ok) {
+      await loadAdblock();
+      showToast(`AdBlock: ${window.DashIcons?.getAdblockProfile?.(next)?.label || next}`, "ok");
+    } else {
+      await loadAdblock();
+    }
+  });
+
+  // Defer until dashboard/icons.js (loaded after app.js) is ready
+  if (window.DashIcons) loadAdblock();
+  else window.addEventListener("DOMContentLoaded", loadAdblock, { once: true });
 })();
 
 // Obsidian 2026 — Live 5-accent color switcher

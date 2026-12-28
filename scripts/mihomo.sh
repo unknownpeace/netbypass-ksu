@@ -522,7 +522,117 @@ ${_use_snip}    url: https://www.gstatic.com/generate_204
             mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG"
         fi
     fi
+
+    # Apply selected AdBlock list (keeps hagezi-pro anchor intact during rule injection above)
+    _ab_id="${ADBLOCK_LIST:-hagezi-pro}"
+    case "$_ab_id" in
+        off)
+            if awk '$0 != "  - RULE-SET,hagezi-pro,🛡 Фильтр"' "$RUNTIME_CFG" > "$RUNTIME_CFG.tmp.$$"; then
+                mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG"
+            else
+                rm -f "$RUNTIME_CFG.tmp.$$"
+            fi
+            ;;
+        hagezi-proplus|hagezi-ultimate|adblock-full|adblock-lite)
+            _ab_url=""
+            case "$_ab_id" in
+                hagezi-proplus)  _ab_url="https://cdn.jsdelivr.net/gh/MiHomoer/MiHomo-Hagezi@release/HageziProPlus.mrs" ;;
+                hagezi-ultimate) _ab_url="https://raw.githubusercontent.com/MiHomoer/MiHomo-Hagezi/release/HageziUltimate.mrs" ;;
+                adblock-full)    _ab_url="https://cdn.jsdelivr.net/gh/217heidai/adblockfilters@main/rules/adblockmihomo.mrs" ;;
+                adblock-lite)    _ab_url="https://cdn.jsdelivr.net/gh/217heidai/adblockfilters@main/rules/adblockmihomolite.mrs" ;;
+            esac
+            if [ -n "$_ab_url" ]; then
+                _AB_URL="$_ab_url" _AB_PATH="./rules/adblock_${_ab_id}.mrs" awk '
+                    /^  hagezi-pro:[[:space:]]*$/ { in_ab=1; print; next }
+                    in_ab && /^  [a-zA-Z0-9_-]+:/ { in_ab=0 }
+                    in_ab && /^    url:/ { print "    url: " ENVIRON["_AB_URL"]; print "    path: " ENVIRON["_AB_PATH"]; next }
+                    in_ab && /^    path:/ { next }
+                    { print }
+                ' "$RUNTIME_CFG" > "$RUNTIME_CFG.tmp.$$" && mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG" || rm -f "$RUNTIME_CFG.tmp.$$"
+            fi
+            ;;
+        oisd-big|adguard-dns|1hosts-lite)
+            _ab_file="$CFG_DIR/rules/adblock_${_ab_id}.mrs"
+            if [ -s "$_ab_file" ]; then
+                _AB_PATH="./rules/adblock_${_ab_id}.mrs" awk '
+                    /^  hagezi-pro:[[:space:]]*$/ {
+                        in_ab=1
+                        print "  hagezi-pro:"
+                        print "    type: file"
+                        print "    behavior: domain"
+                        print "    format: mrs"
+                        print "    path: " ENVIRON["_AB_PATH"]
+                        next
+                    }
+                    in_ab && /^    / { next }
+                    in_ab { in_ab=0 }
+                    { print }
+                ' "$RUNTIME_CFG" > "$RUNTIME_CFG.tmp.$$" && mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG" || rm -f "$RUNTIME_CFG.tmp.$$"
+            fi
+            ;;
+    esac
+
     chmod 0600 "$RUNTIME_CFG" 2>/dev/null || true
+}
+
+adblock_convert_build() {
+    _ab_id="$1"
+    _ab_src_url=""
+    case "$_ab_id" in
+        oisd-big)    _ab_src_url="https://big.oisd.nl/" ;;
+        adguard-dns) _ab_src_url="https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt" ;;
+        1hosts-lite) _ab_src_url="https://raw.githubusercontent.com/badmojr/1Hosts/master/Lite/adblock.txt" ;;
+        *) echo "[ERR] Unknown convertible list: $_ab_id"; return 1 ;;
+    esac
+    _ab_dir="$CFG_DIR/rules"
+    mkdir -p "$_ab_dir" || return 1
+    _ab_raw="$RUN_DIR/adblock_raw_${_ab_id}.txt"
+    _ab_norm="$RUN_DIR/adblock_norm_${_ab_id}.txt"
+    _ab_tmp_mrs="$_ab_dir/adblock_${_ab_id}.mrs.tmp"
+    _ab_final_mrs="$_ab_dir/adblock_${_ab_id}.mrs"
+    _ab_curl="$MODDIR/bin/curl"
+    [ -x "$_ab_curl" ] || _ab_curl=$(command -v curl 2>/dev/null || true)
+    [ -n "$_ab_curl" ] || { echo "[ERR] curl not found"; return 1; }
+    echo "Downloading $_ab_id..."
+    if ! "$_ab_curl" -fSL --connect-timeout 15 --max-time 90 -o "$_ab_raw" "$_ab_src_url" || [ ! -s "$_ab_raw" ]; then
+        rm -f "$_ab_raw"
+        echo "[ERR] Download failed for $_ab_id"
+        return 1
+    fi
+    # Normalize ABP / hosts entries into clean Mihomo domain-text lines (+domain)
+    awk '
+        {
+            sub(/\r$/, "")
+            if ($0 ~ /^[[:space:]]*$/ || $0 ~ /^!/ || $0 ~ /^#/ || $0 ~ /^@@/ || $0 ~ /^\[/) next
+            if ($0 ~ /^\|\|/) {
+                s = substr($0, 3)
+                sub(/\^.*$/, "", s)
+                sub(/\/.*$/, "", s)
+                if (s ~ /^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/) print "+." tolower(s)
+            } else if ($0 ~ /^(0\.0\.0\.0|127\.0\.0\.1)[[:space:]]+/) {
+                s = $2
+                if (s ~ /^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/ && s != "localhost") print "+." tolower(s)
+            }
+        }
+    ' "$_ab_raw" | sort -u > "$_ab_norm"
+    rm -f "$_ab_raw"
+    _ab_cnt=$(wc -l < "$_ab_norm" 2>/dev/null | tr -d ' ')
+    if [ "${_ab_cnt:-0}" -lt 100 ]; then
+        rm -f "$_ab_norm"
+        echo "[ERR] Too few valid domains parsed for $_ab_id (${_ab_cnt:-0})"
+        return 1
+    fi
+    echo "Converting $_ab_cnt domains to .mrs..."
+    if ! "$MH_BIN" convert-ruleset domain text "$_ab_norm" "$_ab_tmp_mrs" >/dev/null 2>&1 || [ ! -s "$_ab_tmp_mrs" ]; then
+        rm -f "$_ab_norm" "$_ab_tmp_mrs"
+        echo "[ERR] mihomo convert-ruleset failed for $_ab_id"
+        return 1
+    fi
+    rm -f "$_ab_norm"
+    mv -f "$_ab_tmp_mrs" "$_ab_final_mrs"
+    chmod 0644 "$_ab_final_mrs" 2>/dev/null || true
+    echo "[OK] Built $_ab_final_mrs ($_ab_cnt domains)"
+    return 0
 }
 
 wait_mh_up() {

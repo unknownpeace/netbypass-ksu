@@ -11,7 +11,7 @@
 
   const PIPELINE = [
     { step: "1", label: "Private", sub: "DIRECT", cls: "ok", mode: null },
-    { step: "2", label: "AdBlock", sub: "hagezi", cls: "warn", mode: null },
+    { step: "2", label: "AdBlock", sub: (window.DashIcons?.getAdblockProfile?.().short || "hagezi"), cls: "warn", mode: null },
     { step: "3", label: "Домены", sub: "CIDR", cls: "accent", mode: "domains" },
     { step: "4", label: "Приложения", sub: "PROCESS", cls: "accent", mode: "apps" },
     { step: "5", label: "Теги .mrs", sub: "RULE-SET", cls: "accent", mode: "tags" },
@@ -23,6 +23,7 @@
     PIPELINE.forEach((p, i) => {
       const node = document.createElement("button");
       node.type = "button";
+      node.dataset.rfxStep = p.step;
       node.className = `rfx-step rfx-${p.cls}${p.mode ? " clickable" : ""}`;
       const num = document.createElement("span");
       num.className = "rfx-step-num mono";
@@ -59,24 +60,65 @@
     });
   }
 
+  // Curated quick chips verified against real geosite tags in geo_tags.cache
   const QUICK = [
+    // Global & messengers
     { key: "telegram", label: "Telegram", query: "telegram" },
+    { key: "whatsapp", label: "WhatsApp", query: "whatsapp" },
     { key: "youtube", label: "YouTube", query: "youtube" },
-    { key: "ai", label: "AI", query: "openai" },
+    { key: "ai", label: "AI", query: "category-ai" },
+    { key: "google", label: "Google", query: "google" },
+    { key: "playstore", label: "Google Play", query: "google-play" },
+    { key: "instagram", label: "Instagram", query: "instagram" },
+    { key: "facebook", label: "Facebook", query: "facebook" },
+    { key: "threads", label: "Threads", query: "threads" },
+    { key: "x", label: "X", query: "twitter" },
+    { key: "tiktok", label: "TikTok", query: "tiktok" },
+    { key: "discord", label: "Discord", query: "discord" },
+    { key: "reddit", label: "Reddit", query: "reddit" },
     { key: "spotify", label: "Spotify", query: "spotify" },
     { key: "netflix", label: "Netflix", query: "netflix" },
-    { key: "discord", label: "Discord", query: "discord" },
+    { key: "twitch", label: "Twitch", query: "twitch" },
+    { key: "pixiv", label: "Pixiv", query: "pixiv" },
+    { key: "habr", label: "Habr", query: "habr" },
+    { key: "github", label: "GitHub", query: "github" },
+    { key: "proton", label: "Proton", query: "protonmail" },
+    { key: "pornhub", label: "Pornhub", query: "pornhub" },
+    { key: "adult18", label: "18+", query: "category-porn" },
+    // Games
     { key: "roblox", label: "Roblox", query: "roblox" },
     { key: "steam", label: "Steam", query: "steam" },
-    { key: "github", label: "GitHub", query: "github" },
-    { key: "tiktok", label: "TikTok", query: "tiktok" }
+    { key: "bluearchive", label: "Blue Archive", query: "bluearchive" },
+    { key: "genshin", label: "HoYoverse", query: "hoyoverse" },
+    { key: "wuwa", label: "Kuro Games", query: "kurogames" },
+    { key: "brawlstars", label: "Supercell", query: "supercell" },
+    { key: "epicgames", label: "Epic Games", query: "epicgames" },
+    { key: "battlenet", label: "Battle.net", query: "blizzard" },
+    { key: "playstation", label: "PlayStation", query: "playstation" },
+    { key: "xbox", label: "Xbox", query: "xbox" },
+    { key: "nintendo", label: "Nintendo", query: "nintendo" },
+    // Russia quick presets
+    { key: "ru", label: "РФ", query: "category-ru" },
+    { key: "bank", label: "Банки РФ", query: "category-bank-ru" },
+    { key: "gov", label: "Госуслуги", query: "category-gov-ru" },
+    { key: "sber", label: "Сбер", query: "sberbank" },
+    { key: "yandex", label: "Яндекс", query: "yandex" },
+    { key: "vk", label: "VK", query: "vk" },
+    { key: "rutube", label: "Rutube", query: "rutube" },
+    { key: "kinopoisk", label: "Кинопоиск", query: "kinopoisk" },
+    { key: "ozon", label: "Ozon", query: "ozon" },
+    { key: "wb", label: "WB", query: "wildberries" },
+    { key: "avito", label: "Avito", query: "avito" },
+    { key: "2gis", label: "2ГИС", query: "2gis" }
   ];
 
   if (quickTagsEl) {
     quickTagsEl.innerHTML = "";
+    quickTagsEl.style.maxHeight = "128px";
+    quickTagsEl.style.overflowY = "auto";
     const icons = window.DashIcons?.SERVICES || [];
     for (const q of QUICK) {
-      const svc = icons.find((s) => s.key === q.key) || { color: "#94a3b8", svg: window.DashIcons?.SVGS?.globe || "" };
+      const svc = icons.find((s) => s.key === q.key) || { color: q.key === "adult18" ? "#f43f5e" : "#94a3b8", svg: window.DashIcons?.SVGS?.[q.key] || window.DashIcons?.SVGS?.globe || "" };
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "rfx-quick-chip";

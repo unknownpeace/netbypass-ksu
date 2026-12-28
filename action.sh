@@ -649,6 +649,51 @@ case "$1" in
             mh_hot_reload --skip-render
         fi
         ;;
+    adblock-get)
+        echo "ADBLOCK_LIST=${ADBLOCK_LIST:-hagezi-pro}"
+        _ab_cached=""
+        for _ab_k in hagezi-pro hagezi-proplus hagezi-ultimate adblock-full adblock-lite oisd-big adguard-dns 1hosts-lite; do
+            if [ -s "$CFG_DIR/rules/adblock_${_ab_k}.mrs" ]; then
+                _ab_cached="${_ab_cached:+${_ab_cached},}${_ab_k}"
+            elif [ "$_ab_k" = "hagezi-pro" ] && [ -s "$CFG_DIR/rules/fc3ba5b73f7465f74aa6940189b2f638" ]; then
+                _ab_cached="${_ab_cached:+${_ab_cached},}${_ab_k}"
+            fi
+        done
+        echo "CACHED=${_ab_cached}"
+        ;;
+    adblock-set)
+        _ab_new="${2:-hagezi-pro}"
+        case "$_ab_new" in
+            off|hagezi-pro|hagezi-proplus|hagezi-ultimate|adblock-full|adblock-lite|oisd-big|adguard-dns|1hosts-lite) ;;
+            *) echo "[ERR] Unknown AdBlock preset: $_ab_new"; exit 1 ;;
+        esac
+        acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
+        case "$_ab_new" in
+            oisd-big|adguard-dns|1hosts-lite)
+                if [ ! -s "$CFG_DIR/rules/adblock_${_ab_new}.mrs" ] || [ "${3:-}" = "force" ]; then
+                    adblock_convert_build "$_ab_new" || exit 1
+                else
+                    echo "[OK] Using cached adblock_${_ab_new}.mrs"
+                fi
+                ;;
+        esac
+        _ab_old="${ADBLOCK_LIST:-hagezi-pro}"
+        conf_set ADBLOCK_LIST "$_ab_new" 1
+        ADBLOCK_LIST="$_ab_new"
+        _chk_log="$RUN_DIR/mihomo_check.log"
+        if ! render_mh_cfg || ! "$MH_BIN" -t -d "$CFG_DIR" -f "$RUNTIME_CFG" >"$_chk_log" 2>&1; then
+            conf_set ADBLOCK_LIST "$_ab_old" 1
+            ADBLOCK_LIST="$_ab_old"
+            render_mh_cfg >/dev/null 2>&1 || true
+            echo "[ERR] Ошибка валидации Mihomo для AdBlock: $_ab_new"
+            tail -n 6 "$_chk_log" 2>/dev/null || true
+            exit 1
+        fi
+        echo "[OK] AdBlock: $_ab_new"
+        if [ "$ENGINE_MODE" = "running" ] || mh_running; then
+            mh_hot_reload --skip-render
+        fi
+        ;;
     reload-sub)
         mh_reload_sub
         ;;
@@ -798,6 +843,7 @@ case "$1" in
         echo "Z2_RSS_KB=$(proc_rss_kb "$_zp")"
         echo "MCP_ENABLED=${MCP_ENABLED:-0}"
         echo "MCP_PORT=${MCP_PORT:-8791}"
+        echo "ADBLOCK_LIST=${ADBLOCK_LIST:-hagezi-pro}"
         if mcp_running; then
             echo "MCP_RUNNING=1"
             echo "MCP_PID=$(cat "$MCP_PID" 2>/dev/null || pidof netbypass-mcp || true)"
@@ -1127,6 +1173,13 @@ case "$1" in
                     ;;
                 DIRECT_DOH)
                     conf_set DIRECT_DOH "$_v" 1; DIRECT_DOH="$_v"
+                    ;;
+                ADBLOCK_LIST)
+                    case "$_v" in
+                        off|hagezi-pro|hagezi-proplus|hagezi-ultimate|adblock-full|adblock-lite|oisd-big|adguard-dns|1hosts-lite)
+                            conf_set ADBLOCK_LIST "$_v" 1; ADBLOCK_LIST="$_v"
+                            ;;
+                    esac
                     ;;
                 CP_SAVE)
                     _cp_name=$(printf "%s" "$_v" | cut -d"|" -f1)
