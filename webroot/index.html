@@ -691,9 +691,14 @@
       <!-- 4. Strategy Lab (Benchmark) -->
       <section class="card dfx-card dfx-lab-card">
         <div class="card-head">
-          <div>
-            <h2 class="card-title">Лаборатория подбора</h2>
-            <div class="switch-sub">Проверка стратегий в изолированном BYPASS-режиме</div>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span style="color:#a78bfa;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.3);flex-shrink:0" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6.5L5.2 18.2A2 2 0 0 0 7 21h10a2 2 0 0 0 1.8-2.8L14 9.5V3"/><line x1="7.5" y1="15" x2="16.5" y2="15"/></svg>
+            </span>
+            <div style="min-width:0">
+              <h2 class="card-title">Лаборатория подбора</h2>
+              <div class="switch-sub">Проверка стратегий в изолированном BYPASS-режиме</div>
+            </div>
           </div>
         </div>
 
@@ -976,11 +981,11 @@
         </div>
 
         <div class="grid-2 mt-12">
-          <button id="afClearBtn" type="button" class="btn btn-ghost dfx-btn-icon" data-mutating="1">
+          <button id="afClearBtn" type="button" class="btn btn-ghost dfx-btn-icon">
             <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             <span>Сбросить выбор</span>
           </button>
-          <button id="applyAfBtn" type="button" class="btn btn-primary dfx-btn-icon" data-mutating="1">
+          <button id="applyAfBtn" type="button" class="btn btn-primary dfx-btn-icon">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
             <span>Применить</span>
           </button>

@@ -884,6 +884,7 @@ details[open] > summary.top3-summary::before { transform: rotate(90deg); }
 }
 .duel-chip { display: inline-flex; align-items: center; gap: 5px; }
 .duel-chip::before { content: ""; width: 8px; height: 3px; border-radius: 999px; background: currentColor; }
+.duel-chip:has(svg)::before { display: none; }
 .duel-chip.ok { color: var(--ok); }
 .duel-chip.warn { color: var(--warn); }
 .duel-chip.fail { color: var(--err); }

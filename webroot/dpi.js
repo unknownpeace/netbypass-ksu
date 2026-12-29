@@ -169,15 +169,24 @@ function updateTestProgress(logText, items, isRunning) {
   if (duel) {
     duel.textContent = "";
     if (totChecks > 0) {
-      const mkChip = (cls, text) => {
+      const mkChip = (cls, text, svg) => {
         const sp = document.createElement("span");
         sp.className = "duel-chip " + cls;
-        sp.textContent = text;
+        if (svg) {
+          const ico = document.createElement("span");
+          ico.className = "dpi-st-ico";
+          ico.style.cssText = "display:inline-flex;align-items:center;";
+          ico.innerHTML = svg;
+          sp.appendChild(ico);
+        }
+        const tx = document.createElement("span");
+        tx.textContent = text;
+        sp.appendChild(tx);
         return sp;
       };
-      duel.appendChild(mkChip("ok", `Прошёл ${totOk}`));
-      duel.appendChild(mkChip("fail", `ТСПУ ${totFail}`));
-      if (totWarn > 0) duel.appendChild(mkChip("warn", `Сбой ${totWarn}`));
+      duel.appendChild(mkChip("ok", `Прошёл ${totOk}`, DPI_STATUS_SVGS.ok));
+      duel.appendChild(mkChip("fail", `ТСПУ ${totFail}`, DPI_STATUS_SVGS.tspu));
+      if (totWarn > 0) duel.appendChild(mkChip("warn", `Сбой ${totWarn}`, DPI_STATUS_SVGS.dns));
       duel.hidden = false;
     } else {
       duel.hidden = true;
