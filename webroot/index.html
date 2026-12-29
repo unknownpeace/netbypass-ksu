@@ -249,11 +249,16 @@
 
     <!-- Subtab 1: Nodes & Subscription -->
     <div id="sub-groups" class="subpanel active">
-      <section class="card">
+      <section class="card dfx-card">
         <div class="card-head">
-          <div>
-            <h2 class="card-title">Группы и ноды</h2>
-            <div class="switch-sub">Переключение в 1 тап, пинг с подсветкой мёртвых нод</div>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span style="color:#a78bfa;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.3);flex-shrink:0" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/></svg>
+            </span>
+            <div style="min-width:0">
+              <h2 class="card-title">Группы и ноды</h2>
+              <div class="switch-sub">Переключение в 1 тап, пинг с подсветкой мёртвых нод</div>
+            </div>
           </div>
           <div class="row-gap">
             <span id="dashGroupsCount" class="badge badge-muted mono">0</span>
@@ -271,11 +276,16 @@
 
     
     <div id="sub-clients" class="subpanel">
-      <section class="card">
+      <section class="card dfx-card">
         <div class="card-head">
-          <div>
-            <h2 class="card-title">Клиенты</h2>
-            <div class="switch-sub">Смартфон и подключённые устройства (Hotspot / USB)</div>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span style="color:#38bdf8;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.3);flex-shrink:0" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><line x1="2" y1="20" x2="22" y2="20"/></svg>
+            </span>
+            <div style="min-width:0">
+              <h2 class="card-title">Клиенты</h2>
+              <div class="switch-sub">Смартфон и подключённые устройства (Hotspot / USB)</div>
+            </div>
           </div>
           <button id="dashClientsReloadBtn" type="button" class="btn btn-xs btn-ghost">↻</button>
         </div>
@@ -287,11 +297,16 @@
 
     
     <div id="sub-analyzer" class="subpanel">
-      <section class="card">
+      <section class="card dfx-card">
         <div class="card-head">
-          <div>
-            <h2 class="card-title">Анализатор трафика</h2>
-            <div class="switch-sub">В выключенном состоянии — 0% нагрузки</div>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span style="color:#34d399;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.3);flex-shrink:0" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            </span>
+            <div style="min-width:0">
+              <h2 class="card-title">Анализатор трафика</h2>
+              <div class="switch-sub">В выключенном состоянии — 0% нагрузки</div>
+            </div>
           </div>
           <div class="row-gap">
             <span id="dashAnStatus" class="badge badge-muted mono">Выкл</span>
@@ -1086,9 +1101,14 @@
 
       <section class="card dfx-card">
         <div class="card-head">
-          <div>
-            <h2 class="card-title">DNS / DoH</h2>
-            <div class="switch-sub">Раздельные резолверы для зарубежного трафика и DIRECT</div>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span style="color:#38bdf8;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.3);flex-shrink:0" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13 13 0 0 1 0 18"/></svg>
+            </span>
+            <div style="min-width:0">
+              <h2 class="card-title">DNS / DoH</h2>
+              <div class="switch-sub">Раздельные резолверы для зарубежного трафика и DIRECT</div>
+            </div>
           </div>
         </div>
 
@@ -1156,7 +1176,12 @@
 
       <section class="card dfx-card">
         <div class="card-head">
-          <h2 class="card-title">Обновления модуля</h2>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span style="color:#60a5fa;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(96,165,250,.12);border:1px solid rgba(96,165,250,.3);flex-shrink:0" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            </span>
+            <h2 class="card-title">Обновления модуля</h2>
+          </div>
           <button id="updCheckBtn" type="button" class="btn btn-xs btn-ghost" data-mutating="1">Проверить</button>
         </div>
         <div class="grid-2">
@@ -1173,9 +1198,14 @@
 
       <section class="card dfx-card">
         <div class="card-head">
-          <div>
-            <h2 class="card-title">Резервная копия</h2>
-            <div class="switch-sub">Подписка, ноды, профили DPI, Мост, правила и тема</div>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span style="color:#fbbf24;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.3);flex-shrink:0" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            </span>
+            <div style="min-width:0">
+              <h2 class="card-title">Резервная копия</h2>
+              <div class="switch-sub">Подписка, ноды, профили DPI, Мост, правила и тема</div>
+            </div>
           </div>
         </div>
         <div class="grid-3">
@@ -1197,9 +1227,14 @@
 
       <section class="card dfx-card">
         <div class="card-head">
-          <div>
-            <h2 class="card-title">Тема и акцент</h2>
-            <div class="switch-sub">5 палитр · сохраняется в бэкап</div>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span style="color:#c084fc;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(192,132,252,.12);border:1px solid rgba(192,132,252,.3);flex-shrink:0" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6h2c3 0 5.6-2.5 5.6-5.6C22 6 17.5 2 12 2z"/></svg>
+            </span>
+            <div style="min-width:0">
+              <h2 class="card-title">Тема и акцент</h2>
+              <div class="switch-sub">5 палитр · сохраняется в бэкап</div>
+            </div>
           </div>
           <span id="accentNameBadge" class="badge badge-accent">Пурпурный</span>
         </div>

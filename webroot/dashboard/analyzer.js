@@ -641,6 +641,7 @@
   }
 
   function render() {
+    if (groupBtn) groupBtn.style.display = viewMode === "list" ? "" : "none";
     renderClientChips();
     updateTrafficSplit();
     listEl.innerHTML = "";

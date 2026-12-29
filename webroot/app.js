@@ -546,6 +546,8 @@ async function refresh() {
 
   state.mhRss = parseInt(kv.MH_RSS_KB || "0", 10);
   state.z2Rss = parseInt(kv.Z2_RSS_KB || "0", 10);
+  state.tunUp = kv.TUN_UP === "1";
+  state.tunMtu = kv.TUN_MTU || "";
   state.dnsPort = kv.DNS_PORT || "10553";
   state.subUrl = kv.SUB || "";
   state.subUa = kv.SUB_UA || "default";
@@ -587,12 +589,21 @@ async function refresh() {
   $("heroMeta").textContent = `${displayPresetName(state.preset)} • ${state.autoNet ? `Авто (${state.net})` : "Ручной"}`;
   $("stMh").textContent = state.running && state.mhPid !== "-" ? `PID ${state.mhPid}` : (state.running ? "ON" : "Выкл");
   $("stZ2").textContent = state.running && state.z2Pid !== "-" ? `PID ${state.z2Pid}` : (state.running ? "ON" : "Выкл");
-  $("stTun").textContent = "Не проверяется";
-  $("stTun").title = "Состояние интерфейса MetaTun не проверяется отдельно";
   setBentoState("stMh", state.running && state.mhPid !== "-" ? "ok" : (state.running ? "warn" : "off"));
   setBentoState("stZ2", !state.z2Enabled ? "off" : (state.running && state.z2Pid !== "-" ? "ok" : (state.running ? "warn" : "off")));
-  // ui-state has no separate MetaTun iface probe; always report unknown instead of ok/off
-  setBentoState("stTun", "unknown");
+  if (!state.running) {
+    $("stTun").textContent = "Выкл";
+    $("stTun").title = "Интерфейс MetaTun неактивен (движок остановлен)";
+    setBentoState("stTun", "off");
+  } else if (state.tunUp) {
+    $("stTun").textContent = state.tunMtu ? `MTU ${state.tunMtu}` : "ON";
+    $("stTun").title = `Интерфейс MetaTun поднят${state.tunMtu ? ` (MTU ${state.tunMtu})` : ""}`;
+    setBentoState("stTun", "ok");
+  } else {
+    $("stTun").textContent = "Не поднят";
+    $("stTun").title = "Mihomo запущен, но интерфейс MetaTun отсутствует";
+    setBentoState("stTun", "warn");
+  }
 
   const totalKb = state.mhRss + state.z2Rss;
   $("hlRam").textContent = totalKb > 0 ? `${(totalKb / 1024).toFixed(1)} MB` : "—";

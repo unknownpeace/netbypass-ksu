@@ -844,6 +844,13 @@ case "$1" in
         echo "MCP_ENABLED=${MCP_ENABLED:-0}"
         echo "MCP_PORT=${MCP_PORT:-8791}"
         echo "ADBLOCK_LIST=${ADBLOCK_LIST:-hagezi-pro}"
+        if [ -d /sys/class/net/MetaTun ]; then
+            echo "TUN_UP=1"
+            echo "TUN_MTU=$(cat /sys/class/net/MetaTun/mtu 2>/dev/null || echo '')"
+        else
+            echo "TUN_UP=0"
+            echo "TUN_MTU="
+        fi
         if mcp_running; then
             echo "MCP_RUNNING=1"
             echo "MCP_PID=$(cat "$MCP_PID" 2>/dev/null || pidof netbypass-mcp || true)"

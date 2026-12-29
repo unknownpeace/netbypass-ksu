@@ -12,6 +12,16 @@
   let loading = false;
   const openGroups = new Set();
   const groupSearch = new Map();
+  let hideDead = false;
+  let sortByPing = false;
+  try {
+    hideDead = localStorage.getItem("nb_groups_hide_dead") === "1";
+    sortByPing = localStorage.getItem("nb_groups_sort_ping") === "1";
+  } catch (_) {}
+
+  function isBuiltinPolicy(name) {
+    return ["DIRECT", "REJECT", "PASS"].includes(name);
+  }
 
   function lastDelay(name) {
     const p = nodeInfoMap.get(name) || proxiesMap[name];
@@ -55,9 +65,45 @@
       return;
     }
 
+    const deadSet = new Set();
     for (const g of groups) {
+      for (const n of g.all || []) {
+        if (!isBuiltinPolicy(n) && lastDelay(n) === 0) deadSet.add(n);
+      }
+    }
+    const tools = document.createElement("div");
+    tools.className = "dash-groups-tools";
+    const hideBtn = document.createElement("button");
+    hideBtn.type = "button";
+    hideBtn.className = `btn btn-xs ${hideDead ? "btn-accent" : "btn-ghost"}`;
+    hideBtn.textContent = deadSet.size ? `Скрыть × (${deadSet.size})` : "Скрыть ×";
+    hideBtn.title = "Скрывать не отвечающие неактивные ноды (активная выбранная всегда видна; Пинг продолжает проверять и скрытые)";
+    hideBtn.onclick = () => {
+      vib();
+      hideDead = !hideDead;
+      try { localStorage.setItem("nb_groups_hide_dead", hideDead ? "1" : "0"); } catch (_) {}
+      render();
+    };
+    const sortBtn = document.createElement("button");
+    sortBtn.type = "button";
+    sortBtn.className = `btn btn-xs ${sortByPing ? "btn-accent" : "btn-ghost"}`;
+    sortBtn.textContent = "По пингу";
+    sortBtn.title = "Сортировать ноды: живые по задержке → не проверенные → не отвечающие";
+    sortBtn.onclick = () => {
+      vib();
+      sortByPing = !sortByPing;
+      try { localStorage.setItem("nb_groups_sort_ping", sortByPing ? "1" : "0"); } catch (_) {}
+      render();
+    };
+    tools.appendChild(hideBtn);
+    tools.appendChild(sortBtn);
+    listEl.appendChild(tools);
+
+    for (const g of groups) {
+      const nowDelay = lastDelay(g.now);
+      const nowDead = nowDelay === 0 && !isBuiltinPolicy(g.now);
       const card = document.createElement("div");
-      card.className = "dash-group-card";
+      card.className = `dash-group-card${nowDead ? " dead" : ""}`;
       const isOpen = openGroups.has(g.name);
 
       const head = document.createElement("div");
@@ -76,9 +122,8 @@
       title.textContent = `${isOpen ? "▾" : "▸"} ${g.name}`;
       const nowSub = document.createElement("div");
       nowSub.className = "dash-group-now mono";
-      const nowDelay = lastDelay(g.now);
       nowSub.textContent = `${g.type} · ${g.now || "—"}${nowDelay !== null ? ` (${delayText(nowDelay)})` : ""}`;
-      if (nowDelay === 0) {
+      if (nowDead) {
         const warn = document.createElement("span");
         warn.className = "dash-delay err";
         warn.style.marginLeft = "6px";
@@ -206,19 +251,36 @@
         }
         const grid = document.createElement("div");
         grid.className = "dash-nodes-grid";
-        for (const nodeName of g.all) {
+        let ordered = [...g.all];
+        if (sortByPing) {
+          const rank = (name) => {
+            const d = lastDelay(name);
+            if (d !== null && d > 0) return d;
+            if (d === null) return 100000;
+            return 200000;
+          };
+          ordered.sort((a, b) => rank(a) - rank(b));
+        }
+        let hiddenDeadCount = 0;
+        for (const nodeName of ordered) {
+          const d = lastDelay(nodeName);
+          const isDead = d === 0 && !isBuiltinPolicy(nodeName);
+          const isActive = g.now === nodeName;
+          if (hideDead && isDead && !isActive) {
+            hiddenDeadCount++;
+            continue;
+          }
           const btn = document.createElement("button");
           btn.type = "button";
           btn.dataset.nodeName = nodeName.toLowerCase();
           if (q && !btn.dataset.nodeName.includes(q)) btn.style.display = "none";
-          const d = lastDelay(nodeName);
-          btn.className = `dash-node-btn${g.now === nodeName ? " active" : ""}${d === 0 ? " dead" : ""}`;
+          btn.className = `dash-node-btn${isActive ? " active" : ""}${isDead ? " dead" : ""}`;
           const nameSpan = document.createElement("span");
           nameSpan.className = "dash-node-title";
           nameSpan.textContent = nodeName;
           const delaySpan = document.createElement("span");
-          delaySpan.className = `dash-delay mono ${delayClass(d)}`;
-          delaySpan.textContent = delayText(d);
+          delaySpan.className = `dash-delay mono ${delayClass(isBuiltinPolicy(nodeName) && d === 0 ? null : d)}`;
+          delaySpan.textContent = isDead && isActive ? "нет ответа" : delayText(d);
           btn.appendChild(nameSpan);
           btn.appendChild(delaySpan);
           btn.disabled = g.type !== "Selector";
@@ -244,6 +306,13 @@
           grid.appendChild(btn);
         }
         card.appendChild(grid);
+        if (hiddenDeadCount > 0) {
+          const hn = document.createElement("div");
+          hn.className = "hint";
+          hn.style.cssText = "margin:6px 0 0 0;font-size:11px;";
+          hn.textContent = `Скрыто не отвечающих: ${hiddenDeadCount} (кнопка «Пинг» всё равно их проверяет)`;
+          card.appendChild(hn);
+        }
       }
 
       listEl.appendChild(card);
