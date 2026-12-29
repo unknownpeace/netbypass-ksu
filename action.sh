@@ -1463,6 +1463,44 @@ case "$1" in
         fi
         echo "[OK] MCP token rotated"
         ;;
+    an-capture)
+        _ac_sec="${2:-30}"
+        case "$_ac_sec" in ''|*[!0-9]*) _ac_sec=30 ;; esac
+        [ "$_ac_sec" -lt 5 ] && _ac_sec=5
+        [ "$_ac_sec" -gt 120 ] && _ac_sec=120
+        _ac_log="$RUN_DIR/an_capture.log"
+        _ac_pid="$RUN_DIR/an_capture.pid"
+        if [ -f "$_ac_pid" ] && kill -0 "$(cat "$_ac_pid" 2>/dev/null)" 2>/dev/null; then
+            kill "$(cat "$_ac_pid" 2>/dev/null)" 2>/dev/null || true
+        fi
+        _cb="$MODDIR/bin/curl"
+        [ -x "$_cb" ] || _cb=$(command -v curl 2>/dev/null || true)
+        [ -n "$_cb" ] || { echo "[ERR] curl not found"; exit 1; }
+        _mp=$(grep -m1 '^external-controller:' "$RUNTIME_CFG" 2>/dev/null | sed 's/.*://; s/[^0-9]//g')
+        [ -n "$_mp" ] || _mp=9090
+        _ms=$(grep -m1 '^secret:' "$RUNTIME_CFG" 2>/dev/null | sed 's/^secret:[[:space:]]*//; s/["'\''[:space:]]//g')
+        : > "$_ac_log"
+        chmod 0600 "$_ac_log" 2>/dev/null || true
+        if [ -n "$_ms" ]; then
+            nohup "$_cb" -sS -N --max-time "$_ac_sec" -H "Authorization: Bearer $_ms" "http://127.0.0.1:${_mp}/logs?level=info" > "$_ac_log" 2>/dev/null </dev/null &
+        else
+            nohup "$_cb" -sS -N --max-time "$_ac_sec" "http://127.0.0.1:${_mp}/logs?level=info" > "$_ac_log" 2>/dev/null </dev/null &
+        fi
+        echo "$!" > "$_ac_pid"
+        echo "[OK] Запись запущена на ${_ac_sec} сек (PID $!)"
+        ;;
+    an-capture-read)
+        _ac_log="$RUN_DIR/an_capture.log"
+        _ac_pid="$RUN_DIR/an_capture.pid"
+        if [ -f "$_ac_pid" ] && kill -0 "$(cat "$_ac_pid" 2>/dev/null)" 2>/dev/null; then
+            echo "STATE=RUNNING"
+        elif [ -s "$_ac_log" ]; then
+            echo "STATE=DONE"
+        else
+            echo "STATE=IDLE"
+        fi
+        [ -s "$_ac_log" ] && tail -n 250 "$_ac_log" || true
+        ;;
     ""|toggle)
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         if mh_running || z2_running; then

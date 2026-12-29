@@ -91,12 +91,22 @@ jobs:
               break
             fi
           done
-          [ "$OK_P" = 1 ] || { echo "::error::Failed to download presets from all mirrors"; exit 1; }
-          mkdir -p /tmp/p && tar -xzf /tmp/presets.tar.gz -C /tmp/p
-          P_DIR=$(find /tmp/p -type d -name presets | head -n1)
-          [ -n "$P_DIR" ] || { echo "::error::presets directory not found in archive"; exit 1; }
-          P_ROOT=$(dirname "$P_DIR")
-          cp -r "$P_ROOT"/{presets,lua,lists,bin} build/zapret2/
+          if [ "$OK_P" = 1 ]; then
+            mkdir -p /tmp/p && tar -xzf /tmp/presets.tar.gz -C /tmp/p
+            P_DIR=$(find /tmp/p -type d -name presets | head -n1)
+            [ -n "$P_DIR" ] || { echo "::error::presets directory not found in archive"; exit 1; }
+            P_ROOT=$(dirname "$P_DIR")
+            cp -r "$P_ROOT"/{presets,lua,lists,bin} build/zapret2/
+          else
+            echo "::warning::All git*.zapret.moe mirrors failed; falling back to weekly release zapret2 presets"
+            PREV_URL="https://github.com/${{ github.repository }}/releases/download/weekly/netbypass_ksu.zip"
+            curl -fsSL --retry 2 --connect-timeout 10 --max-time 90 "$PREV_URL" -o /tmp/prev_mod.zip \
+              || { echo "::error::Failed to download presets from all mirrors and weekly fallback"; exit 1; }
+            mkdir -p /tmp/prev_p && unzip -q /tmp/prev_mod.zip "zapret2/*" -d /tmp/prev_p
+            [ -d /tmp/prev_p/zapret2/presets ] || { echo "::error::Fallback archive missing zapret2/presets"; exit 1; }
+            cp -r /tmp/prev_p/zapret2/{presets,lua,lists,bin} build/zapret2/
+            PRESET_MIRROR="fallback:weekly-release"
+          fi
           Z2_LUA=$(find /tmp/z2 -maxdepth 3 -type d -name lua | head -n1 || true)
           [ -n "$Z2_LUA" ] && [ -d "$Z2_LUA" ] && cp -rf "$Z2_LUA"/. build/zapret2/lua/
 

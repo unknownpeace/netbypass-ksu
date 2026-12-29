@@ -95,8 +95,49 @@
       try { localStorage.setItem("nb_groups_sort_ping", sortByPing ? "1" : "0"); } catch (_) {}
       render();
     };
+    const topBtn = document.createElement("button");
+    topBtn.type = "button";
+    topBtn.className = "btn btn-xs btn-ghost";
+    topBtn.textContent = "Топ-3";
+    topBtn.title = "Пропинговать раскрытую группу (или «🌍 Мир») и показать 3 самые быстрые живые ноды";
+    topBtn.onclick = async () => {
+      vib();
+      const target = groups.find((g) => openGroups.has(g.name) && g.type === "Selector")
+        || groups.find((g) => g.name === "🌍 Мир")
+        || groups[0];
+      if (!target) return;
+      topBtn.disabled = true;
+      topBtn.textContent = "...";
+      const outEl = $("speedTestResult");
+      if (outEl) outEl.textContent = `Ищу самые быстрые ноды в «${target.name}»...`;
+      try {
+        await pingNodes(target.all || []);
+        const ranked = (target.all || [])
+          .filter((n) => !isBuiltinPolicy(n) && !proxiesMap[n]?.all)
+          .map((n) => ({ name: n, d: lastDelay(n) }))
+          .filter((x) => x.d !== null && x.d > 0)
+          .sort((a, b) => a.d - b.d)
+          .slice(0, 3);
+        if (!ranked.length) {
+          if (outEl) outEl.textContent = `В «${target.name}» нет живых нод`;
+          showToast(`В «${target.name}» нет живых нод`, "err");
+        } else {
+          const msg = `Топ-3 (${target.name}): ` + ranked.map((x, i) => `${i + 1}) ${x.name} (${x.d}ms)`).join(" · ");
+          if (outEl) outEl.textContent = msg;
+          showToast(`Лучшая: ${ranked[0].name} (${ranked[0].d}ms)`, "ok");
+          sortByPing = true;
+          try { localStorage.setItem("nb_groups_sort_ping", "1"); } catch (_) {}
+          openGroups.add(target.name);
+        }
+        render();
+      } finally {
+        topBtn.disabled = false;
+        topBtn.textContent = "Топ-3";
+      }
+    };
     tools.appendChild(hideBtn);
     tools.appendChild(sortBtn);
+    tools.appendChild(topBtn);
     listEl.appendChild(tools);
 
     for (const g of groups) {

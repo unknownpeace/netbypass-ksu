@@ -116,6 +116,15 @@ net_probe_block() {
     fi
     _z2_st="Off"; z2_running && _z2_st="On"
     echo "NET_ENG: MH=${_mh_now} | Z2=${_z2_st} (${ACTIVE_PRESET:-?}) | QUIC=${Z2_QUIC_BLOCK:-0} | VOICE=${Z2_VOICE_UDP:-0}"
+    case "${_ru_code:-000}" in
+        2*|3*)
+            case "${_dc:-000}/${_yt:-000}/${_tg:-000}" in
+                000/*000/*000*)
+                    echo "NET_HINT: Базовый интернет работает (RU=${_ru_code}), но DC/YT/TG = 000 — вероятно, зависла сотовая сессия (попробуйте авиарежим на 5 сек) или оператор режет прокси-ноды напрямую (включите Мост)."
+                    ;;
+            esac
+            ;;
+    esac
 }
 
 

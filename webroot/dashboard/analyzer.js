@@ -22,6 +22,57 @@
     groupBtn.classList.toggle("btn-accent", groupByHost);
     groupBtn.classList.toggle("btn-ghost", !groupByHost);
   }
+  // Background 30s capture (works even when WebUI is minimized)
+  if (freezeBtn && freezeBtn.parentElement && !document.getElementById("dashAnCapBtn")) {
+    const capBtn = document.createElement("button");
+    capBtn.id = "dashAnCapBtn";
+    capBtn.type = "button";
+    capBtn.className = "btn btn-xs btn-ghost";
+    capBtn.textContent = "Запись 30 с";
+    capBtn.title = "Снять фоновый лог соединений и блокировок на 30 сек (можно свернуть WebUI)";
+    const showBtn = document.createElement("button");
+    showBtn.id = "dashAnCapReadBtn";
+    showBtn.type = "button";
+    showBtn.className = "btn btn-xs btn-ghost";
+    showBtn.textContent = "Отчёт";
+    showBtn.title = "Показать записанный фоновый лог";
+    capBtn.onclick = async () => {
+      vib();
+      capBtn.disabled = true;
+      try {
+        const r = await ksuExec(`${ACT} an-capture 30`, 8000);
+        if (r.errno === 0) showToast("Фоновая запись на 30 с запущена — можно свернуть WebUI", "ok");
+        else showToast("Не удалось запустить запись", "err");
+      } finally {
+        setTimeout(() => { capBtn.disabled = false; }, 1200);
+      }
+    };
+    showBtn.onclick = async () => {
+      vib();
+      const r = await ksuExec(`${ACT} an-capture-read`, 8000);
+      const lines = String(r.stdout || "").split(/\r?\n/);
+      const st = (lines.shift() || "").replace("STATE=", "");
+      const hits = new Map();
+      let rejects = 0;
+      for (const l of lines) {
+        if (!l.trim()) continue;
+        try {
+          const obj = JSON.parse(l);
+          const p = String(obj.payload || "");
+          if (/REJECT|Фильтр/i.test(p)) rejects++;
+          const m = p.match(/-->\s+([^:\s]+)/);
+          if (m && m[1]) hits.set(m[1], (hits.get(m[1]) || 0) + 1);
+        } catch (_) {}
+      }
+      const top = [...hits.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([h, c]) => `${h} (×${c})`).join(", ");
+      const msg = st === "IDLE"
+        ? "Фоновая запись ещё не запускалась"
+        : `[${st}] Доменов: ${hits.size}, блокировок: ${rejects}${top ? `\n${top}` : ""}`;
+      showToast(msg.replace(/\n/g, " · "), st === "IDLE" ? "warn" : "ok");
+    };
+    freezeBtn.parentElement.appendChild(capBtn);
+    freezeBtn.parentElement.appendChild(showBtn);
+  }
   let filterIp = "";
   let filterProto = "";
   let searchQuery = "";

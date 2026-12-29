@@ -113,6 +113,7 @@ escape_cgroup() {
             [ -w "$_cg/cgroup.procs" ] && echo "$_p" > "$_cg/cgroup.procs" 2>/dev/null || true
         done
         [ -w /sys/fs/cgroup/cgroup.procs ] && echo "$_p" > /sys/fs/cgroup/cgroup.procs 2>/dev/null || true
+        [ -w "/proc/$_p/oom_score_adj" ] && echo -800 > "/proc/$_p/oom_score_adj" 2>/dev/null || true
     done
 }
 
