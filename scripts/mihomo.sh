@@ -527,7 +527,13 @@ ${_use_snip}    url: https://www.gstatic.com/generate_204
     _ab_id="${ADBLOCK_LIST:-hagezi-pro}"
     case "$_ab_id" in
         off)
-            if awk '$0 != "  - RULE-SET,hagezi-pro,🛡 Фильтр"' "$RUNTIME_CFG" > "$RUNTIME_CFG.tmp.$$"; then
+            if awk '
+                $0 == "  - RULE-SET,hagezi-pro,🛡 Фильтр" { next }
+                /^  hagezi-pro:[[:space:]]*$/ { in_ab=1; next }
+                in_ab && /^    / { next }
+                in_ab { in_ab=0 }
+                { print }
+            ' "$RUNTIME_CFG" > "$RUNTIME_CFG.tmp.$$"; then
                 mv -f "$RUNTIME_CFG.tmp.$$" "$RUNTIME_CFG"
             else
                 rm -f "$RUNTIME_CFG.tmp.$$"
