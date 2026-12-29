@@ -612,7 +612,7 @@ function scheduleTestPoll() {
   }, 1500);
 }
 
-async function startBgTest(mode, btnEl) {
+async function startBgTest(mode, btnEl, resume = false) {
   if (state.busy || state.testing) return;
   vib();
   const cats = Array.from(document.querySelectorAll(".tcat:checked")).map((c) => c.value).join(",");
@@ -629,13 +629,14 @@ async function startBgTest(mode, btnEl) {
   pollErrs = 0;
   setBusy(true, true);
   if (btnEl) btnEl.classList.add("loading");
-  renderTop3("");
+  if (!resume) renderTop3("");
 
   await yieldToPaint();
 
   const effTo = state.net === "Wi-Fi" ? "3" : "5";
   let args = `${mode === "all" ? "--all" : "--quick"} --targets='${escSh(cats || "none")}' --timeout='${escSh(effTo)}'`;
   if (doms) args += ` --domains '${escSh(doms)}'`;
+  if (resume) args += " --resume";
 
   const res = await ksuExec(`${ACT} test-bg ${args}`);
   if (btnEl) btnEl.classList.remove("loading");

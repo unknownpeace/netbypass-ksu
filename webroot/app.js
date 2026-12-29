@@ -896,12 +896,13 @@ function getActionLabel(arg) {
   return `Выполняю: ${arg}...`;
 }
 
-async function runAct(arg, timeoutMs = 45000, btnEl = null, phase = "restarting") {
-  if (state.busy) return false;
+async function runAct(arg, timeoutMs = 45000, btnEl = null, phase = "restarting", allowDuringTest = false) {
+  if (btnEl && btnEl.classList.contains("loading")) return false;
+  if (state.busy && !(allowDuringTest && state.testing)) return false;
   vib();
   state.phase = phase;
   renderStatusBadge();
-  setBusy(true);
+  setBusy(true, allowDuringTest && state.testing);
   syncActionButtons();
   if (btnEl) btnEl.classList.add("loading");
 
@@ -1541,7 +1542,7 @@ function bindEvents() {
         showToast("Выберите хотя бы одно приложение", "err");
         return;
       }
-      const ok = await runAct(`app-filter ${mode} '${escSh(list)}'`, 60000, e.currentTarget, "restarting");
+      const ok = await runAct(`app-filter ${mode} '${escSh(list)}'`, 60000, e.currentTarget, "restarting", true);
       if (ok && $("sub-apps")) delete $("sub-apps").dataset.dirty;
     });
   }
@@ -1615,6 +1616,12 @@ function bindEvents() {
 
   $("quickTestBtn").addEventListener("click", (e) => startBgTest("quick", e.currentTarget));
   $("allTestBtn").addEventListener("click", (e) => startBgTest("all", e.currentTarget));
+  if ($("resumeTestBtn")) {
+    $("resumeTestBtn").addEventListener("click", (e) => {
+      const m = /\(all:/i.test(lastTestLogText || "") ? "all" : "quick";
+      startBgTest(m, e.currentTarget, true);
+    });
+  }
   $("stopTestBtn").addEventListener("click", stopBgTest);
   $("copyTop3Btn").addEventListener("click", async () => {
     const ok = await copyText(lastTop3Text || $("out").textContent || "");

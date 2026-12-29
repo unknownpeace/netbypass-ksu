@@ -20,6 +20,7 @@ fi
 
 MODE="quick"
 AUTO_APPLY=0
+RESUME=0
 CATS="yt,dc,cf,he"
 CUSTOM_DOMAINS=""
 TIMEOUT_SEC=3
@@ -29,6 +30,7 @@ while [ $# -gt 0 ]; do
         --all) MODE="all" ;;
         --quick) MODE="quick" ;;
         --auto) AUTO_APPLY=1 ;;
+        --resume) RESUME=1 ;;
         --timeout=*) TIMEOUT_SEC="${1#--timeout=}" ;;
         --timeout) [ $# -ge 2 ] && { shift; TIMEOUT_SEC="$1"; } ;;
         --targets=*) CATS="${1#--targets=}" ;;
@@ -179,7 +181,7 @@ cleanup() {
         fi
     fi
     for _wp in $(ps -ef 2>/dev/null | awk -v p="$$" '$3 == p && (/busybox wget/ || /curl -sS/ || /\.nb_bench_curl/) && !/awk/ {print $2}'); do kill -9 "$_wp" 2>/dev/null; done
-    rm -f "$RUN_DIR"/wget.tmp.* "$RUN_DIR"/wbody.* "$RUN_DIR"/chk_*.* 2>/dev/null
+    rm -f "$RUN_DIR"/wget.tmp.* "$RUN_DIR"/wbody.* "$RUN_DIR"/chk_*.* "$RUN_DIR"/resume_done.$$ 2>/dev/null
     [ "$(cat "$TEST_PID" 2>/dev/null)" = "$$" ] && rm -f "$TEST_PID"
 }
 trap 'cleanup' EXIT
@@ -357,6 +359,14 @@ if [ "$BYPASS_MODE" = 0 ]; then
     sh "$ACT" bench-prep >/dev/null 2>&1 || true
 fi
 
+RESUME_FILE=""
+if [ "$RESUME" = 1 ] && [ -s "$TEST_LOG" ]; then
+    RESUME_FILE="$RUN_DIR/resume_done.$$"
+    sed -n 's/^\[[0-9][0-9]*\/[0-9][0-9]*\] \[.* | //p' "$TEST_LOG" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' > "$RESUME_FILE"
+    _r_cnt=$(wc -l < "$RESUME_FILE" 2>/dev/null | tr -d ' ')
+    echo "Resuming benchmark: skipping ${_r_cnt:-0} already-tested presets."
+fi
+
 IDX=0
 IFS='
 '
@@ -365,6 +375,9 @@ for p in $PRESETS_LIST; do
     [ -n "$p" ] || continue
     find_preset_file "$p" >/dev/null 2>&1 || continue
     IDX=$((IDX + 1))
+    if [ -n "$RESUME_FILE" ] && grep -Fxq "$p" "$RESUME_FILE" 2>/dev/null; then
+        continue
+    fi
 
     if [ "$BYPASS_MODE" = 1 ]; then
         sh "$ACT" bench-z2 "$p" >/dev/null 2>&1 || { echo "[$IDX/$TOTAL] [SKIP] $p (bench start failed)"; continue; }
@@ -429,6 +442,7 @@ for p in $PRESETS_LIST; do
 '
 done
 IFS="$OLD_IFS"
+[ -n "$RESUME_FILE" ] && rm -f "$RESUME_FILE" 2>/dev/null || true
 
 FINISHED_ALL=1
 finalize_results

@@ -1319,11 +1319,24 @@ case "$1" in
             echo "[BUSY] Test already running (PID $(cat "$TEST_PID" 2>/dev/null))"
             exit 0
         fi
-        : > "$TEST_LOG"
-        if command -v setsid >/dev/null 2>&1; then
-            setsid /system/bin/sh "$MODDIR/scripts/test_strategies.sh" "$@" >"$TEST_LOG" 2>&1 </dev/null &
+        _is_resume=0
+        for _ta in "$@"; do
+            [ "$_ta" = "--resume" ] && _is_resume=1
+        done
+        if [ "$_is_resume" = 1 ] && [ -s "$TEST_LOG" ]; then
+            echo "=== RESUME REQUESTED ($(date)) ===" >> "$TEST_LOG"
+            if command -v setsid >/dev/null 2>&1; then
+                setsid /system/bin/sh "$MODDIR/scripts/test_strategies.sh" "$@" >>"$TEST_LOG" 2>&1 </dev/null &
+            else
+                nohup /system/bin/sh "$MODDIR/scripts/test_strategies.sh" "$@" >>"$TEST_LOG" 2>&1 </dev/null &
+            fi
         else
-            nohup /system/bin/sh "$MODDIR/scripts/test_strategies.sh" "$@" >"$TEST_LOG" 2>&1 </dev/null &
+            : > "$TEST_LOG"
+            if command -v setsid >/dev/null 2>&1; then
+                setsid /system/bin/sh "$MODDIR/scripts/test_strategies.sh" "$@" >"$TEST_LOG" 2>&1 </dev/null &
+            else
+                nohup /system/bin/sh "$MODDIR/scripts/test_strategies.sh" "$@" >"$TEST_LOG" 2>&1 </dev/null &
+            fi
         fi
         _tpid=$!
         echo "$_tpid" > "$TEST_PID"
