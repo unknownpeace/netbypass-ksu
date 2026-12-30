@@ -2,7 +2,7 @@ name: NetBypass KSU CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/sing-box-extended]
   pull_request:
     branches: [main]
 
@@ -77,3 +77,17 @@ jobs:
             { print }
           ' > /tmp/mh_cfg/config.yaml
           /tmp/mihomo -t -d /tmp/mh_cfg -f /tmp/mh_cfg/config.yaml
+
+      - name: Validate config.template.json with sing-box-extended
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          SB_TAG=$(curl -fsSL --retry 3 --retry-delay 2 -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/shtorm-7/sing-box-extended/releases/latest | grep -o '"tag_name": *"[^"]*"' | head -n1 | cut -d'"' -f4)
+          [ -n "$SB_TAG" ] || { echo "::error::Failed to resolve latest sing-box-extended tag"; exit 1; }
+          SB_VER="${SB_TAG#v}"
+          mkdir -p /tmp/sb_bin /tmp/sb_cfg
+          curl -fsSL --retry 3 --retry-delay 2 "https://github.com/shtorm-7/sing-box-extended/releases/download/${SB_TAG}/sing-box-${SB_VER}-linux-amd64.tar.gz" | tar -xz -C /tmp/sb_bin --strip-components=1
+          /tmp/sb_bin/sing-box version
+          cp config/config.template.json /tmp/sb_cfg/config.json
+          /tmp/sb_bin/sing-box check -D /tmp/sb_cfg -c /tmp/sb_cfg/config.json
