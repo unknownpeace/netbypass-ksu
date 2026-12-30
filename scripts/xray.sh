@@ -313,7 +313,7 @@ render_xray_cfg() {
     printf '    {\n'
     printf '      "tag": "socks-in",\n'
     printf '      "listen": "127.0.0.1",\n'
-    printf '      "port": 10808,\n'
+    printf '      "port": 10818,\n'
     printf '      "protocol": "socks",\n'
     printf '      "settings": {"auth": "noauth", "udp": true},\n'
     printf '      "sniffing": {"enabled": true, "destOverride": ["http", "tls", "quic"]}\n'
@@ -462,7 +462,11 @@ start_xray() {
     echo "[xray] exited immediately" >> "$XRAY_LOG"
     return 1
   fi
-  xray_setup_tun_routes || { echo "[xray] MetaTun route setup failed" >> "$XRAY_LOG"; return 1; }
+  xray_setup_tun_routes || {
+    echo "[xray] MetaTun route setup failed — stopping orphan xray" >> "$XRAY_LOG"
+    stop_xray
+    return 1
+  }
   return 0
 }
 
