@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# scripts/xray.sh — Xray-core v26+ lifecycle, subscription parser & JSON config generator
+# scripts/xray.sh — Xray-core v26+ TPROXY transparent proxy + POSIX subscription parser
 # Zero external dependencies: pure POSIX sh + awk + busybox base64
 
 XRAY_BIN="${XRAY_BIN:-$MODDIR/bin/xray}"
@@ -12,13 +12,16 @@ SUB_FILE="${SUB_FILE:-$RUN_DIR/sub.url}"
 SUB_CACHE="${SUB_CACHE:-$RUN_DIR/sub_cache.txt}"
 SUB_HDR="${SUB_HDR:-$RUN_DIR/sub_headers.txt}"
 NODES_FILE="${NODES_FILE:-$RUN_DIR/nodes.txt}"
-TUN_DEV="MetaTun"
-TUN_ADDR="172.19.0.1/30"
-TUN_TABLE="2022"
-TUN_RULE_PREF="9010"
-XRAY_MARK="536870912"       # 0x20000000 (matches firewall.sh MH_MARK)
+
+TPROXY_PORT="12345"
+SOCKS_PORT="10818"          # Avoids conflict with v2rayNG (10808)
+TPROXY_TABLE="2022"
+TPROXY_PREF="8995"
+TPROXY_MARK_HEX="0x222"
+XRAY_MARK="536870912"       # 0x20000000 — bypass Xray's own sockets
 XRAY_MARK_HEX="0x20000000"
-Z2_MARK="268435456"         # 0x10000000 (matches firewall.sh Z2_PROXY_MARK)
+Z2_MARK="268435456"         # 0x10000000
+Z2_MARK_HEX="0x40000000"
 
 xray_running() {
   if [ -f "$XRAY_PID" ]; then
@@ -30,7 +33,6 @@ xray_running() {
   pidof xray >/dev/null 2>&1
 }
 
-# Fetch subscription URL (saves raw decoded URI list to $SUB_CACHE, headers to $SUB_HDR)
 fetch_sub() {
   [ -s "$SUB_FILE" ] || return 1
   _url=$(head -n1 "$SUB_FILE" | tr -d '\r\n ')
@@ -52,7 +54,6 @@ fetch_sub() {
   _tmph="$RUN_DIR/.sub_hdr.$$"
   rm -f "$_tmp" "$_tmph"
 
-  # Try normal DNS first, fallback to explicit DNS / DoH for Android root env
   if ! "$_curl" -fsSL -m 25 -A "$_ua" -D "$_tmph" -o "$_tmp" "$_url" 2>/dev/null; then
     if ! "$_curl" -fsSL -m 25 --dns-servers 77.88.8.8,1.1.1.1 -A "$_ua" -D "$_tmph" -o "$_tmp" "$_url" 2>/dev/null; then
       "$_curl" -fsSL -m 25 --doh-url https://77.88.8.8/dns-query -A "$_ua" -D "$_tmph" -o "$_tmp" "$_url" 2>/dev/null || {
@@ -66,7 +67,6 @@ fetch_sub() {
   mv -f "$_tmph" "$SUB_HDR"
   chmod 0600 "$SUB_HDR" 2>/dev/null || true
 
-  # Auto-detect raw URI list vs base64
   if head -n1 "$_tmp" | grep -qE '^(vless|vmess|trojan|ss)://'; then
     mv -f "$_tmp" "$SUB_CACHE"
   else
@@ -84,7 +84,6 @@ fetch_sub() {
   return 0
 }
 
-# Generate full Xray-core JSON config (supports vless:// tcp/raw/ws/grpc/xhttp/httpupgrade + reality/tls/none)
 render_xray_cfg() {
   mkdir -p "$RUN_DIR"
   _tmp="$RUN_DIR/.xray_config.json.tmp"
@@ -93,24 +92,20 @@ render_xray_cfg() {
   [ -s "$SUB_CACHE" ] && cat "$SUB_CACHE" >> "$_uris"
   [ -s "$NODES_FILE" ] && { echo "" >> "$_uris"; cat "$NODES_FILE" >> "$_uris"; }
 
-  _ab_enabled="1"
-  case "${ADBLOCK_LIST:-hagezi-pro}" in
-    off|none) _ab_enabled="0" ;;
-  esac
   _z2_on="${Z2_ENABLED:-0}"
-  _dns_port="${DNS_PORT:-10553}"
   _sub_host=""
   if [ -s "$SUB_FILE" ]; then
     _sub_host=$(head -n1 "$SUB_FILE" | tr -d '\r\n ' | sed -e 's|^[a-zA-Z][a-zA-Z0-9+.-]*://||' -e 's|[/?#].*$||' -e 's|^.*@||' -e 's|:[0-9]*$||')
   fi
 
-  # Parse URIs into outbound JSON objects + collect node tags
   _outbounds_file="$RUN_DIR/.xray_outbounds.$$"
   _tags_file="$RUN_DIR/.xray_tags.$$"
+  _ai_tags_file="$RUN_DIR/.xray_ai_tags.$$"
   : > "$_outbounds_file"
   : > "$_tags_file"
+  : > "$_ai_tags_file"
 
-  awk -v mark="$XRAY_MARK" -v tags_out="$_tags_file" '
+  awk -v mark="$XRAY_MARK" -v tags_out="$_tags_file" -v ai_out="$_ai_tags_file" '
     function hexval(c,    i) {
       i = index("0123456789abcdef", tolower(c))
       return (i > 0) ? (i - 1) : -1
@@ -153,27 +148,23 @@ render_xray_cfg() {
       if (line !~ /^vless:\/\//) next
 
       rest = substr(line, 9)
-      # Split fragment (#name)
       frag = ""
       hp = index(rest, "#")
       if (hp > 0) {
         frag = urldecode(substr(rest, hp + 1))
         rest = substr(rest, 1, hp - 1)
       }
-      # Split query (?params)
       query = ""
       qp = index(rest, "?")
       if (qp > 0) {
         query = substr(rest, qp + 1)
         rest = substr(rest, 1, qp - 1)
       }
-      # Split uuid@host:port
       ap = index(rest, "@")
       if (ap == 0) next
       uuid = urldecode(substr(rest, 1, ap - 1))
       hostport = substr(rest, ap + 1)
 
-      # IPv6 [addr]:port vs host:port
       host = ""; port = 443
       if (substr(hostport, 1, 1) == "[") {
         rb = index(hostport, "]")
@@ -191,7 +182,6 @@ render_xray_cfg() {
       }
       if (host == "" || uuid == "" || port <= 0) next
 
-      # Parse query params
       delete p
       nq = split(query, qarr, "&")
       for (i = 1; i <= nq; i++) {
@@ -220,8 +210,16 @@ render_xray_cfg() {
       alpn = p["alpn"]
 
       count++
-      tag = "proxy-" count
-      print tag > tags_out
+      # Classify special tags so balancers stay clean
+      if (frag ~ /США|USA|United States|🇺🇸/) {
+        tag = "ai-" count
+        print tag > ai_out
+      } else if (frag ~ /Обход белых списков|Россия|Torrent|TikTok/) {
+        tag = "special-" count
+      } else {
+        tag = "proxy-" count
+        print tag > tags_out
+      }
 
       printf "    {\n"
       printf "      \"tag\": \"%s\",\n", jesc(tag)
@@ -276,11 +274,13 @@ render_xray_cfg() {
     }
   ' "$_uris" > "$_outbounds_file"
 
-  _node_count=$(wc -l < "$_tags_file" | tr -d ' ')
-  _first_tag="DIRECT"
-  if [ "${_node_count:-0}" -gt 0 ]; then
-    _first_tag=$(head -n1 "$_tags_file")
-  fi
+  _gen_count=$(wc -l < "$_tags_file" | tr -d ' ')
+  _ai_count=$(wc -l < "$_ai_tags_file" | tr -d ' ')
+  _total_count=$(grep -c '"protocol": "vless"' "$_outbounds_file" 2>/dev/null || echo 0)
+  _first_gen=$(head -n1 "$_tags_file" 2>/dev/null)
+  [ -n "$_first_gen" ] || _first_gen="DIRECT"
+  _first_ai=$(head -n1 "$_ai_tags_file" 2>/dev/null)
+  [ -n "$_first_ai" ] || _first_ai="$_first_gen"
 
   {
     printf '{\n'
@@ -302,18 +302,21 @@ render_xray_cfg() {
     printf '    ]\n'
     printf '  },\n'
 
-    # --- INBOUNDS ---
+    # --- INBOUNDS (TPROXY for transparent TCP+UDP + SOCKS5 on 10818) ---
     printf '  "inbounds": [\n'
     printf '    {\n'
-    printf '      "tag": "tun-in",\n'
-    printf '      "protocol": "tun",\n'
-    printf '      "settings": {"name": "%s", "MTU": 1400},\n' "$TUN_DEV"
+    printf '      "tag": "tproxy-in",\n'
+    printf '      "listen": "127.0.0.1",\n'
+    printf '      "port": %s,\n' "$TPROXY_PORT"
+    printf '      "protocol": "dokodemo-door",\n'
+    printf '      "settings": {"network": "tcp,udp", "followRedirect": true},\n'
+    printf '      "streamSettings": {"sockopt": {"tproxy": "tproxy"}},\n'
     printf '      "sniffing": {"enabled": true, "destOverride": ["http", "tls", "quic"]}\n'
     printf '    },\n'
     printf '    {\n'
     printf '      "tag": "socks-in",\n'
     printf '      "listen": "127.0.0.1",\n'
-    printf '      "port": 10818,\n'
+    printf '      "port": %s,\n' "$SOCKS_PORT"
     printf '      "protocol": "socks",\n'
     printf '      "settings": {"auth": "noauth", "udp": true},\n'
     printf '      "sniffing": {"enabled": true, "destOverride": ["http", "tls", "quic"]}\n'
@@ -329,10 +332,10 @@ render_xray_cfg() {
     fi
     printf '\n  ],\n'
 
-    # --- BURST OBSERVATORY (auto-picks fastest VLESS+Reality node!) ---
-    if [ "${_node_count:-0}" -gt 0 ]; then
+    # --- BURST OBSERVATORY (health-checks both proxy-* and ai-* nodes!) ---
+    if [ "${_total_count:-0}" -gt 0 ]; then
       printf '  "burstObservatory": {\n'
-      printf '    "subjectSelector": ["proxy-"],\n'
+      printf '    "subjectSelector": ["proxy-", "ai-"],\n'
       printf '    "pingConfig": {\n'
       printf '      "destination": "https://www.gstatic.com/generate_204",\n'
       printf '      "interval": "3m",\n'
@@ -345,10 +348,18 @@ render_xray_cfg() {
     # --- ROUTING ---
     printf '  "routing": {\n'
     printf '    "domainStrategy": "IPIfNonMatch",\n'
-    if [ "${_node_count:-0}" -gt 0 ]; then
+    if [ "${_gen_count:-0}" -gt 0 ] || [ "${_ai_count:-0}" -gt 0 ]; then
       printf '    "balancers": [\n'
-      printf '      {"tag": "auto-best", "selector": ["proxy-"], "strategy": {"type": "leastPing"}, "fallbackTag": "%s"}\n' "$_first_tag"
-      printf '    ],\n'
+      _bf=1
+      if [ "${_gen_count:-0}" -gt 0 ]; then
+        _bf=0
+        printf '      {"tag": "auto-best", "selector": ["proxy-"], "strategy": {"type": "leastPing"}, "fallbackTag": "%s"}' "$_first_gen"
+      fi
+      if [ "${_ai_count:-0}" -gt 0 ]; then
+        [ "$_bf" = "1" ] || printf ',\n'
+        printf '      {"tag": "ai-best", "selector": ["ai-"], "strategy": {"type": "leastPing"}, "fallbackTag": "%s"}' "$_first_ai"
+      fi
+      printf '\n    ],\n'
     fi
     printf '    "rules": [\n'
     printf '      {"type": "field", "ip": ["geoip:private"], "outboundTag": "DIRECT"},\n'
@@ -356,6 +367,11 @@ render_xray_cfg() {
 
     if [ -n "$_sub_host" ]; then
       printf ',\n      {"type": "field", "domain": ["full:%s"], "outboundTag": "DIRECT"}' "$_sub_host"
+    fi
+
+    # Dedicated AI routing (USA nodes) so Gemini / Antigravity / OpenAI / Claude always work!
+    if [ "${_ai_count:-0}" -gt 0 ]; then
+      printf ',\n      {"type": "field", "domain": ["geosite:category-ai-!cn", "domain:generativelanguage.googleapis.com", "domain:googleapis.com", "domain:google.com", "domain:openai.com", "domain:chatgpt.com", "domain:anthropic.com", "domain:claude.ai", "domain:antigravity.dev"], "balancerTag": "ai-best"}'
     fi
 
     # Custom domain rules (domain_rules.conf: type|value|target)
@@ -366,18 +382,23 @@ render_xray_cfg() {
         _ot="DIRECT"
         case "$_dtgt" in
           DIRECT|PASS|pass|Россия) _ot="DIRECT" ;;
-          *) [ "${_node_count:-0}" -gt 0 ] && _ot="BALANCER" || _ot="DIRECT" ;;
+          "Свобода нейросетям") [ "${_ai_count:-0}" -gt 0 ] && _ot="AI" || _ot="BALANCER" ;;
+          *) [ "${_gen_count:-0}" -gt 0 ] && _ot="BALANCER" || _ot="DIRECT" ;;
         esac
         case "$_dt" in
           DOMAIN-SUFFIX|domain_suffix)
-            if [ "$_ot" = "BALANCER" ]; then
+            if [ "$_ot" = "AI" ]; then
+              printf ',\n      {"type": "field", "domain": ["domain:%s"], "balancerTag": "ai-best"}' "$_dv"
+            elif [ "$_ot" = "BALANCER" ]; then
               printf ',\n      {"type": "field", "domain": ["domain:%s"], "balancerTag": "auto-best"}' "$_dv"
             else
               printf ',\n      {"type": "field", "domain": ["domain:%s"], "outboundTag": "DIRECT"}' "$_dv"
             fi
             ;;
           IP-CIDR|ip_cidr)
-            if [ "$_ot" = "BALANCER" ]; then
+            if [ "$_ot" = "AI" ]; then
+              printf ',\n      {"type": "field", "ip": ["%s"], "balancerTag": "ai-best"}' "$_dv"
+            elif [ "$_ot" = "BALANCER" ]; then
               printf ',\n      {"type": "field", "ip": ["%s"], "balancerTag": "auto-best"}' "$_dv"
             else
               printf ',\n      {"type": "field", "ip": ["%s"], "outboundTag": "DIRECT"}' "$_dv"
@@ -387,12 +408,12 @@ render_xray_cfg() {
       done < "$RUN_DIR/domain_rules.conf"
     fi
 
-    # Russia direct rule (geoip:ru / geosite:category-ru)
+    # Russia direct
     printf ',\n      {"type": "field", "domain": ["geosite:category-gov-ru", "geosite:category-bank-ru", "geosite:category-ru"], "outboundTag": "DIRECT"}'
     printf ',\n      {"type": "field", "ip": ["geoip:ru"], "outboundTag": "DIRECT"}'
 
-    # Catch-all to auto-best balancer
-    if [ "${_node_count:-0}" -gt 0 ]; then
+    # Catch-all
+    if [ "${_gen_count:-0}" -gt 0 ]; then
       printf ',\n      {"type": "field", "network": "tcp,udp", "balancerTag": "auto-best"}'
     else
       printf ',\n      {"type": "field", "network": "tcp,udp", "outboundTag": "DIRECT"}'
@@ -402,10 +423,11 @@ render_xray_cfg() {
     printf '}\n'
   } > "$_tmp"
 
-  rm -f "$_uris" "$_outbounds_file" "$_tags_file"
+  rm -f "$_uris" "$_outbounds_file" "$_tags_file" "$_ai_tags_file"
   chmod 0600 "$_tmp" 2>/dev/null || true
   mv -f "$_tmp" "$RUNTIME_CFG"
-  echo "$_node_count" > "$RUN_DIR/nodes.count"
+  echo "$_total_count" > "$RUN_DIR/nodes.count"
+  echo "$_ai_count" > "$RUN_DIR/ai_nodes.count"
   return 0
 }
 
@@ -414,32 +436,56 @@ xray_check_cfg() {
   XRAY_LOCATION_ASSET="$XRAY_ASSET" "$XRAY_BIN" run -test -c "$RUNTIME_CFG" > "$XRAY_CHECK_LOG" 2>&1
 }
 
-# Setup policy routing for MetaTun (called ONLY on explicit `action.sh start`, never during install!)
-xray_setup_tun_routes() {
-  _i=0
-  while [ "$_i" -lt 15 ]; do
-    [ -d "/sys/class/net/$TUN_DEV" ] && break
-    sleep 1
-    _i=$((_i + 1))
-  done
-  [ -d "/sys/class/net/$TUN_DEV" ] || return 1
+xray_setup_tproxy() {
+  xray_teardown_tproxy
 
-  ip addr replace "$TUN_ADDR" dev "$TUN_DEV" 2>/dev/null || true
-  ip link set "$TUN_DEV" mtu 1400 up 2>/dev/null || true
-  ip route replace default dev "$TUN_DEV" table "$TUN_TABLE" 2>/dev/null || true
+  # Policy routing: fwmark 0x222 -> local table 2022
+  ip rule add pref "$TPROXY_PREF" fwmark "$TPROXY_MARK_HEX" lookup "$TPROXY_TABLE" 2>/dev/null || return 1
+  ip route replace local 0.0.0.0/0 dev lo table "$TPROXY_TABLE" 2>/dev/null || return 1
 
-  # Ensure Xray's own marked sockets (0x20000000) bypass TUN table
-  ip rule del pref 8990 2>/dev/null || true
-  ip rule del pref "$TUN_RULE_PREF" 2>/dev/null || true
-  ip rule add pref 8990 fwmark "$XRAY_MARK_HEX/$XRAY_MARK_HEX" lookup main 2>/dev/null || true
-  ip rule add pref "$TUN_RULE_PREF" from all lookup "$TUN_TABLE" 2>/dev/null || true
+  # Outbound marking chain (routes local app traffic into PREROUTING TPROXY via lo)
+  iptables -t mangle -N XRAY_OUT 2>/dev/null || iptables -t mangle -F XRAY_OUT
+  iptables -t mangle -A XRAY_OUT -o lo -j RETURN
+  iptables -t mangle -A XRAY_OUT -d 0.0.0.0/8 -j RETURN
+  iptables -t mangle -A XRAY_OUT -d 10.0.0.0/8 -j RETURN
+  iptables -t mangle -A XRAY_OUT -d 127.0.0.0/8 -j RETURN
+  iptables -t mangle -A XRAY_OUT -d 169.254.0.0/16 -j RETURN
+  iptables -t mangle -A XRAY_OUT -d 172.16.0.0/12 -j RETURN
+  iptables -t mangle -A XRAY_OUT -d 192.168.0.0/16 -j RETURN
+  iptables -t mangle -A XRAY_OUT -d 224.0.0.0/4 -j RETURN
+  iptables -t mangle -A XRAY_OUT -d 240.0.0.0/4 -j RETURN
+  iptables -t mangle -A XRAY_OUT -m mark --mark "$XRAY_MARK_HEX/$XRAY_MARK_HEX" -j RETURN
+  iptables -t mangle -A XRAY_OUT -m mark --mark "$Z2_MARK_HEX/$Z2_MARK_HEX" -j RETURN
+  iptables -t mangle -A XRAY_OUT -p tcp -j MARK --set-mark "$TPROXY_MARK_HEX"
+  iptables -t mangle -A XRAY_OUT -p udp -j MARK --set-mark "$TPROXY_MARK_HEX"
+
+  # Prerouting TPROXY chain
+  iptables -t mangle -N XRAY_PRE 2>/dev/null || iptables -t mangle -F XRAY_PRE
+  iptables -t mangle -A XRAY_PRE -d 0.0.0.0/8 -j RETURN
+  iptables -t mangle -A XRAY_PRE -d 10.0.0.0/8 -j RETURN
+  iptables -t mangle -A XRAY_PRE -d 127.0.0.0/8 -j RETURN
+  iptables -t mangle -A XRAY_PRE -d 169.254.0.0/16 -j RETURN
+  iptables -t mangle -A XRAY_PRE -d 172.16.0.0/12 -j RETURN
+  iptables -t mangle -A XRAY_PRE -d 192.168.0.0/16 -j RETURN
+  iptables -t mangle -A XRAY_PRE -d 224.0.0.0/4 -j RETURN
+  iptables -t mangle -A XRAY_PRE -d 240.0.0.0/4 -j RETURN
+  iptables -t mangle -A XRAY_PRE -p tcp -m mark --mark "$TPROXY_MARK_HEX" -j TPROXY --on-port "$TPROXY_PORT" --tproxy-mark "$TPROXY_MARK_HEX"
+  iptables -t mangle -A XRAY_PRE -p udp -m mark --mark "$TPROXY_MARK_HEX" -j TPROXY --on-port "$TPROXY_PORT" --tproxy-mark "$TPROXY_MARK_HEX"
+
+  iptables -t mangle -I OUTPUT -j XRAY_OUT
+  iptables -t mangle -I PREROUTING -j XRAY_PRE
   return 0
 }
 
-xray_teardown_tun_routes() {
-  ip rule del pref 8990 2>/dev/null || true
-  ip rule del pref "$TUN_RULE_PREF" 2>/dev/null || true
-  ip route flush table "$TUN_TABLE" 2>/dev/null || true
+xray_teardown_tproxy() {
+  iptables -t mangle -D OUTPUT -j XRAY_OUT 2>/dev/null || true
+  iptables -t mangle -D PREROUTING -j XRAY_PRE 2>/dev/null || true
+  iptables -t mangle -F XRAY_OUT 2>/dev/null || true
+  iptables -t mangle -X XRAY_OUT 2>/dev/null || true
+  iptables -t mangle -F XRAY_PRE 2>/dev/null || true
+  iptables -t mangle -X XRAY_PRE 2>/dev/null || true
+  ip rule del pref "$TPROXY_PREF" 2>/dev/null || true
+  ip route flush table "$TPROXY_TABLE" 2>/dev/null || true
 }
 
 start_xray() {
@@ -462,8 +508,8 @@ start_xray() {
     echo "[xray] exited immediately" >> "$XRAY_LOG"
     return 1
   fi
-  xray_setup_tun_routes || {
-    echo "[xray] MetaTun route setup failed — stopping orphan xray" >> "$XRAY_LOG"
+  xray_setup_tproxy || {
+    echo "[xray] TPROXY setup failed — stopping orphan xray" >> "$XRAY_LOG"
     stop_xray
     return 1
   }
@@ -471,7 +517,7 @@ start_xray() {
 }
 
 stop_xray() {
-  xray_teardown_tun_routes
+  xray_teardown_tproxy
   if [ -f "$XRAY_PID" ]; then
     _p=$(cat "$XRAY_PID" 2>/dev/null)
     [ -n "$_p" ] && kill "$_p" 2>/dev/null || true
