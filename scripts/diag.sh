@@ -11,7 +11,6 @@ net_probe_block() {
     _p_pref=8988
     _p_curl="/data/local/tmp/.nb_probe_curl.$$"
     _p_mode="CURRENT"
-    _p_cmd_prefix=""
     _p_bin="$_cb"
 
     probe_cleanup() {
@@ -21,6 +20,9 @@ net_probe_block() {
             rm -f "$_p_curl"
         fi
     }
+    _old_int=$(trap -p INT 2>/dev/null || true)
+    _old_term=$(trap -p TERM 2>/dev/null || true)
+    trap 'probe_cleanup; type release_lock >/dev/null 2>&1 && release_lock; exit 130' INT TERM
 
     if [ -n "$_p_bb" ] && "$_p_bb" setuidgid "${_p_uid}:${_p_gid}" true 2>/dev/null; then
         if cp "$_cb" "$_p_curl" 2>/dev/null && chmod 0755 "$_p_curl" 2>/dev/null; then
@@ -62,7 +64,6 @@ net_probe_block() {
     # L3 raw IP test (bypasses DNS and SNI to distinguish L3 Drop/Whitelist vs L7 RST)
     _l3_err_f="/data/local/tmp/.nb_probe_l3.$$"
     _l3_code=$(_p_run -sS -o /dev/null -w "%{http_code}" --connect-timeout 3 --max-time 4 "https://1.1.1.1/cdn-cgi/trace" 2>"$_l3_err_f" || true)
-    _l3_rc=$?
     _l3_err=$(tr '\r\n' ' ' < "$_l3_err_f" 2>/dev/null || true)
     rm -f "$_l3_err_f"
     [ -n "$_l3_code" ] || _l3_code="000"
@@ -81,6 +82,8 @@ net_probe_block() {
     case "$_cf_err" in *"Reset by peer"*|*"reset by peer"*|*"SSL"*|*"TLS"*|*"alert"*) _cf_rst=1 ;; esac
 
     probe_cleanup
+    eval "${_old_int:-trap - INT}"
+    eval "${_old_term:-trap - TERM}"
 
     if [ "$_ru_ok" -eq 0 ] && [ "$_cf_code" = "000" ] && [ "$_l3_code" = "000" ]; then
         echo "NET_PROBE: OFFLINE | MODE=$_p_mode | RU=$_ru_code | L3=$_l3_code | CF=$_cf_code (${_cf_sz} B) | Нет доступа к сети"
@@ -99,7 +102,7 @@ net_probe_block() {
     fi
 
     _dns_sys=$("$_cb" -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 3 "https://ya.ru/" 2>/dev/null || true)
-    _dns_doh=$("$_cb" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 3 "https://1.1.1.1/cdn-cgi/trace" 2>/dev/null || true)
+    _dns_doh=$("$_cb" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code}" --connect-timeout 2 --max-time 3 "https://one.one.one.one/cdn-cgi/trace" 2>/dev/null || true)
     echo "NET_DNS: SYS=${_dns_sys:-000} | YANDEX=${_ru_code} | DOH=${_dns_doh:-000}"
 
     _dc=$("$_cb" --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 -sS -o /dev/null -w "%{http_code}/%{time_total}s" --connect-timeout 3 --max-time 5 "https://discord.com/api/v10/gateway" 2>/dev/null || true); [ -n "$_dc" ] || _dc="000/0s"
@@ -120,7 +123,11 @@ net_probe_block() {
         2*|3*)
             case "${_dc:-000}/${_yt:-000}/${_tg:-000}" in
                 000/*000/*000*)
-                    echo "NET_HINT: Базовый интернет работает (RU=${_ru_code}), но DC/YT/TG = 000 — вероятно, зависла сотовая сессия (попробуйте авиарежим на 5 сек) или оператор режет прокси-ноды напрямую (включите Мост)."
+                    if wifi_active; then
+                        echo "NET_HINT: Базовый интернет по Wi-Fi работает (RU=${_ru_code}), но DC/YT/TG = 000 — проверьте прокси-ноды/подписку или переключитесь на другую сеть/включите Zapret2."
+                    else
+                        echo "NET_HINT: Базовый интернет работает (RU=${_ru_code}), но DC/YT/TG = 000 — вероятно, зависла сотовая сессия (попробуйте авиарежим на 5 сек) или оператор режет прокси-ноды напрямую (включите Мост)."
+                    fi
                     ;;
             esac
             ;;

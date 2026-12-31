@@ -75,11 +75,11 @@
 
     const backdrop = document.createElement("div");
     backdrop.id = "dfxPresetModal";
-    backdrop.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(4,4,10,0.88);display:flex;align-items:flex-start;justify-content:center;padding:48px 14px 18px;overflow:hidden;";
+    backdrop.className = "modal-backdrop";
+    backdrop.style.zIndex = "70";
 
     const box = document.createElement("div");
-    box.className = "card";
-    box.style.cssText = "width:100%;max-width:380px;max-height:76vh;display:flex;flex-direction:column;margin:0;border-color:var(--border-hi);background:#12111d;";
+    box.className = "modal-sheet";
 
     const head = document.createElement("div");
     head.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;";
@@ -187,6 +187,7 @@
     const intercept = (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
+      if (document.getElementById("dfxPresetModal")) return;
       sel.blur();
       if (typeof vib === "function") vib();
       openPresetPicker(sel, titleText);

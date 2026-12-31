@@ -4,6 +4,15 @@ window.convertXrayJsonToUris = function convertXrayJsonToUris(rawText) {
   try { data = JSON.parse(rawText); } catch (_) { return null; }
   const outbounds = Array.isArray(data?.outbounds) ? data.outbounds : (Array.isArray(data) ? data : null);
   if (!outbounds) return null;
+  const encodeB64 = (str) => {
+    if (typeof toBase64 === "function") return toBase64(str);
+    const bytes = new TextEncoder().encode(String(str));
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin);
+  };
 
   const uris = [];
   outbounds.forEach((ob, idx) => {
@@ -68,7 +77,7 @@ window.convertXrayJsonToUris = function convertXrayJsonToUris(rawText) {
     } else if (proto === "shadowsocks") {
       const srv = ob.settings?.servers?.[0];
       if (!srv?.address || !srv?.port || !srv?.method || !srv?.password) return;
-      const cred = toBase64(`${srv.method}:${srv.password}`).replace(/=+$/, "");
+      const cred = encodeB64(`${srv.method}:${srv.password}`).replace(/=+$/, "");
       const hostFmt = srv.address.includes(":") ? `[${srv.address}]` : srv.address;
       uris.push(`ss://${cred}@${hostFmt}:${srv.port}#${encodeURIComponent(tag)}`);
     } else if (proto === "vmess") {
@@ -83,7 +92,7 @@ window.convertXrayJsonToUris = function convertXrayJsonToUris(rawText) {
         host: ws.headers?.Host || ts.serverName || "", path: ws.path || "",
         tls: sec === "tls" ? "tls" : "", sni: ts.serverName || ""
       };
-      uris.push("vmess://" + toBase64(JSON.stringify(obj)));
+      uris.push("vmess://" + encodeB64(JSON.stringify(obj)));
     }
   });
   return uris;

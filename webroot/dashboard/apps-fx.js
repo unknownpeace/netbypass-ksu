@@ -41,8 +41,11 @@
       vib();
       if (!state.afAppsLoaded && typeof loadInstalledApps === "function") {
         ruBanksBtn.disabled = true;
-        await loadInstalledApps(false);
-        ruBanksBtn.disabled = false;
+        try {
+          await loadInstalledApps(false);
+        } finally {
+          ruBanksBtn.disabled = false;
+        }
       }
       const list = Array.isArray(state.afApps) ? state.afApps : [];
       const found = list.filter((a) => RU_BANK_RE.test(a?.pkg || ""));

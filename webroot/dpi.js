@@ -547,7 +547,16 @@ function renderCustomPresets(customPresets) {
     del.className = "btn btn-xs btn-danger";
     del.textContent = "Удал.";
     del.setAttribute("data-mutating", "1");
-    del.onclick = () => runAct(`preset-delete '${escSh(name)}'`, 15000, del, "idle");
+    del.onclick = async () => {
+      const ok = await openConfirmModal({
+        title: "Удалить стратегию?",
+        message: `Удалить «${displayPresetName(name)}» (${name})?`,
+        confirmText: "Удалить",
+        cancelText: "Отмена"
+      });
+      if (!ok) return;
+      runAct(`preset-delete '${escSh(name)}'`, 15000, del, "idle");
+    };
 
     btns.appendChild(fav);
     btns.appendChild(ren);

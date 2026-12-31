@@ -22,6 +22,7 @@ chown -R 0:0 "$MODPATH"
 find "$MODPATH" -type d -exec chmod 0755 {} +
 find "$MODPATH" -type f -exec chmod 0644 {} +
 chmod 0755 "$MODPATH/bin/mihomo" "$MODPATH/bin/nfqws2" "$MODPATH/bin/curl" "$MODPATH/action.sh" "$MODPATH/service.sh" "$MODPATH/uninstall.sh" "$MODPATH/update.sh"
+[ -f "$MODPATH/bin/netbypass-mcp" ] && chmod 0755 "$MODPATH/bin/netbypass-mcp"
 chmod 0755 "$MODPATH/scripts"/*.sh
 
 mkdir -p /data/adb/netbypass_ksu
@@ -33,7 +34,7 @@ if [ -s /data/adb/modules/netbypass_ksu/config/zapret2.conf ]; then
     cp -f /data/adb/modules/netbypass_ksu/config/zapret2.conf "$_tmp_conf"
     if [ -s "$_tmp_conf" ] && /system/bin/sh -n "$_tmp_conf" >/dev/null 2>&1; then
         mv -f "$_tmp_conf" "$MODPATH/config/zapret2.conf"
-        chmod 0644 "$MODPATH/config/zapret2.conf"
+        chmod 0600 "$MODPATH/config/zapret2.conf"
     else
         rm -f "$_tmp_conf"
         ui_print "! [WARN] Old zapret2.conf invalid, using default"

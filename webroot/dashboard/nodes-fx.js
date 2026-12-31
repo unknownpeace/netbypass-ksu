@@ -18,6 +18,11 @@
       deadEl.textContent = "—";
       bestEl.textContent = "—";
       protosEl.innerHTML = "";
+      const errSpan = document.createElement("span");
+      errSpan.className = "hint";
+      errSpan.style.color = "var(--err)";
+      errSpan.textContent = `Ошибка API (${res.status || "нет связи"}) — проверьте Mihomo`;
+      protosEl.appendChild(errSpan);
       return;
     }
 
@@ -55,6 +60,13 @@
     bestEl.textContent = best !== null ? `${best}ms` : "—";
 
     protosEl.innerHTML = "";
+    if (!nodes.length) {
+      const emp = document.createElement("span");
+      emp.className = "hint";
+      emp.textContent = "Нет нод в провайдерах";
+      protosEl.appendChild(emp);
+      return;
+    }
     const sorted = [...protoCounts.entries()].sort((a, b) => b[1] - a[1]);
     for (const [proto, cnt] of sorted) {
       const pill = document.createElement("span");

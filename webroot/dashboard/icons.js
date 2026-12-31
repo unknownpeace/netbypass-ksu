@@ -324,6 +324,17 @@
   ];
 
   const BY_KEY = new Map(SERVICES.map((s) => [s.key, s]));
+  const RU_KEYS = new Set([
+    "habr", "yoomoney", "2gis", "zvuk", "mtsmusic",
+    "ivi", "okko", "wink", "kion", "premier", "startru", "amediateka",
+    "sber", "tbank", "vtb", "alfabank", "gpb", "sovcombank", "raiffeisen", "ozonbank", "bank",
+    "rustore", "magnit", "pyaterochka", "dodo",
+    "yalice", "ymusic", "kinopoisk", "ygo", "ymarket", "ymaps", "yeda", "ydisk", "ymail", "ypay", "yandex",
+    "vkmusic", "vkvideo", "okru", "vk", "max", "rutube",
+    "ozon", "wb", "avito", "samokat", "kuper", "vkusvill", "lenta", "dnsshop", "mvideo",
+    "citilink", "cdek", "hhru", "cian", "autoru", "dromru", "aptekaru", "gov", "carrier", "ru"
+  ]);
+  const isRuKey = (key) => RU_KEYS.has(key);
   const TUNNEL_SVC = { key: "tunnel", label: "Туннель", svg: SVGS.tunnel, color: "#94a3b8" };
   const ADBLOCK_PROFILES = {
     "hagezi-pro": {
@@ -558,5 +569,5 @@
     return el;
   }
 
-  window.DashIcons = { classify, makeChip, makeIconSpan, SERVICES, SVGS, ADBLOCK_PROFILES, getAdblockProfile, setActiveAdblock };
+  window.DashIcons = { classify, makeChip, makeIconSpan, SERVICES, SVGS, ADBLOCK_PROFILES, getAdblockProfile, setActiveAdblock, RU_KEYS, isRuKey };
 })();

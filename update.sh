@@ -37,7 +37,12 @@ trap 'if [ "$PREV_STOPPED" = 1 ] && [ "$PREV_MODE" != "none" ]; then /system/bin
 BB=$(find_busybox) || { echo "[ERR] BusyBox not found"; exit 1; }
 
 safe_tar_check() {
-    "$BB" tar -tzf "$1" 2>/dev/null | grep -qE '(^/|^\.\./|/\.\./)' && return 1
+    _tar_names=$("$BB" tar -tzf "$1" 2>&1) || return 1
+    [ -n "$_tar_names" ] || return 1
+    printf '%s\n' "$_tar_names" | grep -qE '(removing leading|^/|(^|/)\.\.(/|$))' && return 1
+    _tar_list=$("$BB" tar -tvzf "$1" 2>&1) || return 1
+    printf '%s\n' "$_tar_list" | grep -q 'removing leading' && return 1
+    printf '%s\n' "$_tar_list" | awk '!/^[-d]/ { bad=1; exit } END { exit bad }' || return 1
     return 0
 }
 
@@ -127,6 +132,7 @@ update_z2_core() {
     fi
     TAR_URL="https://github.com/bol-van/zapret2/releases/download/$TAG/zapret2-$TAG.tar.gz"
     dl "$TAR_URL" "$TMP/z2.tar.gz" || { echo "[ERR] Zapret2 download failed"; return 1; }
+    safe_tar_check "$TMP/z2.tar.gz" || { echo "[ERR] Unsafe paths in zapret2 archive"; return 1; }
     mkdir -p "$TMP/z2_ext" && "$BB" tar -xzf "$TMP/z2.tar.gz" -C "$TMP/z2_ext" || return 1
     NEW_BIN=$("$BB" find "$TMP/z2_ext" -path "*/binaries/${Z2_ARCH}/nfqws2" -type f | head -n 1)
     [ -f "$NEW_BIN" ] || { echo "[ERR] ${Z2_ARCH}/nfqws2 not found"; return 1; }
@@ -147,6 +153,7 @@ update_presets() {
         dl "$u" "$TMP/presets.tar.gz" && { OK_DL=1; break; }
     done
     [ "$OK_DL" = 1 ] || { echo "[ERR] Failed to download presets"; return 1; }
+    safe_tar_check "$TMP/presets.tar.gz" || { echo "[ERR] Unsafe paths in presets archive"; return 1; }
     mkdir -p "$TMP/p_ext" && "$BB" tar -xzf "$TMP/presets.tar.gz" -C "$TMP/p_ext" || return 1
     P_DIR=$("$BB" find "$TMP/p_ext" -type d -name presets | head -n 1)
     [ -d "$P_DIR" ] || return 1
@@ -263,16 +270,17 @@ update_module() {
         *) echo "[ERR] Untrusted scriptsUrl: $SCRIPTS_URL"; return 1 ;;
     esac
     dl "$SCRIPTS_URL" "$TMP/scripts.tar.gz" || { echo "[ERR] Module scripts download failed"; return 1; }
-    SCRIPTS_SHA=$(sed -n 's/.*"scriptsSha256":[[:space:]]*"\([0-9a-fA-F]\{64\}\)".*/\1/p' "$TMP/mod_upd.json" | head -n 1)
-    if [ -n "$SCRIPTS_SHA" ]; then
-        GOT_SHA=$(sha256sum "$TMP/scripts.tar.gz" 2>/dev/null | awk '{print $1}')
-        [ -n "$GOT_SHA" ] || GOT_SHA=$("$BB" sha256sum "$TMP/scripts.tar.gz" 2>/dev/null | awk '{print $1}')
-        if [ -n "$GOT_SHA" ] && [ "$GOT_SHA" != "$SCRIPTS_SHA" ]; then
-            echo "[ERR] scripts.tar.gz SHA-256 mismatch (got $GOT_SHA, expected $SCRIPTS_SHA)"
-            return 1
-        fi
-        echo "[OK] SHA-256 verified."
+    SCRIPTS_SHA=$(sed -n 's/.*"scriptsSha256":[[:space:]]*"\([0-9a-fA-F]\{64\}\)".*/\1/p' "$TMP/mod_upd.json" | head -n 1 | tr 'A-F' 'a-f')
+    [ -n "$SCRIPTS_SHA" ] || { echo "[ERR] Missing scriptsSha256 in update.json"; return 1; }
+    GOT_SHA=$(sha256sum "$TMP/scripts.tar.gz" 2>/dev/null | awk '{print $1}')
+    [ -n "$GOT_SHA" ] || GOT_SHA=$("$BB" sha256sum "$TMP/scripts.tar.gz" 2>/dev/null | awk '{print $1}')
+    GOT_SHA=$(printf '%s' "$GOT_SHA" | tr 'A-F' 'a-f')
+    [ -n "$GOT_SHA" ] || { echo "[ERR] Cannot compute SHA-256 of scripts.tar.gz"; return 1; }
+    if [ "$GOT_SHA" != "$SCRIPTS_SHA" ]; then
+        echo "[ERR] scripts.tar.gz SHA-256 mismatch (got $GOT_SHA, expected $SCRIPTS_SHA)"
+        return 1
     fi
+    echo "[OK] SHA-256 verified."
     safe_tar_check "$TMP/scripts.tar.gz" || { echo "[ERR] Unsafe paths in scripts archive"; return 1; }
     mkdir -p "$TMP/mod_ext"
     "$BB" tar -xzf "$TMP/scripts.tar.gz" -C "$TMP/mod_ext" || { echo "[ERR] Module scripts unpack failed"; return 1; }

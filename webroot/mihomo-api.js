@@ -2,6 +2,7 @@
 (function initMihomoApiClient() {
   const DEFAULT_BASE = "http://127.0.0.1:9090";
   const DEFAULT_TEST_URL = "https://www.gstatic.com/generate_204";
+  let _speedTestInFlight = false;
 
   function baseUrl() {
     return (typeof MH_API === "string" && MH_API) ? MH_API.replace(/\/+$/, "") : DEFAULT_BASE;
@@ -75,6 +76,105 @@
       if (onError) ws.onerror = onError;
       if (onClose) ws.onclose = onClose;
       return ws;
+    },
+    async speedTest({ bytes = 5000000, timeoutSec = 25, group = "" } = {}) {
+      if (_speedTestInFlight) {
+        return { ok: false, error: "Замер скорости уже выполняется" };
+      }
+      _speedTestInFlight = true;
+      const reqBytes = Math.max(500000, Math.min(25000000, Number(bytes) || 5000000));
+      const tSec = Math.max(5, Math.min(45, Number(timeoutSec) || 25));
+      const targetGroup = String(group || "").trim();
+      const esc = (s) => String(s).replace(/'/g, "'\\''");
+      let activeRoute = "";
+      let addedRule = false;
+      const modDir = "/data/adb/modules/netbypass_ksu";
+      const act = `${modDir}/action.sh`;
+      const drFile = "/data/adb/netbypass_ksu/domain_rules.conf";
+      try {
+        try {
+          const pr = await req("/proxies", { timeoutMs: 3000 });
+          if (pr.ok && pr.data?.proxies) {
+            const lookup = targetGroup || "🌍 Мир";
+            activeRoute = pr.data.proxies[lookup]?.now || "";
+          }
+        } catch (_) {}
+        if (targetGroup && activeRoute === "REJECT") {
+          return { ok: false, group: targetGroup, activeRoute, error: "Группа настроена на REJECT" };
+        }
+
+        if (targetGroup) {
+          const chk = await ksuExec(`grep -qE '^[^#]*\\|proof\\.ovh\\.net\\|' '${drFile}' 2>/dev/null && echo YES || echo NO`, 5000);
+          if (!String(chk.stdout || "").includes("YES")) {
+            const add = await ksuExec(`/system/bin/sh '${act}' domain-rules-add-batch proof.ovh.net '${esc(targetGroup)}'`, 20000);
+            if (add.errno !== 0 && !String(add.stdout || "").includes("[OK]")) {
+              return { ok: false, activeRoute, error: `Не удалось направить тест через «${targetGroup}»` };
+            }
+            addedRule = true;
+            await new Promise((r) => setTimeout(r, 500));
+          }
+        }
+
+        const allCandidates = [
+          {
+            source: "proof.ovh.net",
+            cmd: (cb) => `"$cb" -sSL -A "curl/8.12.1" -H "Range: bytes=0-${reqBytes - 1}" -o /dev/null -w '%{http_code} %{size_download} %{time_starttransfer} %{time_total}' --connect-timeout 6 --max-time ${tSec} 'https://proof.ovh.net/files/100Mb.dat'`
+          },
+          {
+            source: "speed.cloudflare.com/__down",
+            cmd: (cb) => `"$cb" -sSL -A "curl/8.12.1" -H "Referer: https://speed.cloudflare.com/" -o /dev/null -w '%{http_code} %{size_download} %{time_starttransfer} %{time_total}' --connect-timeout 6 --max-time ${tSec} 'https://speed.cloudflare.com/__down?bytes=${reqBytes}'`
+          },
+          {
+            source: "speed.hetzner.de",
+            cmd: (cb) => `"$cb" -sSL -A "curl/8.12.1" -H "Range: bytes=0-${reqBytes - 1}" -o /dev/null -w '%{http_code} %{size_download} %{time_starttransfer} %{time_total}' --connect-timeout 6 --max-time ${tSec} 'https://speed.hetzner.de/100MB.bin'`
+          }
+        ];
+        const candidates = targetGroup ? [allCandidates[0]] : allCandidates;
+
+        let lastErr = "Нет ответа от серверов замера";
+        for (const c of candidates) {
+          const sh = `cb='${modDir}/bin/curl'; [ -x "$cb" ] || cb="$(command -v curl 2>/dev/null)"; [ -n "$cb" ] || { echo "NO_CURL"; exit 1; }; ${c.cmd("$cb")}`;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const res = await ksuExec(sh, (tSec + 8) * 1000);
+            const out = String(res.stdout || "").trim();
+            if (out.includes("NO_CURL")) {
+              return { ok: false, activeRoute, error: "curl не найден в модуле" };
+            }
+            const parts = out.split(/\s+/);
+            const code = Number(parts[0]) || 0;
+            const size = Number(parts[1]) || 0;
+            const ttfb = Number(parts[2]) || 0;
+            const total = Number(parts[3]) || 0;
+            if ((code === 200 || code === 206) && size >= Math.min(Math.floor(reqBytes * 0.5), 100000) && total > 0.05) {
+              return {
+                ok: true,
+                source: c.source,
+                activeRoute,
+                httpStatus: code,
+                bytes: size,
+                ttfbMs: Math.round(ttfb * 1000),
+                durationSec: Number(total.toFixed(2)),
+                mbps: Number(((size * 8) / (total * 1e6)).toFixed(1)),
+                mBytesPerSec: Number((size / (total * 1e6)).toFixed(2))
+              };
+            }
+            const errText = String(res.stderr || "").trim();
+            lastErr = code ? `HTTP ${code} (${size} B)` : (errText || "Timeout");
+            const isTransient = res.errno === 35 || /curl:\s*\(35\)|unexpected eof/i.test(errText);
+            if (attempt === 0 && isTransient) {
+              await new Promise((r) => setTimeout(r, 300));
+              continue;
+            }
+            break;
+          }
+        }
+        return { ok: false, activeRoute, error: lastErr };
+      } finally {
+        if (addedRule) {
+          try { await ksuExec(`/system/bin/sh '${act}' domain-rules-del proof.ovh.net`, 20000); } catch (_) {}
+        }
+        _speedTestInFlight = false;
+      }
     }
   };
 })();

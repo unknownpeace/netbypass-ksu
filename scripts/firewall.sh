@@ -55,15 +55,16 @@ ipt_drop_chain() {
 probe_mangle_rule() {
     _b="$1"; shift
     _t="$_b $IPT_WAIT -t mangle"
-    $_t -N Z2_PROBE 2>/dev/null
-    $_t -F Z2_PROBE 2>/dev/null
-    if $_t -A Z2_PROBE "$@" >/dev/null 2>&1; then
-        $_t -F Z2_PROBE 2>/dev/null
-        $_t -X Z2_PROBE 2>/dev/null
+    _pc="Z2_PRB_$$"
+    $_t -N "$_pc" 2>/dev/null
+    $_t -F "$_pc" 2>/dev/null
+    if $_t -A "$_pc" "$@" >/dev/null 2>&1; then
+        $_t -F "$_pc" 2>/dev/null
+        $_t -X "$_pc" 2>/dev/null
         return 0
     fi
-    $_t -F Z2_PROBE 2>/dev/null
-    $_t -X Z2_PROBE 2>/dev/null
+    $_t -F "$_pc" 2>/dev/null
+    $_t -X "$_pc" 2>/dev/null
     return 1
 }
 
@@ -87,12 +88,15 @@ ipv6_guard_start() {
     ip6tables $IPT_WAIT -N MH_BLOCK6 2>/dev/null || true
     ip6tables $IPT_WAIT -F MH_BLOCK6 2>/dev/null || true
     ip6tables $IPT_WAIT -A MH_BLOCK6 -o lo -j RETURN 2>/dev/null || true
-    ip6tables $IPT_WAIT -A MH_BLOCK6 -d fe80::/10 -j RETURN 2>/dev/null || true
-    ip6tables $IPT_WAIT -A MH_BLOCK6 -d fc00::/7 -j RETURN 2>/dev/null || true
-    ip6tables $IPT_WAIT -A MH_BLOCK6 -d ff00::/8 -j RETURN 2>/dev/null || true
     ip6tables $IPT_WAIT -A MH_BLOCK6 -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN 2>/dev/null || true
     ip6tables $IPT_WAIT -A MH_BLOCK6 -m mark --mark "$Z2_PROXY_MARK/$Z2_PROXY_MARK" -j RETURN 2>/dev/null || true
     ip6tables $IPT_WAIT -A MH_BLOCK6 -m mark --mark "$FWMARK/$FWMARK" -j RETURN 2>/dev/null || true
+    # Block link-local/ULA IPv6 DNS leaks (port 53) before allowing fe80::/10 and fc00::/7
+    ip6tables $IPT_WAIT -A MH_BLOCK6 -p udp --dport 53 -j REJECT --reject-with icmp6-adm-prohibited 2>/dev/null || ip6tables $IPT_WAIT -A MH_BLOCK6 -p udp --dport 53 -j DROP 2>/dev/null || true
+    ip6tables $IPT_WAIT -A MH_BLOCK6 -p tcp --dport 53 -j REJECT --reject-with icmp6-adm-prohibited 2>/dev/null || ip6tables $IPT_WAIT -A MH_BLOCK6 -p tcp --dport 53 -j DROP 2>/dev/null || true
+    ip6tables $IPT_WAIT -A MH_BLOCK6 -d fe80::/10 -j RETURN 2>/dev/null || true
+    ip6tables $IPT_WAIT -A MH_BLOCK6 -d fc00::/7 -j RETURN 2>/dev/null || true
+    ip6tables $IPT_WAIT -A MH_BLOCK6 -d ff00::/8 -j RETURN 2>/dev/null || true
     ip6tables $IPT_WAIT -A MH_BLOCK6 -j REJECT --reject-with icmp6-adm-prohibited 2>/dev/null || ip6tables $IPT_WAIT -A MH_BLOCK6 -j DROP 2>/dev/null || true
     ip6tables $IPT_WAIT -C OUTPUT -j MH_BLOCK6 2>/dev/null || ip6tables $IPT_WAIT -I OUTPUT -j MH_BLOCK6 2>/dev/null || true
 }
@@ -120,6 +124,10 @@ dns_guard_start() {
     $_nd -A MH_LOCAL_DNS -m mark --mark "$MH_MARK/$MH_MARK" -j RETURN 2>/dev/null || true
     $_nd -A MH_LOCAL_DNS -m mark --mark "$Z2_PROXY_MARK/$Z2_PROXY_MARK" -j RETURN 2>/dev/null || true
     $_nd -A MH_LOCAL_DNS -m mark --mark "$FWMARK/$FWMARK" -j RETURN 2>/dev/null || true
+    # Exempt apps excluded from MetaTun so they receive real IPs instead of Fake-IP 198.18.x.x
+    for _bu in $(resolve_z2_bypass_uids); do
+        [ -n "$_bu" ] && $_nd -A MH_LOCAL_DNS -m owner --uid-owner "$_bu" -j RETURN 2>/dev/null || true
+    done
     $_nd -A MH_LOCAL_DNS -d 127.0.0.0/8 -p udp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" 2>/dev/null || true
     $_nd -A MH_LOCAL_DNS -d 127.0.0.0/8 -p tcp --dport 53 -j REDIRECT --to-ports "$DNS_PORT" 2>/dev/null || true
     $_nd -A MH_LOCAL_DNS -o lo -j RETURN 2>/dev/null || true
@@ -278,6 +286,7 @@ tether_start() {
 
 tether_ensure() {
     has_tether_iface || return 0
+    [ "$(cat /proc/sys/net/ipv4/ip_forward 2>/dev/null)" = "1" ] || { [ -w /proc/sys/net/ipv4/ip_forward ] && echo 1 > /proc/sys/net/ipv4/ip_forward 2>/dev/null || true; }
     if ! iptables $IPT_WAIT -L MH_TETHER -n >/dev/null 2>&1 \
         || ! iptables $IPT_WAIT -t nat -C POSTROUTING -j MH_TETHER_NAT 2>/dev/null \
         || ! iptables $IPT_WAIT -t nat -C PREROUTING -j "$IPT_TETHER_DNS" 2>/dev/null; then

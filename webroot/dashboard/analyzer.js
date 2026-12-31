@@ -79,6 +79,10 @@
   let ws = null;
   let logsWs = null;
   let pollTimer = null;
+  let wsFallbackTimer = null;
+  let logsRetryTimer = null;
+  let logsRetries = 0;
+  let closeAllArmedUntil = 0;
   let latestConns = [];
   let blockedItems = [];
   const MAX_BLOCKED = 60;
@@ -91,25 +95,28 @@
   const cntBkEl = $("dashCntBlk");
   const goBlockedEl = $("dashGoBlocked");
 
-  const RU_KEYS = new Set(["ru", "bank", "yandex", "vk", "ozon", "wb", "avito", "gov", "rustore", "magnit", "pyaterochka", "dodo", "max", "rutube", "carrier"]);
+  const isRuSvc = (key) => window.DashIcons?.isRuKey
+    ? window.DashIcons.isRuKey(key)
+    : ["ru", "bank", "yandex", "vk", "ozon", "wb", "avito", "gov", "carrier"].includes(key);
 
   function updateTrafficSplit() {
     let ru = 0;
     let gl = 0;
-    const bk = blockedItems.length;
+    let bkActive = 0;
     for (const c of latestConns) {
       if (String(c?.metadata?.type || "").toLowerCase() === "inner") continue;
       const s = window.DashIcons ? window.DashIcons.classify(c) : { key: "other" };
-      if (RU_KEYS.has(s.key)) ru++;
+      if (s.key === "adblock") bkActive++;
+      else if (isRuSvc(s.key)) ru++;
       else gl++;
     }
-    const total = ru + gl + bk;
+    const barTotal = ru + gl + bkActive;
     if (cntRuEl) cntRuEl.textContent = String(ru);
     if (cntGlEl) cntGlEl.textContent = String(gl);
-    if (cntBkEl) cntBkEl.textContent = String(bk);
-    if (splitRuEl) splitRuEl.style.width = total ? `${(ru / total) * 100}%` : "0%";
-    if (splitGlEl) splitGlEl.style.width = total ? `${(gl / total) * 100}%` : "0%";
-    if (splitBkEl) splitBkEl.style.width = total ? `${(bk / total) * 100}%` : "0%";
+    if (cntBkEl) cntBkEl.textContent = String(blockedItems.length);
+    if (splitRuEl) splitRuEl.style.width = barTotal ? `${(ru / barTotal) * 100}%` : "0%";
+    if (splitGlEl) splitGlEl.style.width = barTotal ? `${(gl / barTotal) * 100}%` : "0%";
+    if (splitBkEl) splitBkEl.style.width = barTotal ? `${(bkActive / barTotal) * 100}%` : "0%";
   }
 
   const PROTO_SVGS = {
@@ -165,6 +172,9 @@
     if (ws) { try { ws.close(); } catch (_) {} ws = null; }
     if (logsWs) { try { logsWs.close(); } catch (_) {} logsWs = null; }
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    if (wsFallbackTimer) { clearTimeout(wsFallbackTimer); wsFallbackTimer = null; }
+    if (logsRetryTimer) { clearTimeout(logsRetryTimer); logsRetryTimer = null; }
+    logsRetries = 0;
   }
 
   function updateBlockedBadge() {
@@ -193,22 +203,38 @@
     };
   }
 
+  function scheduleLogsReconnect() {
+    if (!enabled || logsRetryTimer) return;
+    const delay = Math.min(1000 * Math.pow(2, logsRetries), 15000);
+    logsRetries++;
+    logsRetryTimer = setTimeout(() => {
+      logsRetryTimer = null;
+      if (enabled) startLogsStream();
+    }, delay);
+  }
+
   function startLogsStream() {
+    if (logsRetryTimer) { clearTimeout(logsRetryTimer); logsRetryTimer = null; }
     if (logsWs) { try { logsWs.close(); } catch (_) {} logsWs = null; }
     if (!window.MihomoAPI?.openLogsWS) return;
     try {
       logsWs = window.MihomoAPI.openLogsWS({
         level: "info",
         onMessage: (data) => {
+          logsRetries = 0;
           const item = parseBlockedLog(data);
           if (!item) return;
           blockedItems.unshift(item);
           if (blockedItems.length > MAX_BLOCKED) blockedItems.length = MAX_BLOCKED;
           updateBlockedBadge();
           if (viewMode === "blocked" && !frozen) render();
-        }
+        },
+        onError: () => scheduleLogsReconnect(),
+        onClose: () => scheduleLogsReconnect()
       });
-    } catch (_) {}
+    } catch (_) {
+      scheduleLogsReconnect();
+    }
   }
 
   function setStatus(text, cls) {
@@ -227,6 +253,7 @@
         interval: 1000,
         onMessage: (data) => {
           gotWs = true;
+          if (wsFallbackTimer) { clearTimeout(wsFallbackTimer); wsFallbackTimer = null; }
           if (frozen) return;
           latestConns = Array.isArray(data?.connections) ? data.connections : [];
           setStatus(`Live · ${latestConns.length}`, "badge-ok");
@@ -242,15 +269,17 @@
     } catch (_) {
       fallbackPoll();
     }
-    setTimeout(() => {
+    wsFallbackTimer = setTimeout(() => {
+      wsFallbackTimer = null;
       if (enabled && !gotWs && !pollTimer) fallbackPoll();
     }, 1500);
   }
 
   function fallbackPoll() {
+    if (wsFallbackTimer) { clearTimeout(wsFallbackTimer); wsFallbackTimer = null; }
     if (ws) { try { ws.close(); } catch (_) {} ws = null; }
     const tick = async () => {
-      if (!enabled) return;
+      if (!enabled || frozen) return;
       const r = await window.MihomoAPI.getConnections().catch(() => ({ ok: false }));
       if (r.ok) {
         latestConns = Array.isArray(r.data?.connections) ? r.data.connections : [];
@@ -475,8 +504,13 @@
       closeBtn.textContent = "Закрыть";
       closeBtn.onclick = async () => {
         vib();
-        await window.MihomoAPI.closeConnection(c.id).catch(() => {});
-        latestConns = latestConns.filter((x) => x.id !== c.id);
+        const r = await window.MihomoAPI.closeConnection(c.id).catch(() => ({ ok: false }));
+        if (r?.ok !== false) {
+          latestConns = latestConns.filter((x) => x.id !== c.id);
+          showToast("Соединение закрыто", "ok");
+        } else {
+          showToast("Не удалось закрыть соединение", "err");
+        }
         render();
       };
       actions.appendChild(ruleBtn);
@@ -725,9 +759,16 @@
     const closeAllBtn = document.createElement("button");
     closeAllBtn.type = "button";
     closeAllBtn.className = "btn btn-xs btn-danger";
-    closeAllBtn.textContent = "Закрыть все";
+    closeAllBtn.textContent = Date.now() < closeAllArmedUntil ? "Точно закрыть?" : "Закрыть все";
     closeAllBtn.onclick = async () => {
       vib();
+      if (Date.now() >= closeAllArmedUntil) {
+        closeAllArmedUntil = Date.now() + 3000;
+        closeAllBtn.textContent = "Точно закрыть?";
+        setTimeout(() => { if (Date.now() >= closeAllArmedUntil) render(); }, 3050);
+        return;
+      }
+      closeAllArmedUntil = 0;
       const results = await Promise.allSettled(items.map((c) => window.MihomoAPI.closeConnection(c.id)));
       const closedIds = new Set();
       let failed = 0;
@@ -809,6 +850,10 @@
   window.DashAnalyzer = {
     setFilterIp(ip) {
       filterIp = ip || "";
+      if (typeof state === "object" && state && !state.running) {
+        showToast("Сначала запустите NetBypass", "warn");
+        return;
+      }
       if (!enabled) setEnabled(true);
       else render();
     },

@@ -46,11 +46,14 @@
 
     const backdrop = document.createElement("div");
     backdrop.id = "dashClientAliasModal";
-    backdrop.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(4,4,10,0.88);display:flex;align-items:flex-start;justify-content:center;padding:88px 18px 18px;overflow:hidden;";
+    backdrop.className = "modal-backdrop";
+    backdrop.style.zIndex = "70";
+    backdrop.style.alignItems = "flex-start";
+    backdrop.style.paddingTop = "88px";
 
     const box = document.createElement("div");
-    box.className = "card";
-    box.style.cssText = "width:100%;max-width:340px;margin:0;border-color:var(--border-hi);background:#12111d;";
+    box.className = "modal-sheet";
+    box.style.maxWidth = "340px";
 
     const head = document.createElement("div");
     head.style.cssText = "font-size:15px;font-weight:700;margin-bottom:4px;";
@@ -349,8 +352,20 @@
         resetBtn.className = "btn btn-xs btn-danger";
         resetBtn.textContent = "Сбросить сессии";
         resetBtn.disabled = clConns.length === 0;
-        resetBtn.onclick = async () => {
+        let armed = false;
+        let armTimer = null;
+        resetBtn.onclick = async (ev) => {
+          ev.stopPropagation();
           vib();
+          if (!armed) {
+            armed = true;
+            resetBtn.textContent = "Точно сбросить?";
+            clearTimeout(armTimer);
+            armTimer = setTimeout(() => { armed = false; resetBtn.textContent = "Сбросить сессии"; }, 3500);
+            return;
+          }
+          clearTimeout(armTimer);
+          armed = false;
           await closeClientSessions(cl.ip);
         };
         btns.appendChild(anBtn);

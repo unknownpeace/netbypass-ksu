@@ -317,7 +317,7 @@
         const img = document.createElement("img");
         img.className = "app-icon";
         img.loading = "lazy";
-        img.src = `ksu://icon/${a.pkg}`;
+        img.src = `ksu://icon/${encodeURIComponent(a.pkg)}`;
         img.onerror = () => {
           const fb = document.createElement("span");
           fb.className = "app-icon-fb";
@@ -507,11 +507,18 @@
       if (doms.length) {
         cmds.push(`domain-rules-add-batch '${escSh(doms.join(","))}' '${escSh(activeGroup)}'`);
       }
+      if (state.busy) return;
       const prevTxt = saveAllBtn.textContent;
       saveAllBtn.disabled = true;
       saveAllBtn.textContent = "Сохраняю...";
       await yieldToPaint();
+      if (state.busy) {
+        saveAllBtn.textContent = prevTxt;
+        updateBatchButtons();
+        return;
+      }
       let okAll = true;
+      let anyOk = false;
       const logs = [];
       for (const c of cmds) {
         const res = await ksuExec(`${ACT} ${c}`, 45000);
@@ -521,6 +528,7 @@
           okAll = false;
           break;
         }
+        anyOk = true;
       }
       setOut(logs.join("\n") || (okAll ? "[OK]" : "[ERR]"));
       showToast(okAll ? `Добавлено в «${activeGroup}»` : "Ошибка сохранения (см. Консоль)", okAll ? "ok" : "err");
@@ -528,8 +536,8 @@
         selectedTags.clear();
         selectedApps.clear();
         if (domainInputEl) domainInputEl.value = "";
-        await refreshAll();
       }
+      if (anyOk) await refreshAll();
       saveAllBtn.textContent = prevTxt;
       updateBatchButtons();
     });
@@ -601,7 +609,7 @@
       const type = cgTypeEl.value || "select";
       const flt = cgFilterEl ? cgFilterEl.value.trim() : "";
       if (!name) {
-        toast("Введите название группы", "err");
+        showToast("Введите название группы", "err");
         return;
       }
       const ok = await runAct(`groups-add '${escSh(name)}' '${escSh(type)}' '${escSh(flt)}'`, 30000, cgAddBtn, "restarting");

@@ -10,6 +10,7 @@
   let providerOf = new Map();
   let nodeInfoMap = new Map();
   let loading = false;
+  let apiError = "";
   const openGroups = new Set();
   const groupSearch = new Map();
   let hideDead = false;
@@ -23,11 +24,68 @@
     return ["DIRECT", "REJECT", "PASS"].includes(name);
   }
 
-  function lastDelay(name) {
+  function isGroupNode(name) {
+    return Array.isArray(proxiesMap[name]?.all);
+  }
+
+  function rawLastEntry(name) {
     const p = nodeInfoMap.get(name) || proxiesMap[name];
     const h = p?.history || [];
     if (!h.length) return null;
-    return Number(h[h.length - 1].delay) || 0;
+    const last = h[h.length - 1];
+    const ts = last.time ? Date.parse(last.time) || 0 : 0;
+    return { delay: Number(last.delay) || 0, ts };
+  }
+
+  // Computes effective latency for both leaf nodes and nested groups (URLTest/Fallback/Selector)
+  // so a single stale/flaky child inside Auto-Best never falsely marks Auto-Best as dead,
+  // and a fresh group ping is never overwritten by an older provider cache entry after tab switch.
+  function effectiveEntry(name, visited) {
+    if (!name || isBuiltinPolicy(name)) return null;
+    const seen = visited || new Set();
+    if (seen.has(name)) return null;
+    seen.add(name);
+
+    const g = proxiesMap[name];
+    if (!Array.isArray(g?.all)) {
+      return rawLastEntry(name);
+    }
+
+    const own = rawLastEntry(name);
+
+    // Selector group: compare fresh own ping vs active child's ping, newest wins
+    if (g.type === "Selector") {
+      const child = g.now ? effectiveEntry(g.now, seen) : null;
+      if (own && child) return own.ts >= child.ts ? own : child;
+      return own || child;
+    }
+
+    // URLTest / Fallback / LoadBalance: prefer active node if alive, otherwise best alive child
+    const nowE = g.now ? effectiveEntry(g.now, seen) : null;
+    if (nowE && nowE.delay > 0) return nowE;
+
+    let best = null;
+    let sawTested = false;
+    for (const child of g.all) {
+      if (!child || isBuiltinPolicy(child) || seen.has(child)) continue;
+      const ce = effectiveEntry(child, new Set(seen));
+      if (!ce) continue;
+      sawTested = true;
+      if (ce.delay > 0 && (!best || ce.delay < best.delay)) best = ce;
+    }
+    if (best) return best;
+
+    if (own && own.delay > 0) return own;
+    return sawTested ? { delay: 0, ts: own?.ts || 0 } : own;
+  }
+
+  function effectiveDelay(name, visited) {
+    const e = effectiveEntry(name, visited);
+    return e ? e.delay : null;
+  }
+
+  function lastDelay(name) {
+    return effectiveDelay(name);
   }
 
   function delayClass(d) {
@@ -45,9 +103,10 @@
   }
 
   function groupOrder(name) {
-    const prio = ["🌍 Мир", "Игры", "Связь", "Мультимедиа", "Свобода нейросетям", "Россия", "⚡ Auto-Best"];
-    const i = prio.indexOf(name);
-    return i === -1 ? 100 : i;
+    if (name === "🌍 Мир") return 0;
+    if (name === "⚡ Auto-Best") return 900;
+    if (name === "🛡 Фильтр") return 910;
+    return 50;
   }
 
   function render() {
@@ -60,7 +119,12 @@
     if (!groups.length) {
       const h = document.createElement("div");
       h.className = "hint";
-      h.textContent = state.running ? "Группы не найдены" : "Запустите NetBypass, чтобы управлять группами";
+      if (apiError) {
+        h.style.color = "var(--err)";
+        h.textContent = `Ошибка загрузки групп: ${apiError}`;
+      } else {
+        h.textContent = state.running ? "Группы не найдены" : "Запустите NetBypass, чтобы управлять группами";
+      }
       listEl.appendChild(h);
       return;
     }
@@ -68,7 +132,7 @@
     const deadSet = new Set();
     for (const g of groups) {
       for (const n of g.all || []) {
-        if (!isBuiltinPolicy(n) && lastDelay(n) === 0) deadSet.add(n);
+        if (!isBuiltinPolicy(n) && !isGroupNode(n) && lastDelay(n) === 0) deadSet.add(n);
       }
     }
     const tools = document.createElement("div");
@@ -141,10 +205,12 @@
     listEl.appendChild(tools);
 
     for (const g of groups) {
-      const nowDelay = lastDelay(g.now);
+      const nowDelay = isBuiltinPolicy(g.now) ? null : effectiveDelay(g.name);
       const nowDead = nowDelay === 0 && !isBuiltinPolicy(g.now);
+      const nowOk = nowDelay !== null && nowDelay > 0 && !isBuiltinPolicy(g.now);
       const card = document.createElement("div");
-      card.className = `dash-group-card${nowDead ? " dead" : ""}`;
+      card.className = `dash-group-card${nowDead ? " dead" : (nowOk ? " ok" : "")}`;
+      card.dataset.groupName = g.name;
       const isOpen = openGroups.has(g.name);
 
       const head = document.createElement("div");
@@ -152,6 +218,7 @@
 
       const titleWrap = document.createElement("div");
       titleWrap.style.minWidth = "0";
+      titleWrap.style.flex = "1 1 0";
       titleWrap.style.cursor = "pointer";
       titleWrap.onclick = () => {
         if (openGroups.has(g.name)) openGroups.delete(g.name);
@@ -184,25 +251,48 @@
       pingBtn.onclick = async () => {
         vib();
         if (g.now === "REJECT") {
-          showToast("Ты что, поехавший? Какой смысл мерить REJECT?", "warn");
+          showToast("Группа направлена в REJECT — измерение пинга недоступно", "warn");
           return;
         }
         pingBtn.disabled = true;
         pingBtn.textContent = "...";
         try {
-          const gr = await window.MihomoAPI.testProxyDelay(g.name);
-          const gd = gr.ok && gr.data && typeof gr.data.delay === "number" ? gr.data.delay : 0;
+          const provOfNow = g.now ? providerOf.get(g.now) : null;
+          let gd = 0;
+          if (provOfNow) {
+            const pr = await window.MihomoAPI.testProviderProxyDelay(provOfNow, g.now);
+            gd = pr.ok && pr.data && typeof pr.data.delay === "number" ? pr.data.delay : 0;
+          } else {
+            const gr = await window.MihomoAPI.testProxyDelay(g.name);
+            gd = gr.ok && gr.data && typeof gr.data.delay === "number" ? gr.data.delay : 0;
+          }
+          const nowIso = new Date().toISOString();
           if (proxiesMap[g.name]) {
-            proxiesMap[g.name].history = [{ delay: gd, time: new Date().toISOString() }];
+            proxiesMap[g.name].history = [{ delay: gd, time: nowIso }];
           }
-          if (g.now && !["DIRECT", "REJECT", "PASS"].includes(g.now)) {
-            const cur = nodeInfoMap.get(g.now) || { history: [] };
-            cur.history = [{ delay: gd, time: new Date().toISOString() }];
-            nodeInfoMap.set(g.now, cur);
+          if (g.now && !isBuiltinPolicy(g.now)) {
+            if (isGroupNode(g.now)) {
+              proxiesMap[g.now].history = [{ delay: gd, time: nowIso }];
+            } else {
+              const cur = nodeInfoMap.get(g.now) || { history: [] };
+              cur.history = [{ delay: gd, time: nowIso }];
+              nodeInfoMap.set(g.now, cur);
+            }
           }
-          showToast(`${g.name} (${g.now || "—"}): ${gd > 0 ? gd + " мс" : "не отвечает"}`, gd > 0 ? "ok" : "err");
-          if (isOpen) await pingNodes(g.all || []);
-          else render();
+          if (gd <= 0 && (g.type === "URLTest" || g.type === "Fallback") && !isOpen) {
+            showToast(`${g.name} (${g.now || "—"}): не отвечает — проверяю ноды...`, "warn");
+            await pingNodes(g.all || []);
+            const bestAfter = effectiveDelay(g.name);
+            if (bestAfter !== null && bestAfter > 0) {
+              showToast(`${g.name}: найдена живая нода (${bestAfter} мс)`, "ok");
+            } else {
+              showToast(`${g.name}: живых нод не найдено`, "err");
+            }
+          } else {
+            showToast(`${g.name} (${g.now || "—"}): ${gd > 0 ? gd + " мс" : "не отвечает"}`, gd > 0 ? "ok" : "err");
+            if (isOpen) await pingNodes(g.all || []);
+            else render();
+          }
         } catch (_) {
           showToast(`Ошибка пинга ${g.name}`, "err");
         } finally {
@@ -219,7 +309,7 @@
       spdBtn.onclick = async () => {
         vib();
         if (g.now === "REJECT") {
-          showToast("Ты что, поехавший? Какой смысл мерить REJECT?", "warn");
+          showToast("Группа направлена в REJECT — замер скорости недоступен", "warn");
           return;
         }
         spdBtn.disabled = true;
@@ -227,17 +317,7 @@
         const outEl = $("speedTestResult");
         if (outEl) outEl.textContent = `Замеряю «${g.name}» (2 MB)...`;
         try {
-          const req = JSON.stringify({
-            jsonrpc: "2.0",
-            id: 1,
-            method: "tools/call",
-            params: { name: "nb_speed_test", arguments: { group: g.name, bytes: 2000000, timeoutSec: 25 } }
-          }).replace(/'/g, "'\\''");
-          const res = await ksuExec(`printf '%s\\n' '${req}' | /data/adb/modules/netbypass_ksu/bin/netbypass-mcp`, 45000);
-          const line = String(res.stdout || "").split(/\r?\n/).find((l) => l.trim().startsWith("{"));
-          if (!line) throw new Error("netbypass-mcp не вернул ответ");
-          const rpc = JSON.parse(line);
-          const data = JSON.parse(rpc?.result?.content?.[0]?.text || "{}");
+          const data = await window.MihomoAPI.speedTest({ group: g.name, bytes: 2000000, timeoutSec: 25 });
           if (!data.ok) throw new Error(data.error || `HTTP ${data.httpStatus || "ERR"}`);
           const msg = `${g.name} (${data.activeRoute || "—"}): ${data.mbps} Мбит/с (${data.mBytesPerSec} МБ/с) · TTFB ${data.ttfbMs} мс · ${data.source}`;
           if (outEl) outEl.textContent = msg;
@@ -295,6 +375,7 @@
         let ordered = [...g.all];
         if (sortByPing) {
           const rank = (name) => {
+            if (isBuiltinPolicy(name)) return 150000;
             const d = lastDelay(name);
             if (d !== null && d > 0) return d;
             if (d === null) return 100000;
@@ -304,8 +385,10 @@
         }
         let hiddenDeadCount = 0;
         for (const nodeName of ordered) {
-          const d = lastDelay(nodeName);
-          const isDead = d === 0 && !isBuiltinPolicy(nodeName);
+          const isGroup = isGroupNode(nodeName);
+          const isBuiltin = isBuiltinPolicy(nodeName);
+          const d = isBuiltin ? null : lastDelay(nodeName);
+          const isDead = !isBuiltin && !isGroup && d === 0;
           const isActive = g.now === nodeName;
           if (hideDead && isDead && !isActive) {
             hiddenDeadCount++;
@@ -314,14 +397,18 @@
           const btn = document.createElement("button");
           btn.type = "button";
           btn.dataset.nodeName = nodeName.toLowerCase();
+          btn.dataset.nodeKey = nodeName;
           if (q && !btn.dataset.nodeName.includes(q)) btn.style.display = "none";
           btn.className = `dash-node-btn${isActive ? " active" : ""}${isDead ? " dead" : ""}`;
+          if (isGroup && proxiesMap[nodeName]?.now) {
+            btn.title = `${nodeName} → ${proxiesMap[nodeName].now}${d !== null ? ` (${delayText(d)})` : ""}`;
+          }
           const nameSpan = document.createElement("span");
           nameSpan.className = "dash-node-title";
           nameSpan.textContent = nodeName;
           const delaySpan = document.createElement("span");
-          delaySpan.className = `dash-delay mono ${delayClass(isBuiltinPolicy(nodeName) && d === 0 ? null : d)}`;
-          delaySpan.textContent = isDead && isActive ? "нет ответа" : delayText(d);
+          delaySpan.className = `dash-delay mono ${delayClass(d)}`;
+          delaySpan.textContent = isBuiltin ? "—" : (isDead && isActive ? "нет ответа" : delayText(d));
           btn.appendChild(nameSpan);
           btn.appendChild(delaySpan);
           btn.disabled = g.type !== "Selector";
@@ -333,6 +420,7 @@
               const r = await window.MihomoAPI.selectProxy(g.name, nodeName);
               if (r.ok) {
                 g.now = nodeName;
+                if (proxiesMap[g.name]) proxiesMap[g.name].history = [];
                 showToast(`${g.name} → ${nodeName}`, "ok");
                 render();
               } else {
@@ -360,11 +448,60 @@
     }
   }
 
-  async function pingNodes(names) {
+  function updateDelayBadges(updatedNames) {
+    const nameSet = new Set(updatedNames || []);
+    listEl.querySelectorAll(".dash-node-btn").forEach((btn) => {
+      const key = btn.dataset.nodeKey;
+      if (!key) return;
+      if (!nameSet.has(key) && !isGroupNode(key)) return;
+      const isGroup = isGroupNode(key);
+      const isBuiltin = isBuiltinPolicy(key);
+      const d = isBuiltin ? null : lastDelay(key);
+      const isDead = !isBuiltin && !isGroup && d === 0;
+      const isActive = btn.classList.contains("active");
+      btn.classList.toggle("dead", isDead);
+      const ds = btn.querySelector(".dash-delay");
+      if (ds) {
+        ds.className = `dash-delay mono ${delayClass(d)}`;
+        ds.textContent = isBuiltin ? "—" : (isDead && isActive ? "нет ответа" : delayText(d));
+      }
+    });
+    listEl.querySelectorAll(".dash-group-card").forEach((card) => {
+      const gn = card.dataset.groupName;
+      const g = gn ? proxiesMap[gn] : null;
+      if (!g) return;
+      const nowDelay = isBuiltinPolicy(g.now) ? null : effectiveDelay(g.name);
+      const nowDead = nowDelay === 0 && !isBuiltinPolicy(g.now);
+      const nowOk = nowDelay !== null && nowDelay > 0 && !isBuiltinPolicy(g.now);
+      card.classList.toggle("dead", nowDead);
+      card.classList.toggle("ok", nowOk);
+      const sub = card.querySelector(".dash-group-now");
+      if (sub) {
+        sub.textContent = `${g.type} · ${g.now || "—"}${nowDelay !== null ? ` (${delayText(nowDelay)})` : ""}`;
+        if (nowDead) {
+          const warn = document.createElement("span");
+          warn.className = "dash-delay err";
+          warn.style.marginLeft = "6px";
+          warn.textContent = "не отвечает";
+          sub.appendChild(warn);
+        }
+      }
+    });
+  }
+
+  function updatePingAllBtn() {
+    if (!pingAllBtn) return;
+    const n = providerOf.size;
+    pingAllBtn.textContent = n ? `Пинг всех (${n})` : "Пинг всех";
+  }
+
+  async function pingNodes(names, opts = {}) {
     const unique = [...new Set(names.filter((n) => n && !["DIRECT", "REJECT", "PASS"].includes(n) && !proxiesMap[n]?.all))];
     const batch = 6;
+    let done = 0;
     for (let i = 0; i < unique.length; i += batch) {
-      await Promise.all(unique.slice(i, i + batch).map(async (name) => {
+      const slice = unique.slice(i, i + batch);
+      await Promise.all(slice.map(async (name) => {
         try {
           const prov = providerOf.get(name);
           const res = prov
@@ -378,6 +515,11 @@
           nodeInfoMap.set(name, { history: [{ delay: 0 }] });
         }
       }));
+      done += slice.length;
+      if (typeof opts.onProgress === "function") opts.onProgress(done, unique.length);
+      updateDelayBadges(slice);
+    }
+    if (!opts.skipRender && !(document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("dash-node-search"))) {
       render();
     }
   }
@@ -390,20 +532,27 @@
         window.MihomoAPI.getProxies().catch(() => ({ ok: false })),
         window.MihomoAPI.getProviders().catch(() => ({ ok: false }))
       ]);
-      if (pRes.ok && pRes.data?.proxies) proxiesMap = pRes.data.proxies;
-      else proxiesMap = {};
+      if (pRes.ok && pRes.data?.proxies) {
+        proxiesMap = pRes.data.proxies;
+        apiError = "";
+      } else {
+        proxiesMap = {};
+        apiError = pRes.status ? `HTTP ${pRes.status}` : "нет связи с Mihomo API";
+      }
       providerOf = new Map();
       nodeInfoMap = new Map();
       if (prRes.ok && prRes.data?.providers) {
         for (const [pname, pv] of Object.entries(prRes.data.providers)) {
+          if (pname === "GLOBAL") continue;
           for (const px of pv.proxies || []) {
-            if (!px?.name) continue;
+            if (!px?.name || isBuiltinPolicy(px.name) || isGroupNode(px.name)) continue;
             providerOf.set(px.name, pname);
             nodeInfoMap.set(px.name, px);
           }
         }
       }
       render();
+      updatePingAllBtn();
     } finally {
       loading = false;
     }
@@ -413,9 +562,23 @@
   if (pingAllBtn) {
     pingAllBtn.addEventListener("click", async () => {
       vib();
+      const targets = [...providerOf.keys()];
+      if (!targets.length) {
+        showToast("Нет нод для пинга", "warn");
+        return;
+      }
       pingAllBtn.disabled = true;
-      await pingNodes([...providerOf.keys()]);
-      pingAllBtn.disabled = false;
+      pingAllBtn.textContent = `0/${targets.length}...`;
+      try {
+        await pingNodes(targets, {
+          onProgress: (done, total) => { pingAllBtn.textContent = `${done}/${total}...`; }
+        });
+        const alive = targets.filter((n) => (lastDelay(n) || 0) > 0).length;
+        showToast(`Пинг завершён: живых ${alive}/${targets.length}`, alive > 0 ? "ok" : "err");
+      } finally {
+        pingAllBtn.disabled = false;
+        updatePingAllBtn();
+      }
     });
   }
 

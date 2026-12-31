@@ -62,10 +62,9 @@ mcp_running() {
 
 ensure_mcp_token() {
     if [ ! -s "$MCP_TOKEN_FILE" ]; then
-        umask 077
         _tok=$(head -c 24 /dev/urandom 2>/dev/null | od -An -tx1 2>/dev/null | tr -d ' \n' || true)
-        [ -n "$_tok" ] || _tok="$(date +%s)$$$RANDOM"
-        printf '%s' "$_tok" > "$MCP_TOKEN_FILE"
+        [ -n "$_tok" ] || { echo "[ERR] Cannot generate secure MCP token from /dev/urandom"; return 1; }
+        ( umask 077; printf '%s' "$_tok" > "$MCP_TOKEN_FILE" )
         chmod 600 "$MCP_TOKEN_FILE" 2>/dev/null || true
     fi
 }
@@ -81,7 +80,7 @@ stop_mcp() {
 start_mcp() {
     [ -x "$MCP_BIN" ] || { echo "[ERR] netbypass-mcp binary missing: $MCP_BIN"; return 1; }
     mcp_running && return 0
-    ensure_mcp_token
+    ensure_mcp_token || return 1
     _port="${MCP_PORT:-8791}"
     if command -v setsid >/dev/null 2>&1; then
         setsid "$MCP_BIN" --http "127.0.0.1:${_port}" --token-file "$MCP_TOKEN_FILE" >/dev/null 2>&1 </dev/null &
@@ -153,9 +152,13 @@ start_engine() {
     ENGINE_MODE=running
     start_wd
     _kd_z2="Zapret2: ${ACTIVE_PRESET%.txt}"
-    [ "${Z2_ENABLED:-1}" != 1 ] && _kd_z2="Zapret2: Выкл"
+    [ "${Z2_ENABLED:-1}" != 1 ] || [ "$_z2_ok" != 1 ] && _kd_z2="Zapret2: Выкл"
     update_ksu_desc "Активен: Mihomo + ${_kd_z2} | ${NET_TYPE}"
-    echo "[OK] NetBypass RUNNING (MH=$(cat "$MH_PID" 2>/dev/null), Z2=$(cat "$Z2_PID" 2>/dev/null), $NET_TYPE: $ACTIVE_PRESET) | http://127.0.0.1:9090/ui"
+    if [ "${Z2_ENABLED:-1}" = 1 ] && [ "$_z2_ok" = 1 ]; then
+        echo "[OK] NetBypass RUNNING (MH=$(cat "$MH_PID" 2>/dev/null), Z2=$(cat "$Z2_PID" 2>/dev/null), $NET_TYPE: $ACTIVE_PRESET) | http://127.0.0.1:9090/ui"
+    else
+        echo "[OK] NetBypass RUNNING (MH=$(cat "$MH_PID" 2>/dev/null), Z2=Off, $NET_TYPE) | http://127.0.0.1:9090/ui"
+    fi
 }
 
 bench_prep() {
@@ -828,13 +831,13 @@ case "$1" in
         fi
         echo "UI_PREFS_B64=$_uip_b64"
         _nfq=0
-        if command -v iptables >/dev/null 2>&1; then
-            iptables -w 2 -t mangle -N NB_NFQ_CHK 2>/dev/null || true
-            if iptables -w 2 -t mangle -A NB_NFQ_CHK -p tcp --dport 1 -j NFQUEUE --queue-num "${QNUM:-200}" --queue-bypass >/dev/null 2>&1; then
+        if [ -r /proc/net/ip_tables_targets ] && grep -qE '^[[:space:]]*NFQUEUE[[:space:]]*$' /proc/net/ip_tables_targets 2>/dev/null; then
+            _nfq=1
+        elif command -v iptables >/dev/null 2>&1; then
+            if iptables -w 2 -t mangle -C ZAPRET2_POST -j NFQUEUE >/dev/null 2>&1 \
+                || iptables -w 2 -t mangle -S ZAPRET2_POST 2>/dev/null | grep -q 'NFQUEUE'; then
                 _nfq=1
             fi
-            iptables -w 2 -t mangle -F NB_NFQ_CHK 2>/dev/null || true
-            iptables -w 2 -t mangle -X NB_NFQ_CHK 2>/dev/null || true
         fi
         echo "NFQUEUE_OK=$_nfq"
         _mp=$(cat "$MH_PID" 2>/dev/null || pidof mihomo || true)
@@ -990,6 +993,11 @@ case "$1" in
         _tmp_a="$RUN_DIR/custom_val.$$.args"
         _tmp_l="$RUN_DIR/custom_val.$$.log"
         printf '%s' "$_b64" | base64 -d > "$_tmp_p" 2>/dev/null || { rm -f "$_tmp_p"; echo "[ERR] Ошибка декодирования Base64"; exit 1; }
+        if [ ! -s "$_tmp_p" ] || [ -z "$(tr -d '[:space:]' < "$_tmp_p" 2>/dev/null)" ]; then
+            rm -f "$_tmp_p"
+            echo "[ERR] Ошибка декодирования Base64 или пустой текст стратегии"
+            exit 1
+        fi
         if ! grep -q -- '--lua-init=' "$_tmp_p" 2>/dev/null; then
             _body=$(cat "$_tmp_p")
             {
@@ -1062,9 +1070,13 @@ case "$1" in
                     ;;
                 NODES_B64)
                     if [ -n "$_v" ]; then
-                        printf '%s' "$_v" | base64 -d | tr -d '\r' > "$NODES_FILE" 2>/dev/null || true
-                        chmod 0600 "$NODES_FILE" 2>/dev/null || true
-                        [ -s "$NODES_FILE" ] || rm -f "$NODES_FILE"
+                        _btmp="$RUN_DIR/.bk_nodes.tmp.$$"
+                        if b64_decode_file "$_v" "$_btmp" && [ -s "$_btmp" ]; then
+                            tr -d '\r' < "$_btmp" > "${_btmp}.lf" && mv -f "${_btmp}.lf" "$NODES_FILE" && chmod 0600 "$NODES_FILE" 2>/dev/null || true
+                        else
+                            echo "[WARN] NODES_B64 decode failed — keeping existing file"
+                        fi
+                        rm -f "$_btmp" "${_btmp}.lf"
                     else
                         rm -f "$NODES_FILE"
                     fi
@@ -1072,9 +1084,13 @@ case "$1" in
                 CUSTOM_GROUPS_B64)
                     _cg_dst="${CUSTOM_GROUPS_FILE:-$RUN_DIR/custom_groups.conf}"
                     if [ -n "$_v" ]; then
-                        printf '%s' "$_v" | base64 -d | tr -d '\r' > "$_cg_dst" 2>/dev/null || true
-                        chmod 0600 "$_cg_dst" 2>/dev/null || true
-                        [ -s "$_cg_dst" ] || rm -f "$_cg_dst"
+                        _btmp="$RUN_DIR/.bk_groups.tmp.$$"
+                        if b64_decode_file "$_v" "$_btmp" && [ -s "$_btmp" ]; then
+                            tr -d '\r' < "$_btmp" > "${_btmp}.lf" && mv -f "${_btmp}.lf" "$_cg_dst" && chmod 0600 "$_cg_dst" 2>/dev/null || true
+                        else
+                            echo "[WARN] CUSTOM_GROUPS_B64 decode failed — keeping existing file"
+                        fi
+                        rm -f "$_btmp" "${_btmp}.lf"
                     else
                         rm -f "$_cg_dst"
                     fi
@@ -1082,9 +1098,13 @@ case "$1" in
                 CUSTOM_RULES_B64)
                     _cr_dst="${CUSTOM_RULES_FILE:-$RUN_DIR/custom_rules.conf}"
                     if [ -n "$_v" ]; then
-                        printf '%s' "$_v" | base64 -d | tr -d '\r' > "$_cr_dst" 2>/dev/null || true
-                        chmod 0600 "$_cr_dst" 2>/dev/null || true
-                        [ -s "$_cr_dst" ] || rm -f "$_cr_dst"
+                        _btmp="$RUN_DIR/.bk_crules.tmp.$$"
+                        if b64_decode_file "$_v" "$_btmp" && [ -s "$_btmp" ]; then
+                            tr -d '\r' < "$_btmp" > "${_btmp}.lf" && mv -f "${_btmp}.lf" "$_cr_dst" && chmod 0600 "$_cr_dst" 2>/dev/null || true
+                        else
+                            echo "[WARN] CUSTOM_RULES_B64 decode failed — keeping existing file"
+                        fi
+                        rm -f "$_btmp" "${_btmp}.lf"
                     else
                         rm -f "$_cr_dst"
                     fi
@@ -1092,9 +1112,13 @@ case "$1" in
                 APP_RULES_B64)
                     _ar_dst="${APP_RULES_FILE:-$RUN_DIR/app_rules.conf}"
                     if [ -n "$_v" ]; then
-                        printf '%s' "$_v" | base64 -d | tr -d '\r' > "$_ar_dst" 2>/dev/null || true
-                        chmod 0600 "$_ar_dst" 2>/dev/null || true
-                        [ -s "$_ar_dst" ] || rm -f "$_ar_dst"
+                        _btmp="$RUN_DIR/.bk_arules.tmp.$$"
+                        if b64_decode_file "$_v" "$_btmp" && [ -s "$_btmp" ]; then
+                            tr -d '\r' < "$_btmp" > "${_btmp}.lf" && mv -f "${_btmp}.lf" "$_ar_dst" && chmod 0600 "$_ar_dst" 2>/dev/null || true
+                        else
+                            echo "[WARN] APP_RULES_B64 decode failed — keeping existing file"
+                        fi
+                        rm -f "$_btmp" "${_btmp}.lf"
                     else
                         rm -f "$_ar_dst"
                     fi
@@ -1102,9 +1126,13 @@ case "$1" in
                 DOMAIN_RULES_B64)
                     _dr_dst="${DOMAIN_RULES_FILE:-$RUN_DIR/domain_rules.conf}"
                     if [ -n "$_v" ]; then
-                        printf '%s' "$_v" | base64 -d | tr -d '\r' > "$_dr_dst" 2>/dev/null || true
-                        chmod 0600 "$_dr_dst" 2>/dev/null || true
-                        [ -s "$_dr_dst" ] || rm -f "$_dr_dst"
+                        _btmp="$RUN_DIR/.bk_drules.tmp.$$"
+                        if b64_decode_file "$_v" "$_btmp" && [ -s "$_btmp" ]; then
+                            tr -d '\r' < "$_btmp" > "${_btmp}.lf" && mv -f "${_btmp}.lf" "$_dr_dst" && chmod 0600 "$_dr_dst" 2>/dev/null || true
+                        else
+                            echo "[WARN] DOMAIN_RULES_B64 decode failed — keeping existing file"
+                        fi
+                        rm -f "$_btmp" "${_btmp}.lf"
                     else
                         rm -f "$_dr_dst"
                     fi
@@ -1469,7 +1497,7 @@ case "$1" in
     mcp-token-rotate)
         acquire_lock || { echo "[ERR] Lock busy"; exit 1; }
         rm -f "$MCP_TOKEN_FILE" 2>/dev/null || true
-        ensure_mcp_token
+        ensure_mcp_token || exit 1
         if mcp_running; then
             stop_mcp
             start_mcp || exit 1

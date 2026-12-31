@@ -113,7 +113,13 @@ async function loadInstalledApps(force) {
     renderLpAppPreview();
     if ($("lpPickerModal") && !$("lpPickerModal").hidden) renderLpPickerList();
   } catch (err) {
-    if (box) box.innerHTML = `<div class="hint">Ошибка загрузки: ${escHtml(String(err))}</div>`;
+    if (box) {
+      box.innerHTML = "";
+      const h = document.createElement("div");
+      h.className = "hint";
+      h.textContent = `Ошибка загрузки: ${String(err)}`;
+      box.appendChild(h);
+    }
   } finally {
     state.afAppsLoading = false;
   }
@@ -146,10 +152,13 @@ function renderLpAppPreview() {
     const img = document.createElement("img");
     img.className = "app-icon";
     img.loading = "lazy";
-    img.src = `ksu://icon/${pkg}`;
+    img.src = `ksu://icon/${encodeURIComponent(pkg)}`;
     img.onerror = () => {
-      iconEl.className = "app-icon-fb";
-      iconEl.textContent = ch;
+      const fb = document.createElement("span");
+      fb.id = "lpAppIcon";
+      fb.className = "app-icon-fb";
+      fb.textContent = ch;
+      img.replaceWith(fb);
     };
     iconEl.replaceWith(img);
     img.id = "lpAppIcon";
@@ -200,7 +209,7 @@ function renderLpPickerList() {
       const img = document.createElement("img");
       img.className = "app-icon";
       img.loading = "lazy";
-      img.src = `ksu://icon/${app.pkg}`;
+      img.src = `ksu://icon/${encodeURIComponent(app.pkg)}`;
       img.onerror = () => {
         const fb = document.createElement("span");
         fb.className = "app-icon-fb";

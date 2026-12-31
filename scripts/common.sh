@@ -194,12 +194,17 @@ conf_set() {
     else
         _line="$_key=$_val"
     fi
-    if [ -f "$_cf" ] && grep -qxF "$_line" "$_cf" 2>/dev/null; then
+    if [ -f "$_cf" ] && grep -qxF -- "$_line" "$_cf" 2>/dev/null; then
         return 0
     fi
     _tmp="$_cf.tmp.$$"
-    grep -v "^$_key=" "$_cf" 2>/dev/null > "$_tmp" || : > "$_tmp"
+    if [ -f "$_cf" ]; then
+        awk -v k="$_key" 'index($0, k "=") != 1' "$_cf" > "$_tmp" 2>/dev/null || : > "$_tmp"
+    else
+        : > "$_tmp"
+    fi
     printf '%s\n' "$_line" >> "$_tmp"
+    chmod 0600 "$_tmp" 2>/dev/null || true
     mv -f "$_tmp" "$_cf" 2>/dev/null || { rm -f "$_tmp"; return 1; }
 }
 

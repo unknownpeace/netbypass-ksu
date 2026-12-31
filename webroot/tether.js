@@ -28,7 +28,19 @@
     try {
       const res = await ksuExec(`${ACT} tether-info`, 6000);
       const lines = String(res.stdout || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-      const active = lines.includes("ACTIVE=1");
+      if (res.errno && res.errno !== 0) {
+      card.hidden = false;
+      if (metaEl) metaEl.textContent = "Ошибка";
+      if (trafEl) trafEl.textContent = "—";
+      listEl.innerHTML = "";
+      const errDiv = document.createElement("div");
+      errDiv.className = "hint";
+      errDiv.style.color = "var(--err)";
+      errDiv.textContent = `Ошибка tether-info: ${(res.stderr || `errno ${res.errno}`).trim()}`;
+      listEl.appendChild(errDiv);
+      return;
+    }
+    const active = lines.includes("ACTIVE=1");
       card.hidden = !active;
       if (!active) return;
 
@@ -70,6 +82,7 @@
         const row = document.createElement("div");
         row.className = "tether-client";
         const left = document.createElement("div");
+        left.style.minWidth = "0";
         const ip = document.createElement("div");
         ip.className = "tether-client-ip mono";
         ip.textContent = c.ip;
@@ -116,6 +129,7 @@
             await ksuExec(`${ACT} open-ui`, 15000);
           }
         };
+        if (!mhApi) badge.title = "Mihomo API недоступен — число соединений не показано";
         right.appendChild(badge);
         right.appendChild(zbBtn);
         row.appendChild(left);
@@ -135,7 +149,6 @@
     stopTetherPoll();
     tetherTimer = setInterval(() => {
       if (document.visibilityState === "visible" && state.tab === "overview") pollTether();
-      else stopTetherPoll();
     }, 3000);
   }
 

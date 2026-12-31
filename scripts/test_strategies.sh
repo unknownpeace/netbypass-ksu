@@ -53,17 +53,24 @@ add_target() { TARGETS="${TARGETS}${1}=${2}
 "; }
 
 DOM_CONF="$MODDIR/config/test_domains.conf"
-_old_ifs="$IFS"; IFS=","
-for c in $CATS; do
+if [ "$CATS" = "all" ] && [ -s "$DOM_CONF" ]; then
+    while IFS='|' read -r _cat _lbl _url; do
+        case "$_cat" in ''|'#'*) continue ;; esac
+        [ -n "$_lbl" ] && [ -n "$_url" ] && add_target "$_lbl" "$_url"
+    done < "$DOM_CONF"
+else
+    _old_ifs="$IFS"; IFS=","
+    for c in $CATS; do
+        IFS="$_old_ifs"
+        [ -n "$c" ] || continue
+        if [ -s "$DOM_CONF" ] && grep -q "^${c}|" "$DOM_CONF" 2>/dev/null; then
+            while IFS='|' read -r _cat _lbl _url; do
+                [ "$_cat" = "$c" ] && [ -n "$_lbl" ] && [ -n "$_url" ] && add_target "$_lbl" "$_url"
+            done < "$DOM_CONF"
+        fi
+    done
     IFS="$_old_ifs"
-    [ -n "$c" ] || continue
-    if [ -s "$DOM_CONF" ] && grep -q "^${c}|" "$DOM_CONF" 2>/dev/null; then
-        while IFS='|' read -r _cat _lbl _url; do
-            [ "$_cat" = "$c" ] && [ -n "$_lbl" ] && [ -n "$_url" ] && add_target "$_lbl" "$_url"
-        done < "$DOM_CONF"
-    fi
-done
-IFS="$_old_ifs"
+fi
 
 for d in $(printf '%s' "$CUSTOM_DOMAINS" | tr ',;' '  '); do
     d=$(printf '%s' "$d" | sed -e 's|^https\?://||' -e 's|/.*$||' -e 's|:.*$||' -e 's/[^a-zA-Z0-9.-]//g')

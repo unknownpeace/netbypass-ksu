@@ -414,13 +414,14 @@ render_mh_cfg() {
 "
         while IFS='|' read -r _gn _gt _gf; do
             _gn=$(printf '%s' "$_gn" | tr -d '\r\n"' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+            _gn_esc=$(printf '%s' "$_gn" | sed 's/\\/\\\\/g')
             _gt=$(printf '%s' "$_gt" | tr -d '[:space:]')
             _gf=$(printf '%s' "$_gf" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
             [ -n "$_gn" ] || continue
             case "$_gt" in select|url-test|fallback) ;; *) continue ;; esac
             _gf_esc=$(printf '%s' "$_gf" | sed 's/\\/\\\\/g; s/"/\\"/g')
             if [ "$_gt" = "select" ]; then
-                _grp_snip="${_grp_snip}  - name: \"${_gn}\"
+                _grp_snip="${_grp_snip}  - name: \"${_gn_esc}\"
     type: select
     proxies:
 "
@@ -445,7 +446,7 @@ ${_use_snip}"
                 fi
             else
                 [ -n "$_use_snip" ] || continue
-                _grp_snip="${_grp_snip}  - name: \"${_gn}\"
+                _grp_snip="${_grp_snip}  - name: \"${_gn_esc}\"
     type: ${_gt}
     use:
 ${_use_snip}    url: https://www.gstatic.com/generate_204
@@ -513,8 +514,7 @@ ${_use_snip}    url: https://www.gstatic.com/generate_204
         done < "$_dr_file"
         if [ -n "$_dr_snip" ]; then
             if ! _DR_SNIP="$_dr_snip" awk '
-                { print }
-                $0 == "  - RULE-SET,hagezi-pro,🛡 Фильтр" { printf "%s", ENVIRON["_DR_SNIP"] }
+                { if ($0 == "  - RULE-SET,hagezi-pro,🛡 Фильтр") printf "%s", ENVIRON["_DR_SNIP"]; print }
             ' "$RUNTIME_CFG" > "$RUNTIME_CFG.tmp.$$"; then
                 rm -f "$RUNTIME_CFG.tmp.$$"
                 return 1
@@ -850,7 +850,7 @@ custom_rules_add() {
     _ac_bak="$_ac_cr.bak.$$"
     [ -f "$_ac_cr" ] && cp "$_ac_cr" "$_ac_bak" || : > "$_ac_bak"
     touch "$_ac_cr"
-    grep -v "^${_ac_type}|${_ac_tag}|" "$_ac_cr" > "$_ac_cr.tmp.$$" || true
+    awk -F'|' -v t="$_ac_type" -v g="$_ac_tag" '!($1==t && $2==g)' "$_ac_cr" > "$_ac_cr.tmp.$$" || true
     printf '%s|%s|%s\n' "$_ac_type" "$_ac_tag" "$_ac_tgt" >> "$_ac_cr.tmp.$$"
     mv -f "$_ac_cr.tmp.$$" "$_ac_cr"
     chmod 0600 "$_ac_cr" 2>/dev/null || true
@@ -871,8 +871,19 @@ custom_rules_del() {
     _dc_tag=$(printf '%s' "${2:-}" | tr -d '[:space:]')
     _dc_cr="${CUSTOM_RULES_FILE:-$RUN_DIR/custom_rules.conf}"
     [ -f "$_dc_cr" ] || { echo "[OK] Правил нет"; return 0; }
-    grep -v "^${_dc_type}|${_dc_tag}|" "$_dc_cr" > "$_dc_cr.tmp.$$" || true
-    mv -f "$_dc_cr.tmp.$$" "$_dc_cr"
+    _dc_before=$(wc -l < "$_dc_cr" 2>/dev/null | tr -d '[:space:]')
+    if _DC_T="$_dc_type" _DC_G="$_dc_tag" awk -F'|' '!($1==ENVIRON["_DC_T"] && $2==ENVIRON["_DC_G"])' "$_dc_cr" > "$_dc_cr.tmp.$$"; then
+        _dc_after=$(wc -l < "$_dc_cr.tmp.$$" 2>/dev/null | tr -d '[:space:]')
+        if [ "$_dc_before" = "$_dc_after" ]; then
+            rm -f "$_dc_cr.tmp.$$"
+            echo "[OK] Правило не найдено: ${_dc_type}:${_dc_tag}"
+            return 0
+        fi
+        mv -f "$_dc_cr.tmp.$$" "$_dc_cr"
+    else
+        rm -f "$_dc_cr.tmp.$$"
+        return 1
+    fi
     chmod 0600 "$_dc_cr" 2>/dev/null || true
     render_mh_cfg >/dev/null 2>&1 || true
     echo "[OK] Правило удалено: ${_dc_type}:${_dc_tag}"
@@ -884,12 +895,18 @@ custom_groups_list() {
 }
 
 custom_groups_add() {
-    _ag_name=$(printf '%s' "${1:-}" | tr -d '\r\n|"' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | head -c 48)
+    _ag_name=$(printf '%s' "${1:-}" | tr -d '\r\n|"\\,' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
     _ag_type=$(printf '%s' "${2:-select}" | tr -d '[:space:]')
-    _ag_flt=$(printf '%s' "${3:-}" | tr -d '\r\n|' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | head -c 160)
+    _ag_flt=$(printf '%s' "${3:-}" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
     [ -n "$_ag_name" ] || { echo "[ERR] Укажите название группы"; return 1; }
+    if [ "$(printf '%s' "$_ag_name" | wc -m 2>/dev/null | tr -d '[:space:]')" -gt 48 ] 2>/dev/null; then
+        echo "[ERR] Название группы слишком длинное (макс. 48 символов)"; return 1
+    fi
+    if [ "$(printf '%s' "$_ag_flt" | wc -m 2>/dev/null | tr -d '[:space:]')" -gt 160 ] 2>/dev/null; then
+        echo "[ERR] Фильтр группы слишком длинный (макс. 160 символов)"; return 1
+    fi
     case "$_ag_name" in
-        "🌍 Мир"|"🛡 Фильтр"|"⚡ Auto-Best"|"⚡ Zapret2"|"🔗 Мост"|"DIRECT"|"REJECT"|"PASS"|"REJECT-DROP")
+        "GLOBAL"|"Compatible"|"🌍 Мир"|"🛡 Фильтр"|"⚡ Auto-Best"|"⚡ Zapret2"|"🔗 Мост"|"DIRECT"|"REJECT"|"PASS"|"REJECT-DROP")
             echo "[ERR] Это имя зарезервировано системой"; return 1 ;;
     esac
     case "$_ag_type" in
@@ -990,17 +1007,19 @@ custom_rules_add_batch() {
     touch "$_rb_cr"
     cp "$_rb_cr" "$_rb_cr.work.$$"
     _rb_cnt=0
+    set -f
     for _rb_item in $_rb_list; do
         case "$_rb_item" in *:*) ;; *) continue ;; esac
         _rb_t="${_rb_item%%:*}"
         _rb_tag="${_rb_item#*:}"
         case "$_rb_t" in geosite|geoip) ;; *) continue ;; esac
         case "$_rb_tag" in ''|*[!a-zA-Z0-9._!-]*) continue ;; esac
-        grep -v "^${_rb_t}|${_rb_tag}|" "$_rb_cr.work.$$" > "$_rb_cr.tmp.$$" || true
+        awk -F'|' -v t="$_rb_t" -v g="$_rb_tag" '!($1==t && $2==g)' "$_rb_cr.work.$$" > "$_rb_cr.tmp.$$" || true
         printf '%s|%s|%s\n' "$_rb_t" "$_rb_tag" "$_rb_tgt" >> "$_rb_cr.tmp.$$"
         mv -f "$_rb_cr.tmp.$$" "$_rb_cr.work.$$"
         _rb_cnt=$((_rb_cnt + 1))
     done
+    set +f
     if [ "$_rb_cnt" -eq 0 ]; then
         rm -f "$_rb_bak" "$_rb_cr.work.$$"
         echo "[ERR] Нет валидных тегов для добавления"

@@ -10,7 +10,7 @@ secret: ""
 log-level: error
 ipv6: false
 unified-delay: true
-tcp-concurrent: false
+tcp-concurrent: true
 find-process-mode: off
 disable-keep-alive: true
 
@@ -64,8 +64,8 @@ dns:
     - 77.88.8.8
     - 77.88.8.1
   proxy-server-nameserver:
-    - https://common.dot.dns.yandex.net/dns-query#DIRECT
     - 77.88.8.8#DIRECT
+    - https://common.dot.dns.yandex.net/dns-query#DIRECT
   direct-nameserver:
     - https://common.dot.dns.yandex.net/dns-query#DIRECT
     - 77.88.8.8#DIRECT

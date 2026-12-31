@@ -13,7 +13,11 @@ _MON_PID=""
 
 cleanup_wd() {
     [ -n "$_SLP" ] && kill "$_SLP" 2>/dev/null || true
-    [ -n "$_MON_PID" ] && kill "$_MON_PID" 2>/dev/null || true
+    if [ -n "$_MON_PID" ]; then
+        kill "$_MON_PID" 2>/dev/null || true
+        sleep 0.2 2>/dev/null || true
+        kill -0 "$_MON_PID" 2>/dev/null && kill -9 "$_MON_PID" 2>/dev/null || true
+    fi
     exec 3<&- 2>/dev/null || true
     rm -f "$FIFO" 2>/dev/null || true
     IFS= read -r _wp < "$WD_PID" 2>/dev/null || _wp=""
@@ -29,6 +33,7 @@ if command -v ip >/dev/null 2>&1; then
     if mkfifo "$FIFO" 2>/dev/null || { [ -n "$_BB" ] && "$_BB" mkfifo "$FIFO" 2>/dev/null; }; then
         ip monitor link rule > "$FIFO" 2>/dev/null &
         _MON_PID=$!
+        escape_cgroup "$_MON_PID"
         sleep 0.2 2>/dev/null || sleep 1
         if kill -0 "$_MON_PID" 2>/dev/null; then
             exec 3<>"$FIFO"
@@ -50,16 +55,51 @@ _wd_ts() {
 }
 _LAST_EV_TS=0
 _LAST_ROT_TS=$(_wd_ts)
+_LAST_MH_RESTART_TS=0
+_MH_RESTART_COOLDOWN=15
+_MH_FAIL_STREAK=0
+_MH_NEED_RESTART=0
+_PREV_APPLIED="$LAST"
+_MH_LOG_SKIP=0
+if [ -f "$MH_LOG" ]; then
+    _MH_LOG_SKIP=$(awk 'END{print NR+0}' "$MH_LOG" 2>/dev/null || echo 0)
+fi
+
+has_real_uplink() {
+    wifi_active && return 0
+    if ip -4 addr show 2>/dev/null | awk '
+        /^[0-9]+: / {
+            iface=$2; sub(/:.*/, "", iface);
+            ok=(iface !~ /^(lo|MetaTun|tun|dummy|sit|ip6tnl|gre|p2p|wlan1|wlan[2-9])/);
+            next
+        }
+        ok && /inet / {
+            split($2, a, "/");
+            if (a[1] !~ /^(127\.|169\.254\.|198\.18\.)/) { found=1; exit }
+        }
+        END { exit !found }
+    '; then
+        return 0
+    fi
+    return 1
+}
 
 while true; do
     _EV=""
-    _GOT_EV=0
+    _WAIT_SEC=300
+    if [ "$_MH_NEED_RESTART" = 1 ]; then
+        _WAIT_SEC=5
+    fi
     if [ "$HAS_MON" = 1 ]; then
-        if IFS= read -r -t 300 _EV <&3; then
-            _GOT_EV=1
+        if IFS= read -r -t "$_WAIT_SEC" _EV <&3; then
             # Coalesce burst of netlink events during interface switch
             _NOW=$(_wd_ts)
             if [ $((_NOW - _LAST_EV_TS)) -lt 2 ]; then
+                while IFS= read -r -t 0.05 _EV <&3 2>/dev/null; do :; done
+                sleep 1 &
+                _SLP=$!
+                wait "$_SLP" 2>/dev/null || true
+                _SLP=""
                 continue
             fi
             sleep 2 &
@@ -75,7 +115,8 @@ while true; do
             escape_cgroup "$_MON_PID"
         fi
     else
-        sleep 120 &
+        [ "$_WAIT_SEC" -gt 120 ] && _WAIT_SEC=120
+        sleep "$_WAIT_SEC" &
         _SLP=$!
         wait "$_SLP" 2>/dev/null || true
         _SLP=""
@@ -85,8 +126,8 @@ while true; do
     IFS= read -r _wp < "$WD_PID" 2>/dev/null || exit 0
     [ "$_wp" = "$$" ] || exit 0
     _in_bypass_test=0
-    if alive_pid "$TEST_PID"; then
-        if alive_pid "$TEST_BYPASS"; then
+    if alive_pid "$TEST_PID" test_strategies.sh; then
+        if alive_pid "$TEST_BYPASS" test_strategies.sh; then
             _in_bypass_test=1
         else
             continue
@@ -108,29 +149,77 @@ while true; do
         rotate_log "$LOG" 204800
         rotate_log "$MH_LOG" 262144
         rotate_log "$Z2_LOG" 262144
-    fi
-
-    if [ "$_in_bypass_test" = 0 ] && [ "$AUTO_NET" = 1 ] && [ "$Z2_ENABLED" = 1 ]; then
-        wifi_active && CUR="wifi" || CUR="mobile"
-        if [ "$CUR" != "$LAST" ]; then
-            LAST="$CUR"
-            OUT="/dev/null"
-            if [ "$LOG_ENABLED" = 1 ]; then
-                rotate_log "$Z2_LOG" 262144
-                OUT="$Z2_LOG"
-            fi
-            /system/bin/sh "$ACT" reload-z2 --from-wd >> "$OUT" 2>&1
+        if [ -f "$MH_LOG" ]; then
+            _rot_lines=$(awk 'END{print NR+0}' "$MH_LOG" 2>/dev/null || echo 0)
+            [ "$_rot_lines" -lt "$_MH_LOG_SKIP" ] && _MH_LOG_SKIP=0
         fi
     fi
 
+    wifi_active && CUR="wifi" || CUR="mobile"
+    if [ "$_in_bypass_test" = 0 ] && [ "$CUR" != "$LAST" ]; then
+        LAST="$CUR"
+        _MH_NEED_RESTART=1
+    fi
+
     if [ "$WATCHDOG" = 1 ]; then
+        if [ "$_in_bypass_test" = 0 ] && [ -f "$MH_LOG" ]; then
+            _mh_lines=$(awk 'END{print NR+0}' "$MH_LOG" 2>/dev/null || echo 0)
+            [ "$_mh_lines" -lt "$_MH_LOG_SKIP" ] && _MH_LOG_SKIP=0
+            if [ "$_mh_lines" -gt "$_MH_LOG_SKIP" ]; then
+                if tail -n +"$((_MH_LOG_SKIP + 1))" "$MH_LOG" 2>/dev/null | grep -q 'default interface lost by monitor'; then
+                    _MH_NEED_RESTART=1
+                fi
+                _MH_LOG_SKIP="$_mh_lines"
+            fi
+        fi
+
+        _mh_is_down=0
         if [ "$_in_bypass_test" = 0 ] && { { ! alive_pid "$MH_PID" mihomo && ! pidof mihomo >/dev/null 2>&1; } || [ ! -d /sys/class/net/MetaTun ]; }; then
-            echo "$(date '+%Y-%m-%d %H:%M:%S'): [WD] mihomo/MetaTun down, restarting..." >> "$LOG"
-            /system/bin/sh "$ACT" start --from-wd >> "$LOG" 2>&1
+            _mh_is_down=1
+        fi
+        if [ "$_mh_is_down" = 1 ]; then
+            _NOW=$(_wd_ts)
+            _bo="$_MH_RESTART_COOLDOWN"
+            [ "$_MH_FAIL_STREAK" -ge 2 ] && _bo=30
+            [ "$_MH_FAIL_STREAK" -ge 4 ] && _bo=60
+            if [ $((_NOW - _LAST_MH_RESTART_TS)) -ge "$_bo" ]; then
+                echo "$(date '+%Y-%m-%d %H:%M:%S'): [WD] mihomo/MetaTun down (streak=$_MH_FAIL_STREAK), restarting..." >> "$LOG"
+                if /system/bin/sh "$ACT" start --from-wd >> "$LOG" 2>&1; then
+                    _MH_FAIL_STREAK=0
+                    _MH_NEED_RESTART=0
+                    _PREV_APPLIED="$CUR"
+                else
+                    _MH_FAIL_STREAK=$((_MH_FAIL_STREAK + 1))
+                fi
+                _LAST_MH_RESTART_TS=$(_wd_ts)
+                _MH_LOG_SKIP=$(awk 'END{print NR+0}' "$MH_LOG" 2>/dev/null || echo 0)
+            fi
+        elif [ "$_in_bypass_test" = 0 ] && [ "$_MH_NEED_RESTART" = 1 ]; then
+            _NOW=$(_wd_ts)
+            if [ $((_NOW - _LAST_MH_RESTART_TS)) -ge "$_MH_RESTART_COOLDOWN" ] && has_real_uplink; then
+                echo "$(date '+%Y-%m-%d %H:%M:%S'): [WD] mihomo lost default interface ($CUR), restarting..." >> "$LOG"
+                if /system/bin/sh "$ACT" start --from-wd >> "$LOG" 2>&1; then
+                    _MH_FAIL_STREAK=0
+                    _MH_NEED_RESTART=0
+                    _PREV_APPLIED="$CUR"
+                else
+                    _MH_FAIL_STREAK=$((_MH_FAIL_STREAK + 1))
+                fi
+                _LAST_MH_RESTART_TS=$(_wd_ts)
+                _MH_LOG_SKIP=$(awk 'END{print NR+0}' "$MH_LOG" 2>/dev/null || echo 0)
+            elif [ "$AUTO_NET" = 1 ] && [ "$Z2_ENABLED" = 1 ] && [ "$CUR" != "$_PREV_APPLIED" ]; then
+                OUT="/dev/null"
+                if [ "$LOG_ENABLED" = 1 ]; then
+                    rotate_log "$Z2_LOG" 262144
+                    OUT="$Z2_LOG"
+                fi
+                /system/bin/sh "$ACT" reload-z2 --from-wd >> "$OUT" 2>&1 && _PREV_APPLIED="$CUR"
+            fi
         elif [ "$_in_bypass_test" = 0 ] && [ "$Z2_ENABLED" = 1 ] && ! alive_pid "$Z2_PID" nfqws2 && ! pidof nfqws2 >/dev/null 2>&1; then
             echo "$(date '+%Y-%m-%d %H:%M:%S'): [WD] nfqws2 down, reloading..." >> "$LOG"
             /system/bin/sh "$ACT" reload-z2 --from-wd >> "$LOG" 2>&1
         else
+            _MH_FAIL_STREAK=0
             _rules_now=$(ip rule show 2>/dev/null)
             _rules6_now=$(ip -6 rule show 2>/dev/null)
             _need_sync=0
@@ -155,5 +244,12 @@ while true; do
                 /system/bin/sh "$ACT" tether-stop --from-wd >/dev/null 2>&1 || true
             fi
         fi
+    elif [ "$_in_bypass_test" = 0 ] && [ "$AUTO_NET" = 1 ] && [ "$Z2_ENABLED" = 1 ] && [ "$CUR" != "$_PREV_APPLIED" ]; then
+        OUT="/dev/null"
+        if [ "$LOG_ENABLED" = 1 ]; then
+            rotate_log "$Z2_LOG" 262144
+            OUT="$Z2_LOG"
+        fi
+        /system/bin/sh "$ACT" reload-z2 --from-wd >> "$OUT" 2>&1 && _PREV_APPLIED="$CUR"
     fi
 done

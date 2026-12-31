@@ -194,7 +194,8 @@ function renderStatusBadge() {
   badge.className = `hero-status ${cls}`;
   txt.textContent = label;
   const pBtn = $("btn_primary");
-  if (pBtn) pBtn.classList.toggle("is-on", !!(state.running && !state.phase));
+  const working = state.phase === "starting" || state.phase === "stopping" || state.phase === "restarting";
+  if (pBtn) pBtn.classList.toggle("is-on", !!(state.running && !working));
   if (glow) glow.className = glowCls;
 }
 
@@ -1133,17 +1134,18 @@ function switchTab(tab) {
 
 function confirmTap(btn, origText) {
   if (!btn) return true;
+  const labelEl = btn.querySelector("span") || btn;
   if (btn.dataset.armed === "1") {
     clearTimeout(Number(btn.dataset.armTimer || 0));
     delete btn.dataset.armed;
-    btn.textContent = origText;
+    labelEl.textContent = origText;
     return true;
   }
   btn.dataset.armed = "1";
-  btn.textContent = "Точно?";
+  labelEl.textContent = "Точно?";
   btn.dataset.armTimer = String(setTimeout(() => {
     delete btn.dataset.armed;
-    btn.textContent = origText;
+    labelEl.textContent = origText;
   }, 3000));
   return false;
 }
@@ -1598,7 +1600,8 @@ function bindEvents() {
   });
 
   $("saveNodesBtn").addEventListener("click", async (e) => {
-    if ($("customNodesBody").value.trim().startsWith("{")) tryConvertNodesEditor();
+    const initRaw = $("customNodesBody").value.trim();
+    if (initRaw.startsWith("{") || initRaw.startsWith("[")) tryConvertNodesEditor();
     const raw = $("customNodesBody").value.trim();
     const lines = raw ? raw.split("\n").map((s) => s.trim()).filter((s) => s && !s.startsWith("#")) : [];
     const validRe = /^(vless|vmess|trojan|ss|ssr|hy2|hysteria2?|tuic|socks5|http|wireguard):\/\/\S+/i;
@@ -1636,12 +1639,7 @@ function bindEvents() {
       btn.disabled = true;
       if (outEl) outEl.textContent = "Замеряю скорость (5 MB)...";
       try {
-        const req = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"nb_speed_test","arguments":{"bytes":5000000,"timeoutSec":25}}}';
-        const res = await ksuExec(`printf '%s\\n' '${req}' | /data/adb/modules/netbypass_ksu/bin/netbypass-mcp`, 35000);
-        const line = String(res.stdout || "").split(/\r?\n/).find((l) => l.trim().startsWith("{"));
-        if (!line) throw new Error("netbypass-mcp не вернул ответ");
-        const rpc = JSON.parse(line);
-        const data = JSON.parse(rpc?.result?.content?.[0]?.text || "{}");
+        const data = await window.MihomoAPI.speedTest({ bytes: 5000000, timeoutSec: 25 });
         if (!data.ok) throw new Error(data.error || `HTTP ${data.httpStatus || "ERR"}`);
         const msg = `${data.mbps} Мбит/с (${data.mBytesPerSec} МБ/с) · TTFB ${data.ttfbMs} мс · ${data.source}${data.activeRoute ? " · " + data.activeRoute : ""}`;
         if (outEl) outEl.textContent = msg;
@@ -1666,7 +1664,10 @@ function bindEvents() {
       showToast("Неверный формат резервной копии NetBypass", "err");
       return;
     }
-    setBusy(true, "restarting");
+    state.phase = "restarting";
+    renderStatusBadge();
+    setBusy(true);
+    syncActionButtons();
     try {
       const lines = [];
       const cleanLine = (v) => String(v || "").replace(/[\r\n]+/g, " ").trim();
@@ -1751,11 +1752,16 @@ function bindEvents() {
       ["lpAddr", "lpPkg", "lpUser", "lpPass"].forEach((id) => $(id) && delete $(id).dataset.dirty);
       if ($("sub-apps")) delete $("sub-apps").dataset.dirty;
       showToast(r.errno === 0 ? "Резервная копия восстановлена" : "Ошибка восстановления (см. Консоль)", r.errno === 0 ? "ok" : "err");
+      state.phase = r.errno === 0 ? "idle" : "error";
     } catch (err) {
+      state.phase = "error";
       showToast("Ошибка восстановления: " + String(err), "err");
     } finally {
+      if (state.phase === "restarting") state.phase = "idle";
       setBusy(false);
       await refresh();
+      renderStatusBadge();
+      syncActionButtons();
       window.dispatchEvent(new Event("nb:rules-refresh"));
     }
   }
@@ -1863,7 +1869,7 @@ function bindEvents() {
       const jsonStr = JSON.stringify(backup, null, 2);
       const b64 = toBase64(jsonStr);
       const saveRes = await ksuExec(`printf '%s' '${escSh(b64)}' | base64 -d > /sdcard/Download/netbypass_backup.json`, 10000);
-      await copyText(jsonStr).catch(() => {});
+      // Do NOT auto-copy plaintext backup secrets (subUrl, nodes, localProxy.pass) to system clipboard
       try {
         const blob = new Blob([jsonStr], { type: "application/json" });
         const url = URL.createObjectURL(blob);
@@ -1876,9 +1882,9 @@ function bindEvents() {
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       } catch {}
       if (saveRes.errno === 0) {
-        showToast("Сохранено в /sdcard/Download/netbypass_backup.json и буфер", "ok");
+        showToast("Сохранено в /sdcard/Download/netbypass_backup.json", "ok");
       } else {
-        showToast("JSON скопирован в буфер обмена", "ok");
+        showToast("Не удалось сохранить в /sdcard/Download (запущена загрузка через браузер)", "warn");
       }
     } catch (err) {
       showToast("Ошибка экспорта: " + String(err), "err");
@@ -2059,8 +2065,6 @@ if (document.readyState === "loading") {
     }
     if (activeBadge) activeBadge.textContent = prof.short || prof.label;
     if (snapEl) snapEl.textContent = `${prof.short || id} · DoH`;
-    const rfxStep = document.querySelector('#rfxChain .rfx-step:nth-child(2) .rfx-step-sub, [data-rfx-step="2"] .rfx-step-sub');
-    if (rfxStep) rfxStep.textContent = prof.short || id;
   }
 
   const baseLabels = new Map();
@@ -2164,7 +2168,7 @@ if (document.readyState === "loading") {
       await loadMcp();
       if (ok) showToast(next ? "MCP-сервер запущен" : "MCP-сервер остановлен", "ok");
     } finally {
-      toggleBtn.disabled = false;
+      toggleBtn.disabled = Boolean(state.busy);
     }
   });
 

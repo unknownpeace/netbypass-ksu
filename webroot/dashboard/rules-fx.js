@@ -144,6 +144,7 @@
 
   let liveOpen = false;
   let cachedRules = [];
+  let liveError = "";
 
   function ruleTypeClass(type) {
     const t = String(type || "").toUpperCase();
@@ -165,7 +166,14 @@
     if (!list.length) {
       const h = document.createElement("div");
       h.className = "hint";
-      h.textContent = cachedRules.length ? "Совпадений нет" : "Нет загруженных правил (проверьте, что Mihomo запущен)";
+      if (liveError) {
+        h.style.color = "var(--err)";
+        h.textContent = `Ошибка загрузки правил: ${liveError}`;
+      } else if (cachedRules.length) {
+        h.textContent = "Совпадений нет";
+      } else {
+        h.textContent = "Нет активных правил";
+      }
       liveListEl.appendChild(h);
       return;
     }
@@ -197,13 +205,18 @@
 
   async function loadLiveRules() {
     if (!window.MihomoAPI?.getRules) return;
-    const res = await window.MihomoAPI.getRules().catch(() => ({ ok: false }));
+    const res = await window.MihomoAPI.getRules().catch((err) => ({
+      ok: false,
+      error: err?.name === "AbortError" ? "таймаут API" : "нет связи с Mihomo API"
+    }));
     if (res.ok && Array.isArray(res.data?.rules)) {
       cachedRules = res.data.rules;
+      liveError = "";
       if (liveCountEl) liveCountEl.textContent = String(cachedRules.length);
     } else {
       cachedRules = [];
-      if (liveCountEl) liveCountEl.textContent = "—";
+      liveError = res.error || (res.status ? `HTTP ${res.status}` : "некорректный ответ API");
+      if (liveCountEl) liveCountEl.textContent = "!";
     }
     if (liveOpen) renderLiveRules();
   }
@@ -220,11 +233,8 @@
   if (liveSearchEl) liveSearchEl.addEventListener("input", renderLiveRules);
 
   // Lazy-load count only when user opens Rules subtab
-  const origSwitchSub = window.switchSubtab;
-  if (typeof origSwitchSub === "function") {
-    document.querySelectorAll('#tab-network .subtab[data-subtab="rules"]').forEach((b) => {
-      b.addEventListener("click", () => { loadLiveRules(); });
-    });
-  }
+  document.querySelectorAll('#tab-network .subtab[data-subtab="rules"]').forEach((b) => {
+    b.addEventListener("click", () => { loadLiveRules(); });
+  });
   if (document.querySelector("#sub-rules.active")) loadLiveRules();
 })();

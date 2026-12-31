@@ -117,9 +117,14 @@
 
     <section id="tetherCard" class="card" hidden>
       <div class="card-head">
-        <div>
-          <h2 class="card-title">Раздача</h2>
-          <div id="tetherMeta" class="switch-sub mono">—</div>
+        <div style="display:flex;align-items:center;gap:10px;min-width:0">
+          <span style="color:#34d399;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.3);flex-shrink:0" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+          </span>
+          <div style="min-width:0">
+            <h2 class="card-title">Раздача</h2>
+            <div id="tetherMeta" class="switch-sub mono">—</div>
+          </div>
         </div>
         <span id="tetherTraffic" class="badge badge-ok mono">↑ 0 · ↓ 0</span>
       </div>
@@ -130,9 +135,14 @@
 
     <section id="pdnsWarnCard" class="card warn-card" hidden>
       <div class="card-head mb-0">
-        <div>
-          <h2 class="card-title">Включён Частный DNS</h2>
-          <div id="pdnsWarnLbl" class="switch-sub">Может ломать интернет и DNS при работе MetaTun</div>
+        <div style="display:flex;align-items:center;gap:10px;min-width:0">
+          <span style="color:#fbbf24;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.32);flex-shrink:0" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          </span>
+          <div style="min-width:0">
+            <h2 class="card-title">Включён Частный DNS</h2>
+            <div id="pdnsWarnLbl" class="switch-sub">Может ломать интернет и DNS при работе MetaTun</div>
+          </div>
         </div>
         <button id="fixPdnsBtn" type="button" class="btn btn-xs btn-primary" data-mutating="1">Отключить</button>
       </div>
@@ -140,9 +150,14 @@
 
     <section id="onboardCard" class="card accent-card" hidden>
       <div class="card-head">
-        <div>
-          <h2 class="card-title">Быстрый старт</h2>
-          <div class="switch-sub">Подписка и ноды не добавлены — работает только обход DPI (Zapret2)</div>
+        <div style="display:flex;align-items:center;gap:10px;min-width:0">
+          <span style="color:#a78bfa;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.3);flex-shrink:0" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          </span>
+          <div style="min-width:0">
+            <h2 class="card-title">Быстрый старт</h2>
+            <div class="switch-sub">Подписка и ноды не добавлены — работает только обход DPI (Zapret2)</div>
+          </div>
         </div>
       </div>
       <div class="grid-2">
@@ -153,7 +168,12 @@
 
     <section class="auto-section" aria-label="Быстрые переключатели">
       <div class="auto-head">
-        <h2 class="card-title">Автоматика</h2>
+        <div style="display:flex;align-items:center;gap:10px;min-width:0">
+          <span style="color:#a78bfa;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.3);flex-shrink:0" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          </span>
+          <h2 class="card-title">Автоматика</h2>
+        </div>
         <span class="mono auto-count">Auto</span>
       </div>
       <div class="quick-grid-3">
@@ -201,7 +221,12 @@
 
     <section class="card glass-card" aria-label="Сводка сети">
       <div class="card-head">
-        <h2 class="card-title">Сводка сети</h2>
+        <div style="display:flex;align-items:center;gap:10px;min-width:0">
+          <span style="color:#38bdf8;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.3);flex-shrink:0" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          </span>
+          <h2 class="card-title">Сводка сети</h2>
+        </div>
         <span class="badge badge-accent mono">DNS :10553</span>
       </div>
       <div class="snap-list">
@@ -360,9 +385,14 @@
     <div id="sub-nodes" class="subpanel">
       <section class="card rfx-hero-card">
         <div class="card-head">
-          <div>
-            <h2 class="card-title">Обзор пула узлов</h2>
-            <div class="switch-sub">Состояние нод по данным последнего замера Mihomo</div>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span style="color:#a78bfa;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.3);flex-shrink:0" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+            </span>
+            <div style="min-width:0">
+              <h2 class="card-title">Обзор пула узлов</h2>
+              <div class="switch-sub">Состояние нод по данным последнего замера Mihomo</div>
+            </div>
           </div>
           <div class="row-gap">
             <button id="nfxGoGroupsBtn" type="button" class="btn btn-xs btn-accent">Группы →</button>
@@ -380,7 +410,12 @@
 
       <section class="card">
         <div class="card-head">
-          <h2 class="card-title">Подписка Mihomo</h2>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span style="color:#a78bfa;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.3);flex-shrink:0" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            </span>
+            <h2 class="card-title">Подписка Mihomo</h2>
+          </div>
           <span id="subStatusPill" class="badge badge-muted">Не задана</span>
         </div>
         <div class="field">
@@ -416,9 +451,14 @@
 
       <section class="card">
         <div class="card-head">
-          <div>
-            <h2 class="card-title">Свои узлы</h2>
-            <div class="switch-sub">Ссылки vless://, trojan://, hy2:// или Xray JSON</div>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span style="color:#a78bfa;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.3);flex-shrink:0" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            </span>
+            <div style="min-width:0">
+              <h2 class="card-title">Свои узлы</h2>
+              <div class="switch-sub">Ссылки vless://, trojan://, hy2:// или Xray JSON</div>
+            </div>
           </div>
           <span id="nodesCntBadge" class="badge badge-muted mono">0</span>
         </div>
@@ -440,9 +480,14 @@
     <div id="sub-rules" class="subpanel">
       <section class="card rfx-hero-card">
         <div class="card-head">
-          <div>
-            <h2 class="card-title">Порядок проверки правил</h2>
-            <div class="switch-sub">Пакет проходит цепочку сверху вниз до первого совпадения</div>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span style="color:#a78bfa;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.3);flex-shrink:0" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            </span>
+            <div style="min-width:0">
+              <h2 class="card-title">Порядок проверки правил</h2>
+              <div class="switch-sub">Пакет проходит цепочку сверху вниз до первого совпадения</div>
+            </div>
           </div>
           <div class="row-gap">
             <span id="rulesLiveCount" class="badge badge-accent mono" title="Скомпилированные правила в Mihomo">—</span>
@@ -458,9 +503,14 @@
 
       <section class="card">
         <div class="card-head">
-          <div>
-            <h2 class="card-title">Группы и правила</h2>
-            <div class="switch-sub">Выберите группу — внутри её теги (.mrs) и приложения</div>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span style="color:#a78bfa;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.3);flex-shrink:0" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+            </span>
+            <div style="min-width:0">
+              <h2 class="card-title">Группы и правила</h2>
+              <div class="switch-sub">Выберите группу — внутри её теги (.mrs) и приложения</div>
+            </div>
           </div>
           <span id="appRulesModeBadge" class="badge badge-muted mono" title="find-process-mode">off</span>
         </div>
@@ -609,9 +659,14 @@
       <!-- 2. Network Profile Selectors (redesigned tiles + custom selects) -->
       <section class="card dfx-card">
         <div class="card-head">
-          <div>
-            <h2 class="card-title">Стратегии по сетям</h2>
-            <div class="switch-sub">Автоматически применяются при смене сети</div>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span style="color:#38bdf8;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.3);flex-shrink:0" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
+            </span>
+            <div style="min-width:0">
+              <h2 class="card-title">Стратегии по сетям</h2>
+              <div class="switch-sub">Автоматически применяются при смене сети</div>
+            </div>
           </div>
           <span id="ovPreset" class="badge badge-muted mono">—</span>
         </div>
@@ -841,9 +896,14 @@
 
       <section class="card dfx-card">
         <div class="card-head">
-          <div>
-            <h2 class="card-title">Подключение</h2>
-            <div class="switch-sub">Адрес, исключение приложения и авторизация</div>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span style="color:#a78bfa;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.3);flex-shrink:0" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a6 6 0 0 1-12 0V8z"/></svg>
+            </span>
+            <div style="min-width:0">
+              <h2 class="card-title">Подключение</h2>
+              <div class="switch-sub">Адрес, исключение приложения и авторизация</div>
+            </div>
           </div>
         </div>
 
@@ -955,7 +1015,12 @@
 
       <section class="card dfx-card">
         <div class="card-head">
-          <h2 class="card-title">Список приложений</h2>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0">
+            <span style="color:#a78bfa;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9px;background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.3);flex-shrink:0" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+            </span>
+            <h2 class="card-title">Список приложений</h2>
+          </div>
           <span id="afCountBadge" class="badge badge-muted mono">0</span>
         </div>
 
